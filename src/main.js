@@ -80,7 +80,7 @@ function render(){
 }
 function openAuth(mode){state.authMode=mode;const modal=document.querySelector('#authModal');const title=document.querySelector('#authTitle');const desc=document.querySelector('#authDescription');const submit=document.querySelector('#authSubmit');const sw=document.querySelector('#authSwitch');if(!modal)return;title.textContent=mode==='login'?'Welcome back':'Create your BIBYT account';desc.textContent=mode==='login'?'Log in to access your private account area.':'Create an account to access your private BIBYT area.';submit.textContent=mode==='login'?'Log in':'Create account';sw.textContent=mode==='login'?'New to BIBYT? Create an account':'Already have an account? Log in';document.querySelector('#authError').textContent='';modal.classList.add('open');modal.setAttribute('aria-hidden','false')}
 function bindEvents(){
- const welcome=document.querySelector('#visitorWelcome'); if(state.showWelcome)welcome?.classList.add('open');
+ const welcome=document.querySelector('#visitorWelcome'); if(state.showWelcome&&!state.user)welcome?.classList.add('open');
  const dismiss=()=>{state.showWelcome=false;welcome?.classList.remove('open');sessionStorage.setItem('bibyt-visitor-choice','guest')};
  const showAuth=openAuth;
  document.querySelectorAll('[data-close-auth]').forEach(b=>b.addEventListener('click',()=>{const m=document.querySelector('#authModal');m?.classList.remove('open');m?.setAttribute('aria-hidden','true')}));
