@@ -109,38 +109,33 @@ function showToast(message){const t=document.querySelector('#toast');if(!t)retur
 function chartUrl(base){const symbol=base==='XAU'?'OANDA:XAUUSD':`BINANCE:${base}USDT`;return `https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(symbol)}&interval=60&hidesidetoolbar=0&symboledit=1&saveimage=0&theme=dark&style=1&timezone=Etc%2FUTC&withdateranges=1&hideideas=1`}
 function openChart(base){const modal=document.querySelector('#chartModal'),mount=document.querySelector('#chartMount');if(!modal||!mount)return;const a=getAsset(base);document.querySelector('#chartTitle').textContent=`${a?.name||base} · ${base}/USDT`;mount.innerHTML=`<iframe title="${escapeHtml(base)} market chart" src="${chartUrl(base)}" loading="lazy" allowtransparency="true"></iframe>`;modal.classList.add('open');modal.setAttribute('aria-hidden','false');document.body.classList.add('modal-open')}
 function closeChart(){const modal=document.querySelector('#chartModal');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.querySelector('#chartMount').innerHTML='';document.body.classList.remove('modal-open')}
-function renderHotCoins(){const e=document.querySelector('#hotCoinsTrack');if(!e)return;const list=['BTC','ETH','SOL','BNB','XRP','DOGE','XAU'].map(getAsset).filter(Boolean);e.innerHTML=list.map(a=>'<button class="hot-coin" data-hot="'+a.base+'"><b>'+a.base+'</b> '+(a.price?'const mount=document.querySelector('#tradeChartFrame');if(mount)mount.innerHTML=`<iframe title="Trading chart" src="${chartUrl(state.selectedAsset)}" loading="lazy" allowtransparency="true"></iframe>`}
+function renderHotCoins(){
+ const e=document.querySelector('#hotCoinsTrack');if(!e)return;
+ const list=['BTC','ETH','SOL','BNB','XRP','DOGE','XAU'].map(getAsset).filter(Boolean);
+ e.innerHTML=list.map(a=>'<button class="hot-coin" data-hot="'+a.base+'"><b>'+a.base+'</b> '+(a.price?'$'+money(a.price,a.price<1?5:2):'—')+' <em class="'+((a.change||0)>=0?'up':'down')+'">'+signed(a.change)+'</em></button>').join('')||'Market feed is loading';
+ e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.hot)));
+}
+function loadTradeChart(){
+ const mount=document.querySelector('#tradeChartFrame');
+ if(mount)mount.innerHTML='<iframe title="Trading chart" src="'+chartUrl(state.selectedAsset)+'" loading="lazy" allowtransparency="true"></iframe>';
+}
 async function loadMarkets(){
  try{
-  const response=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store'});if(!response.ok)throw new Error('Market provider unavailable')
-  const tickers=await response.json(),bySymbol=new Map(tickers.map(t=>[t.symbol,t]))
-  const crypto=featured.map(a=>{const t=bySymbol.get(a.symbol);return t?{...a,price:Number(t.lastPrice),change:Number(t.priceChangePercent),volume:Number(t.quoteVolume)}:null}).filter(Boolean)
-  let gold=[]
-  try{const r=await fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store'});if(r.ok){const p=await r.json(),price=Number(p.price??p.gold??p.data?.price);if(Number.isFinite(price)&&price>0)gold=[{base:'XAU',name:'Gold',category:'Gold',icon:'Au',tone:'gold',price,change:Number(p.changePercent??p.change_percent),volume:null}]}}catch{/* Gold provider is optional. */}
-  state.markets=[...crypto,...gold];state.marketStatus=state.markets.length?'ready':'error';state.lastUpdated=new Date()
+  const response=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store'});
+  if(!response.ok)throw new Error('Market provider unavailable');
+  const tickers=await response.json(),bySymbol=new Map(tickers.map(t=>[t.symbol,t]));
+  const crypto=featured.map(a=>{const t=bySymbol.get(a.symbol);return t?{...a,price:Number(t.lastPrice),change:Number(t.priceChangePercent),volume:Number(t.quoteVolume)}:null}).filter(Boolean);
+  let gold=[];
+  try{
+   const r=await fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store'});
+   if(r.ok){const p=await r.json(),price=Number(p.price??p.gold??p.data?.price);if(Number.isFinite(price)&&price>0)gold=[{base:'XAU',name:'Gold',category:'Gold',icon:'Au',tone:'gold',price,change:Number(p.changePercent??p.change_percent),volume:null}]}
+  }catch{/* Gold provider is optional. */}
+  state.markets=[...crypto,...gold];state.marketStatus=state.markets.length?'ready':'error';state.lastUpdated=new Date();
  }catch(error){state.marketStatus='error';console.warn('BIBYT market refresh failed:',error)}
- render()
+ render();
 }
-window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(navItems.some(n=>n.id===p)){state.page=p;render()}})
-window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&state.page==='markets'){e.preventDefault();document.querySelector('#marketSearch')?.focus()}})
-const savedTheme=localStorage.getItem('bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light'
-state.page=navItems.some(n=>n.id===location.hash.slice(1))?location.hash.slice(1):'home'
-render();loadMarkets();window.setInterval(loadMarkets,60000)
-+money(a.price,a.price<1?5:2):'—')+' <em class="'+((a.change||0)>=0?'up':'down')+'">'+signed(a.change)+'</em></button>').join('')||'Market feed is loading';e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.hot)))}
-function loadTradeChart(){const mount=document.querySelector('#tradeChartFrame');if(mount)mount.innerHTML=`<iframe title="Trading chart" src="${chartUrl(state.selectedAsset)}" loading="lazy" allowtransparency="true"></iframe>`}
-async function loadMarkets(){
- try{
-  const response=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store'});if(!response.ok)throw new Error('Market provider unavailable')
-  const tickers=await response.json(),bySymbol=new Map(tickers.map(t=>[t.symbol,t]))
-  const crypto=featured.map(a=>{const t=bySymbol.get(a.symbol);return t?{...a,price:Number(t.lastPrice),change:Number(t.priceChangePercent),volume:Number(t.quoteVolume)}:null}).filter(Boolean)
-  let gold=[]
-  try{const r=await fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store'});if(r.ok){const p=await r.json(),price=Number(p.price??p.gold??p.data?.price);if(Number.isFinite(price)&&price>0)gold=[{base:'XAU',name:'Gold',category:'Gold',icon:'Au',tone:'gold',price,change:Number(p.changePercent??p.change_percent),volume:null}]}}catch{/* Gold provider is optional. */}
-  state.markets=[...crypto,...gold];state.marketStatus=state.markets.length?'ready':'error';state.lastUpdated=new Date()
- }catch(error){state.marketStatus='error';console.warn('BIBYT market refresh failed:',error)}
- render()
-}
-window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(navItems.some(n=>n.id===p)){state.page=p;render()}})
-window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&state.page==='markets'){e.preventDefault();document.querySelector('#marketSearch')?.focus()}})
-const savedTheme=localStorage.getItem('bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light'
-state.page=navItems.some(n=>n.id===location.hash.slice(1))?location.hash.slice(1):'home'
-render();loadMarkets();window.setInterval(loadMarkets,60000)
+window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(navItems.some(n=>n.id===p)){state.page=p;render()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&state.page==='markets'){e.preventDefault();document.querySelector('#marketSearch')?.focus()}});
+const savedTheme=localStorage.getItem('bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
+state.page=navItems.some(n=>n.id===location.hash.slice(1))?location.hash.slice(1):'home';
+render();loadMarkets();window.setInterval(loadMarkets,60000);
