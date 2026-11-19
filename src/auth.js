@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence } from 'firebase/auth'
 
+// Firebase Web App configuration for BIBYT Exchange.
 const firebaseConfig = {
   apiKey: "AIzaSyDYbrWOmGVJr0FogBdo3nWRU4t34AZwETw",
   authDomain: "bibyt-exchange.firebaseapp.com",
