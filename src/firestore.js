@@ -267,6 +267,15 @@ export function subscribeToMyNotifications(onData, onError = () => {}) {
   )
 }
 
+export async function listMyNotifications() {
+  const user = currentUser()
+  const snapshot = await getDocs(query(
+    collection(db, 'notifications'),
+    where('uid', '==', user.uid)
+  ))
+  return rows(snapshot)
+}
+
 export async function markNotificationRead(notificationId) {
   const user = currentUser()
   await updateDoc(doc(db, 'notifications', notificationId), { read: true })
