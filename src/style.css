@@ -141,3 +141,20 @@
 .wallet-notice strong{color:var(--text)}
 @media(max-width:760px){.home-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-content-grid{grid-template-columns:1fr}.home-quick-heading{align-items:flex-start;flex-direction:column}}
 @media(max-width:480px){.home-quick-grid{gap:8px}.home-quick-card{padding:13px}.wallet-quick-actions{grid-template-columns:repeat(2,1fr)}.wallet-overview{padding:20px}.wallet-total{font-size:28px}.wallet-panel{padding:15px}.wallet-history-head{grid-template-columns:1fr 1fr 1fr}.wallet-history-head span:nth-child(4),.wallet-history-head span:nth-child(5){display:none}}
+
+
+/* Gold spot markets */
+.gold-quote-panel{margin-top:18px;padding:20px;border:1px solid #c99a4a38;border-radius:12px;background:linear-gradient(135deg,#c99a4a0d,transparent 60%),var(--surface)}
+.gold-quote-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px}
+.gold-quote-heading h2{font:600 18px 'Space Grotesk';margin:6px 0}
+.gold-quote-heading p{font-size:10px;color:var(--muted);margin:0}
+.gold-live-tag{padding:6px 8px;border-radius:5px;background:#d2a44a19;color:#d5ae69;font-size:8px;letter-spacing:.7px}
+.gold-pair-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.gold-pair-card{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;padding:15px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--text);text-align:left}
+.gold-pair-card:hover{border-color:#d1a05288}
+.gold-pair-label{font-size:9px;letter-spacing:.7px;color:#d6ad67;font-weight:700}
+.gold-pair-card>strong{font:600 17px 'Space Grotesk';overflow-wrap:anywhere}
+.gold-pair-card small{font-size:9px;color:var(--muted)}
+.gold-pair-card b{font-size:10px}
+.gold-pair-card em{margin-top:6px;color:#d6ad67;font-size:9px;font-style:normal}
+@media(max-width:650px){.gold-pair-grid{grid-template-columns:1fr}.gold-pair-card{display:grid;grid-template-columns:1fr auto;align-items:center}.gold-pair-card small,.gold-pair-card b,.gold-pair-card em{grid-column:1/-1}}
