@@ -9,9 +9,55 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      html,body{margin:0;min-height:100%;background:#071426;color:#edf4ff;font-family:'DM Sans',sans-serif}
+      #app{min-height:100vh}
+      .boot-state{min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;text-align:center}
+      .boot-card{width:min(460px,100%);padding:32px 24px;border:1px solid #29415e;border-radius:16px;background:#0d1d32;box-sizing:border-box}
+      .boot-mark{width:46px;height:46px;margin:0 auto 18px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#62a7ff,#2366d6);font-size:25px;font-weight:700}
+      .boot-card h1{font-size:21px;margin:0 0 10px}.boot-card p{color:#a8bad0;font-size:13px;line-height:1.65;margin:0}
+      .boot-card button{margin-top:20px;border:0;border-radius:8px;padding:11px 18px;background:#347de8;color:#fff;font-weight:700;cursor:pointer}
+      #boot-error{display:none}
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="boot-state" role="status" aria-live="polite">
+        <div class="boot-card">
+          <div class="boot-mark">B</div>
+          <h1>Loading BIBYT</h1>
+          <p>Connecting your market dashboard. Please wait a moment.</p>
+          <div id="boot-error">
+            <p>BIBYT could not start. Check your connection and reload the page.</p>
+            <button type="button" onclick="location.reload()">Reload BIBYT</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (() => {
+        let failed = false;
+        const showBootError = () => {
+          if (failed) return;
+          failed = true;
+          const status = document.querySelector('#boot-error');
+          if (status) status.style.display = 'block';
+          const heading = document.querySelector('.boot-card h1');
+          if (heading) heading.textContent = 'BIBYT could not load';
+          const message = document.querySelector('.boot-card > p');
+          if (message) message.textContent = 'The app encountered a startup problem. Reload the page to try again.';
+        };
+        window.addEventListener('error', event => {
+          if (!event.target || event.target === window || (event.target.src && event.target.src.includes('/src/main.js'))) showBootError();
+        }, true);
+        window.addEventListener('unhandledrejection', showBootError);
+        window.addEventListener('load', () => {
+          const moduleScript = document.querySelector('script[type="module"][src="/src/main.js"]');
+          if (moduleScript) moduleScript.addEventListener('error', showBootError);
+        });
+      })();
+    </script>
+    <noscript><div class="boot-state"><div class="boot-card"><h1>JavaScript is required</h1><p>Please enable JavaScript to use BIBYT.</p></div></div></noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
