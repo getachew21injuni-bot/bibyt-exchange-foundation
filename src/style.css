@@ -221,3 +221,24 @@
 .trade-controls-section h2{font:600 20px 'Space Grotesk';margin:7px 0 16px}
 @media(max-width:900px){.trade-plan-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:650px){.trade-chart-frame,.trade-chart-frame iframe{min-height:330px;height:330px}.trade-plan-grid{grid-template-columns:1fr}.trade-marketbar strong{margin-left:0;width:100%}.trade-plan-section,.trade-controls-section{padding:15px}}
+
+/* User-specified BIBYT investment tier preview */
+.investment-plan-section{margin-top:26px;padding:21px;border:1px solid #d2a44a38;border-radius:12px;background:linear-gradient(135deg,#d2a44a0b,transparent 55%),var(--surface)}
+.investment-plan-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:14px}
+.investment-calculator{min-width:0;padding:17px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.investment-calculator>.field-label{margin:0 0 8px}
+.investment-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.investment-result-grid>div{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.investment-result-grid span{font-size:9px;color:var(--muted)}
+.investment-result-grid strong{font-size:12px;overflow-wrap:anywhere}
+.investment-result-total{grid-column:1/-1}
+.investment-result-total strong{font:700 20px 'Space Grotesk';color:var(--green)}
+.investment-disclaimer{margin:13px 0 0;font-size:9px;line-height:1.7;color:var(--muted)}
+.investment-tier-list{display:grid;align-content:start;gap:7px}
+.investment-tier-row{display:grid;grid-template-columns:25px minmax(0,1fr) auto auto;align-items:center;gap:9px;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.investment-tier-number{display:grid;place-items:center;width:23px;height:23px;border-radius:7px;background:#d2a44a19;color:#d6ad67;font-size:9px;font-weight:700}
+.investment-tier-amount{font-size:10px;color:var(--text)}
+.investment-tier-row strong{font-size:12px;color:#d6ad67}
+.investment-tier-row small{font-size:9px;color:var(--muted);white-space:nowrap}
+@media(max-width:760px){.investment-plan-layout{grid-template-columns:1fr}}
+@media(max-width:480px){.investment-plan-section{padding:15px}.investment-tier-row{grid-template-columns:23px minmax(0,1fr) auto}.investment-tier-row small{grid-column:2/-1}}
