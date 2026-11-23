@@ -1,5 +1,6 @@
 import './style.css'
 import { auth, readyAuth, watchAuth, loginWithEmail, registerWithEmail, logoutUser } from './auth.js'
+import { ensureMyProfile } from './firestore.js'
 
 const app = document.querySelector('#app')
 const state = {
@@ -150,5 +151,5 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key=
 const savedTheme=localStorage.getItem('bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=navItems.some(n=>n.id===location.hash.slice(1))?location.hash.slice(1):'home';
 render();
-readyAuth.then(()=>watchAuth(user=>{const wasSignedIn=!!state.user;state.user=user;state.authReady=true;if(!user&&state.page==='wallet'){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
+readyAuth.then(()=>watchAuth(user=>{const wasSignedIn=!!state.user;state.user=user;state.authReady=true;if(!user&&state.page==='wallet'){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(user)ensureMyProfile(user.displayName||'').catch(error=>console.warn('BIBYT profile setup failed:',error));if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
