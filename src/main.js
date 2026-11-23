@@ -1,12 +1,17 @@
 import './style.css'
 import { auth, readyAuth, watchAuth, loginWithEmail, registerWithEmail, logoutUser } from './auth.js'
-import { ensureMyProfile } from './firestore.js'
+import {
+  ensureMyProfile, getMyWallet, listMyWalletRequests, listMyKycRequests, listMySupportThreads,
+  listMyNotifications, getMyAdminStatus, listAdminWalletRequests, listAdminKycRequests,
+  listAdminSupportThreads
+} from './firestore.js'
+import { renderWalletWorkspace, renderAdminWorkspace, bindAccountWorkspace, bindSupportPanel } from './account-ui.js'
 
 const app = document.querySelector('#app')
 const state = {
   page: 'home', showWelcome: !sessionStorage.getItem('bibyt-visitor-choice'), supportOpen: false, marketFilter: 'All assets', search: '', markets: [],
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
-  user: null, authReady: false, authMode: 'login',
+  user: null, authReady: false, authMode: 'login', isAdmin: false, wallet: null, walletRequests: [], kycRequests: [], supportThreads: [], notifications: [], adminWalletRequests: [], adminKycRequests: [], adminSupportThreads: [],
   selectedAsset: 'BTC', side: 'buy', orderType: 'market', amount: '100',
   quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL']
 }
@@ -18,7 +23,7 @@ const featured = [
   { symbol: 'XRPUSDT', base: 'XRP', name: 'XRP', category: 'Crypto', icon: '✕', tone: 'blue' },
   { symbol: 'DOGEUSDT', base: 'DOGE', name: 'Dogecoin', category: 'Crypto', icon: 'Ð', tone: 'yellow' }
 ]
-const navItems = [{id:'home',label:'Home'},{id:'markets',label:'Markets'},{id:'trade',label:'Trade'},{id:'explore',label:'Browser'},{id:'wallet',label:'Wallet'}]
+const navItems = [{id:'home',label:'Home'},{id:'markets',label:'Markets'},{id:'trade',label:'Trade'},{id:'explore',label:'Browser'},{id:'wallet',label:'Wallet'},{id:'admin',label:'Admin'}]
 const money = (v,d=2) => Number.isFinite(v) ? new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(v) : '—'
 const signed = v => Number.isFinite(v) ? `${v>=0?'+':''}${v.toFixed(2)}%` : '—'
 const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -48,7 +53,7 @@ function render(){
   <header class="topbar">
    <a class="brand" href="#home" data-page="home"><span class="brand-mark">B</span><span>BIBYT</span></a>
    <button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation">☰</button>
-   <nav class="main-nav ${state.mobileMenu?'open':''}" aria-label="Main navigation">${navItems.filter(n=>n.id!=='wallet'||state.user).map(n=>`<button class="nav-link ${state.page===n.id?'active':''}" data-page="${n.id}">${n.label}</button>`).join('')}</nav>
+   <nav class="main-nav ${state.mobileMenu?'open':''}" aria-label="Main navigation">${navItems.filter(n=>(n.id!=='wallet'||state.user)&&(n.id!=='admin'||state.isAdmin)).map(n=>`<button class="nav-link ${state.page===n.id?'active':''}" data-page="${n.id}">${n.label}</button>`).join('')}</nav>
    <div class="top-actions"><button class="icon-button" id="themeToggle" aria-label="Toggle theme">◐</button>${state.user?`<span class="signed-in-label">${escapeHtml(state.user.email||'Account')}</span><button class="button button-quiet" data-action="logout">Log out</button>`:`<button class="button button-quiet" data-action="login">Log in</button><button class="button button-primary" data-action="signup">Create account <span>↗</span></button>`}</div>
   </header>
   <div class="hot-coins-strip"><span class="hot-coins-label">● HOT MARKETS</span><div class="hot-coins-track" id="hotCoinsTrack">Loading market movers…</div></div>
@@ -70,14 +75,44 @@ function render(){
     </div>
     <section class="section-block trade-tiers"><div class="section-heading"><div><div class="eyebrow">TRADE CONFIGURATION</div><h2>Trade plans and controls</h2><p>Proposed settings are for review only and are not enabled trading offers.</p></div></div><div class="tier-notice">Any duration-based return rates or profit targets require independent legal, financial and risk review. BIBYT does not promise fixed or guaranteed returns.</div><div class="trade-controls-grid"><article><strong>Risk controls</strong><p>Balance checks, order limits, volatility checks, audit records and server-side validation before any live order.</p></article><article><strong>Supported markets</strong><p>Crypto spot pairs and gold market data can be explored. Live execution depends on approved providers and market availability.</p></article><article><strong>Trade history</strong><p>Authenticated users will see verified order status and settlement records; visitor accounts cannot access private activity.</p></article></div></section>
    </section>
-   <section class="page-section ${state.page==='wallet'&&state.user?'visible':''}" id="page-wallet"><div class="page-heading"><div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Wallet</h1><p>Your personal wallet area is protected and is not available to public visitors.</p></div></div><div class="workspace-panel"><div class="workspace-symbol">▣</div><div class="eyebrow">ACCOUNT ACCESS REQUIRED</div><h2>Your wallet stays private</h2><p>Sign in or create a BIBYT account to access your virtual wallet, simulated balance, transfers and transaction history. This first version will use virtual funds only. No real deposits, withdrawals or blockchain transfers are enabled.</p><div class="workspace-points"><span>Virtual USDT balance</span><span>Simulated activity</span><span>Private account access</span></div><div class="welcome-actions"><button class="button button-primary" data-action="login">Log in</button><button class="button button-outline" data-action="signup">Create account</button></div></div></section>
+   <section class="page-section ${state.page==='wallet'&&state.user?'visible':''}" id="page-wallet"><div class="page-heading"><div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Wallet</h1><p>Manage wallet requests, account verification and private support conversations.</p></div></div><div id="walletWorkspace"></div></section>
+   <section class="page-section ${state.page==='admin'&&state.isAdmin?'visible':''}" id="page-admin"><div class="page-heading"><div><div class="eyebrow">BIBYT ADMINISTRATION</div><h1>Admin dashboard</h1><p>Review account requests and manage customer communications.</p></div></div><div id="adminWorkspace"></div></section>
    <section class="page-section ${state.page==='explore'?'visible':''}" id="page-explore"><div class="page-heading"><div><div class="eyebrow">ON-CHAIN EXPLORER</div><h1>Explore</h1><p>Look up blockchain activity across supported networks.</p></div></div><div class="workspace-panel"><div class="workspace-symbol">⌕</div><h2>Blockchain explorer connection is next</h2><p>Search transaction hashes, wallet addresses and blocks using verified network data. No private keys are requested.</p><div class="workspace-points"><span>Transaction lookup</span><span>Wallet address lookup</span><span>Network explorer links</span></div></div></section>
   </main>
   <footer class="site-footer"><a class="brand footer-brand" href="#home" data-page="home"><span class="brand-mark">B</span><span>BIBYT</span></a><p>Explore cryptocurrency and gold markets, charts and portfolio tools.</p><span>© ${new Date().getFullYear()} BIBYT. Digital assets involve risk.</span></footer>
  </div>
  <div class="chart-modal" id="chartModal" aria-hidden="true"><div class="chart-backdrop" data-close-chart></div><div class="chart-dialog"><div class="chart-dialog-head"><div><span class="eyebrow">MARKET CHART</span><h2 id="chartTitle">Asset chart</h2></div><button class="icon-button" data-close-chart>✕</button></div><div id="chartMount" class="chart-mount"></div><p class="chart-note">Chart provided by TradingView. Market data may differ across providers.</p></div></div><div class="visitor-welcome" id="visitorWelcome"><div class="welcome-backdrop"></div><div class="welcome-card"><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow">WELCOME TO BIBYT</div><h2>Your market journey<br><span>starts here.</span></h2><p>Sign in or create an account for your personal BIBYT experience. Or continue as a visitor to explore public cryptocurrency and gold markets.</p><div class="welcome-actions"><button class="button button-primary" id="welcomeLogin">Log in</button><button class="button button-outline" id="welcomeSignup">Create account</button></div><button class="visitor-continue" id="welcomeGuest">Continue exploring markets ↗</button><div class="welcome-safe">Private account information stays protected.</div></div></div><button class="support-launcher" id="supportLauncher">✦ AI Support <span class="support-status-dot"></span></button><section class="support-panel" id="supportPanel"><div class="support-head"><strong>BIBYT Assistant</strong><button id="supportClose">×</button></div><div class="support-chat" id="supportChat"><p class="bot-message">Hello! Ask me about public markets, gold, getting started or account safety.</p><button data-faq="markets">Explore markets</button><button data-faq="gold">Gold prices</button><button data-faq="security">Account security</button></div><form class="support-compose" id="supportForm"><input id="supportInput" placeholder="Ask a question…"><button>↑</button></form><small class="support-disclaimer">AI provider connection is not active yet. Never share passwords or private keys.</small></section><div class="auth-modal" id="authModal" aria-hidden="true"><div class="auth-backdrop" data-close-auth></div><form class="auth-card" id="authForm"><button type="button" class="auth-close" data-close-auth aria-label="Close">×</button><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow" id="authEyebrow">SECURE ACCOUNT ACCESS</div><h2 id="authTitle">Welcome back</h2><p id="authDescription">Log in to access your private account area.</p><label class="auth-label" for="authEmail">Email address</label><input id="authEmail" class="auth-input" type="email" autocomplete="email" required placeholder="you@example.com"><label class="auth-label" for="authPassword">Password</label><input id="authPassword" class="auth-input" type="password" autocomplete="current-password" minlength="6" required placeholder="At least 6 characters"><p class="auth-error" id="authError" role="alert"></p><button class="button button-primary auth-submit" id="authSubmit" type="submit">Log in</button><button class="auth-switch" id="authSwitch" type="button">New to BIBYT? Create an account</button><p class="auth-privacy">Your account is protected by Firebase Authentication. Never share your password.</p></form></div><div class="toast" id="toast" role="status" aria-live="polite"></div>`
+ const walletMount=document.querySelector('#walletWorkspace')
+ if(walletMount)walletMount.innerHTML=renderWalletWorkspace(state)
+ const adminMount=document.querySelector('#adminWorkspace')
+ if(adminMount)adminMount.innerHTML=renderAdminWorkspace({walletRequests:state.adminWalletRequests,kycRequests:state.adminKycRequests,supportThreads:state.adminSupportThreads})
+ bindAccountWorkspace({user:state.user,walletRequests:state.adminWalletRequests,onRefresh:refreshAccountData,toast:showToast})
+ bindSupportPanel({user:state.user,toast:showToast})
  bindEvents()
  if(state.page==='trade')loadTradeChart();renderHotCoins()
+}
+async function refreshAccountData(){
+ if(!state.user){state.wallet=null;state.walletRequests=[];state.kycRequests=[];state.supportThreads=[];state.notifications=[];state.isAdmin=false;state.adminWalletRequests=[];state.adminKycRequests=[];state.adminSupportThreads=[];return}
+ const uid=state.user.uid
+ try{
+  const [wallet,walletRequests,kycRequests,supportThreads,notifications,isAdmin]=await Promise.all([
+   getMyWallet().catch(()=>null),listMyWalletRequests().catch(()=>[]),listMyKycRequests().catch(()=>[]),
+   listMySupportThreads().catch(()=>[]),listMyNotifications().catch(()=>[]),getMyAdminStatus().catch(()=>false)
+  ])
+  if(!state.user||state.user.uid!==uid)return
+  state.wallet=wallet;state.walletRequests=walletRequests;state.kycRequests=kycRequests;state.supportThreads=supportThreads;state.notifications=notifications;state.isAdmin=isAdmin
+  if(isAdmin){
+   const [adminWalletRequests,adminKycRequests,adminSupportThreads]=await Promise.all([
+    listAdminWalletRequests().catch(()=>[]),listAdminKycRequests().catch(()=>[]),listAdminSupportThreads().catch(()=>[])
+   ])
+   if(!state.user||state.user.uid!==uid)return
+   state.adminWalletRequests=adminWalletRequests;state.adminKycRequests=adminKycRequests;state.adminSupportThreads=adminSupportThreads
+  }else{
+   state.adminWalletRequests=[];state.adminKycRequests=[];state.adminSupportThreads=[]
+   if(state.page==='admin')state.page='home'
+  }
+  render()
+ }catch(error){console.warn('BIBYT account data refresh failed:',error);showToast('Some account information could not be loaded.')}
 }
 function openAuth(mode){state.authMode=mode;const modal=document.querySelector('#authModal');const title=document.querySelector('#authTitle');const desc=document.querySelector('#authDescription');const submit=document.querySelector('#authSubmit');const sw=document.querySelector('#authSwitch');if(!modal)return;title.textContent=mode==='login'?'Welcome back':'Create your BIBYT account';desc.textContent=mode==='login'?'Log in to access your private account area.':'Create an account to access your private BIBYT area.';submit.textContent=mode==='login'?'Log in':'Create account';sw.textContent=mode==='login'?'New to BIBYT? Create an account':'Already have an account? Log in';document.querySelector('#authError').textContent='';modal.classList.add('open');modal.setAttribute('aria-hidden','false')}
 function bindEvents(){
@@ -93,7 +128,6 @@ function bindEvents(){
  document.querySelector('#supportLauncher')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.toggle('open'));
  document.querySelector('#supportClose')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.remove('open'));
  document.querySelectorAll('[data-faq]').forEach(b=>b.addEventListener('click',()=>supportAnswer(b.dataset.faq)));
- document.querySelector('#supportForm')?.addEventListener('submit',e=>{e.preventDefault();const i=document.querySelector('#supportInput');if(i?.value.trim()){supportAnswer(i.value.trim());i.value=''}});
 
  app.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)))
  app.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{state.marketFilter=b.dataset.filter;refreshMarketView()}))
@@ -151,5 +185,5 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key=
 const savedTheme=localStorage.getItem('bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=navItems.some(n=>n.id===location.hash.slice(1))?location.hash.slice(1):'home';
 render();
-readyAuth.then(()=>watchAuth(user=>{const wasSignedIn=!!state.user;state.user=user;state.authReady=true;if(!user&&state.page==='wallet'){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(user)ensureMyProfile(user.displayName||'').catch(error=>console.warn('BIBYT profile setup failed:',error));if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
+readyAuth.then(()=>watchAuth(user=>{const wasSignedIn=!!state.user;state.user=user;state.authReady=true;if(!user&&state.page==='wallet'){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(user){ensureMyProfile(user.displayName||'').catch(error=>console.warn('BIBYT profile setup failed:',error));refreshAccountData()}else{refreshAccountData();if(wasSignedIn)showToast('You have logged out. Private pages are locked.')}})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
