@@ -8,7 +8,7 @@ const state = {
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
   user: null, authReady: false, authMode: 'login',
   selectedAsset: 'BTC', side: 'buy', orderType: 'market', amount: '100',
-  quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL']
+  quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100'
 }
 const featured = [
   { symbol: 'BTCUSDT', base: 'BTC', name: 'Bitcoin', category: 'Crypto', icon: '₿', tone: 'orange' },
@@ -25,6 +25,38 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<
 const iconMarkup = item => `<span class="coin-icon ${item.tone}">${item.icon}</span>`
 const getAsset = base => state.markets.find(m=>m.base===base) || featured.find(m=>m.base===base)
 const statusText = () => state.marketStatus==='loading'?'Connecting to market data':state.marketStatus==='error'?'Market data temporarily unavailable':state.lastUpdated?`Updated ${state.lastUpdated.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:'Market data connected'
+const investmentTiers = [
+ { min: 100, max: 4999.99, label: '100–4,999.99 USDT', rate: 12, seconds: 30 },
+ { min: 5000, max: 9999.99, label: '5,000–9,999.99 USDT', rate: 15, seconds: 60 },
+ { min: 10000, max: 24999.99, label: '10,000–24,999.99 USDT', rate: 18, seconds: 90 },
+ { min: 25000, max: 49999.99, label: '25,000–49,999.99 USDT', rate: 21, seconds: 120 },
+ { min: 50000, max: 99999.99, label: '50,000–99,999.99 USDT', rate: 24, seconds: 180 },
+ { min: 100000, max: Infinity, label: '100,000+ USDT', rate: 27, seconds: 360 }
+]
+const getInvestmentTier = amount => investmentTiers.find(t => amount >= t.min && amount <= t.max) || null
+function updateInvestmentPlan(){
+ const amount = Number(document.querySelector('#investmentAmount')?.value)
+ const tier = getInvestmentTier(amount)
+ const level = document.querySelector('#investmentLevel')
+ const rate = document.querySelector('#investmentRate')
+ const expiry = document.querySelector('#investmentExpiry')
+ const estimate = document.querySelector('#investmentEstimate')
+ const total = document.querySelector('#investmentTotal')
+ if(!tier){
+  if(level)level.textContent=amount>0?'Insufficient balance':'Enter an amount'
+  if(rate)rate.textContent='—'
+  if(expiry)expiry.textContent='—'
+  if(estimate)estimate.textContent='—'
+  if(total)total.textContent='—'
+  return
+ }
+ const projected=amount*tier.rate/100
+ if(level)level.textContent=tier.label
+ if(rate)rate.textContent=tier.rate+'% estimated'
+ if(expiry)expiry.textContent=tier.seconds+' seconds'
+ if(estimate)estimate.textContent=money(projected)+' USDT'
+ if(total)total.textContent=money(amount+projected)+' USDT'
+}
 function marketRows(){
  const q=state.search.trim().toLowerCase()
  return state.markets.filter(m=>(state.marketFilter==='All assets'||m.category===state.marketFilter)&&(!q||`${m.name} ${m.base} ${m.category}`.toLowerCase().includes(q)))
@@ -43,6 +75,9 @@ function render(){
  const price=current?.price
  const amount=Number(state.amount)
  const estimate=Number.isFinite(price)&&price>0&&Number.isFinite(amount)&&amount>0?amount/price:null
+ const investmentAmount=Number(state.investmentAmount)
+ const investmentTier=getInvestmentTier(investmentAmount)
+ const investmentEstimate=investmentTier?investmentAmount*investmentTier.rate/100:null
  app.innerHTML=`
  <div class="app-shell">
   <header class="topbar">
@@ -88,6 +123,24 @@ function render(){
      </div>
      <p class="table-disclaimer">Stop-loss orders cannot guarantee a specific exit price during gaps or volatile markets. A plan does not remove the risk of losing some or all of the amount committed.</p>
     </section>
+    <section class="investment-plan-section">
+     <div class="section-heading"><div><div class="eyebrow">BIBYT INVESTMENT TIERS</div><h2>Investment plan</h2><p>Enter an amount in USDT to see the matching tier, stated percentage and expiry duration.</p></div><span class="preview-tag">PLAN PREVIEW</span></div>
+     <div class="investment-plan-layout">
+      <article class="investment-calculator">
+       <label class="field-label" for="investmentAmount">Investment amount (USDT)</label>
+       <input class="trade-input" id="investmentAmount" type="number" min="0" step="0.01" value="${escapeHtml(state.investmentAmount)}" placeholder="Enter at least 100 USDT">
+       <div class="investment-result-grid">
+        <div><span>Matched tier</span><strong id="investmentLevel">${investmentTier?investmentTier.label:'Insufficient balance'}</strong></div>
+        <div><span>Stated rate</span><strong id="investmentRate">${investmentTier?investmentTier.rate+'% estimated':'—'}</strong></div>
+        <div><span>Expiry duration</span><strong id="investmentExpiry">${investmentTier?investmentTier.seconds+' seconds':'—'}</strong></div>
+        <div><span>Illustrative amount at rate</span><strong id="investmentEstimate">${investmentEstimate===null?'—':money(investmentEstimate)+' USDT'}</strong></div>
+        <div class="investment-result-total"><span>Illustrative total</span><strong id="investmentTotal">${investmentEstimate===null?'—':money(investmentAmount+investmentEstimate)+' USDT'}</strong></div>
+       </div>
+       <p class="investment-disclaimer">This displays the plan terms you supplied; it is not an active investment or a promised return. No funds are committed, no order is created and no payout is processed by this preview.</p>
+      </article>
+      <div class="investment-tier-list">${investmentTiers.map((tier,i)=>'<div class="investment-tier-row"><span class="investment-tier-number">'+(i+1)+'</span><span class="investment-tier-amount">'+tier.label+'</span><strong>'+tier.rate+'%</strong><small>'+tier.seconds+' sec</small></div>').join('')}</div>
+     </div>
+    </section>
     <section class="trade-controls-section"><div class="eyebrow">EXECUTION READINESS</div><h2>Before live trading</h2><div class="trade-controls-grid"><article><strong>Risk controls</strong><p>Live orders require server-side balance checks, position limits, market validation and auditable execution.</p></article><article><strong>Supported markets</strong><p>Crypto spot pairs and XAU/USD, XAU/EUR and XAU/GBP market references are available for exploration.</p></article><article><strong>Trade history</strong><p>Verified order status and settlement records must be stored securely before live trading is enabled.</p></article></div></section>
    </section>
    <section class="page-section ${state.page==='profile'&&state.user?'visible':''}" id="page-profile"><div class="page-heading"><div><div class="eyebrow">YOUR PRIVATE ACCOUNT</div><h1>Account overview</h1><p>Review your sign-in identity and account access.</p></div></div><div class="profile-dashboard"><div class="profile-identity"><div class="profile-avatar">${escapeHtml((state.user.email||'B').slice(0,1).toUpperCase())}</div><div><span class="eyebrow">SIGNED IN ACCOUNT</span><h2>${escapeHtml(state.user.displayName||'BIBYT Member')}</h2><p>${escapeHtml(state.user.email||'')}</p></div><span class="profile-status">AUTHENTICATED</span></div><div class="profile-card-grid"><article class="profile-info-card"><span class="eyebrow">ACCOUNT ACCESS</span><strong>Email authentication</strong><p>Your account is signed in through Firebase Authentication.</p></article><article class="profile-info-card"><span class="eyebrow">WALLET STATUS</span><strong>Wallet preview</strong><p>Real deposits, withdrawals and blockchain transfers are not enabled yet.</p><button class="text-link" data-page="wallet">Open wallet →</button></article><article class="profile-info-card"><span class="eyebrow">IDENTITY VERIFICATION</span><strong>Verification not connected</strong><p>KYC review and identity-document workflows require a secure verification provider and admin review.</p></article><article class="profile-info-card"><span class="eyebrow">ACCOUNT SECURITY</span><strong>Password managed by Firebase</strong><p>Use the authentication provider's secure account recovery process if you need to reset your password.</p></article></div><div class="profile-actions"><button class="button button-outline" data-page="wallet">Open wallet</button><button class="button button-quiet" data-action="logout">Log out</button></div></div></section>
@@ -122,6 +175,7 @@ function bindEvents(){
  app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.action==='logout')performLogout();else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action)}))
  app.querySelectorAll('[data-wallet-go]').forEach(b=>b.addEventListener('click',()=>{if(!state.user){showAuth('login');showToast('Please log in to access wallet services.');return}navigate('wallet');document.querySelector('[data-wallet-action="'+b.dataset.walletGo+'"]')?.click()}))
  app.querySelector('[data-order-preview]')?.addEventListener('click',()=>showToast('Order preview only. No trade was placed and no funds were moved.'))
+ document.querySelector('#investmentAmount')?.addEventListener('input',e=>{state.investmentAmount=e.target.value;updateInvestmentPlan()})
  app.querySelector('[data-plan-preview]')?.addEventListener('click',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),risk=Number(document.querySelector('#planRisk')?.value),horizon=document.querySelector('#planHorizon')?.value;if(!(stop>0&&target>0&&risk>0)){showToast('Enter positive stop-loss, target and risk values.');return}const ratio=target/stop;showToast(horizon+' plan · '+risk+'% planned risk · '+ratio.toFixed(2)+':1 reward/risk. Preview only; no order was placed.')})
  app.querySelectorAll('#planStop,#planTarget').forEach(el=>el.addEventListener('input',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),out=document.querySelector('#planRiskReward'),note=document.querySelector('#planRiskNote');const ratio=stop>0&&target>0?target/stop:null;if(out)out.textContent=ratio?ratio.toFixed(2)+' : 1':'—';if(note)note.textContent=ratio?'A '+stop+'% stop and '+target+'% target imply a '+ratio.toFixed(2)+':1 planned reward-to-risk ratio before fees, slippage and gaps.':'Enter positive stop-loss and target percentages.'}))
  app.querySelectorAll('[data-close-chart]').forEach(b=>b.addEventListener('click',closeChart))
