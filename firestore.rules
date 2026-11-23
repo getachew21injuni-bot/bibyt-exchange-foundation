@@ -9,21 +9,30 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    function isAdmin() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
+    function adminDocPath() {
+      return /databases/$(database)/documents/admins/$(request.auth.uid);
     }
 
-    // Admin documents must be provisioned by a trusted project owner.
-    // Client-side creation and modification of admin roles is never allowed.
+    function isAdmin() {
+      return signedIn()
+        && exists(adminDocPath())
+        && get(adminDocPath()).data.keys().hasAll(['enabled'])
+        && get(adminDocPath()).data.enabled == true;
+    }
+
+    function validAdminNote(data) {
+      return !('adminNote' in data)
+        || (data.adminNote is string && data.adminNote.size() <= 500);
+    }
+
+    // Admin roles are provisioned manually by the Firebase project owner.
+    // No client may grant, modify, or revoke administrator access.
     match /admins/{uid} {
       allow get: if isAdmin() && request.auth.uid == uid;
       allow list, create, update, delete: if false;
     }
 
-    // Compatible with existing profile documents: displayName and createdAt.
-    // Do not store wallet balances, roles, KYC decisions, or secrets here.
+    // Profile documents intentionally contain only public profile metadata.
     match /users/{uid} {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if false;
@@ -40,8 +49,8 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Wallet balances and ledger entries are read-only to the owner.
-    // No client-side balance credit/debit is permitted by these rules.
+    // Wallet and ledger are read-only to clients. Balances cannot be credited
+    // or debited by browser code or by a Firestore client SDK.
     match /wallets/{uid} {
       allow get: if isOwner(uid) || isAdmin();
       allow list, create, update, delete: if false;
@@ -52,8 +61,8 @@ service cloud.firestore {
       }
     }
 
-    // Users may submit pending requests. Admin review cannot change the
-    // request owner, amount, type, or original submission data.
+    // Authenticated users may submit pending requests. Review changes only
+    // their status/review metadata; it does not move or settle funds.
     match /walletRequests/{requestId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
@@ -69,19 +78,30 @@ service cloud.firestore {
         && request.resource.data.amount > 0
         && request.resource.data.amount <= 1000000
         && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt is timestamp;
+        && request.resource.data.createdAt is timestamp
+        && (!('asset' in request.resource.data)
+          || (request.resource.data.asset is string && request.resource.data.asset.size() <= 20))
+        && (!('network' in request.resource.data)
+          || (request.resource.data.network is string && request.resource.data.network.size() <= 40))
+        && (!('destination' in request.resource.data)
+          || (request.resource.data.destination is string && request.resource.data.destination.size() <= 256))
+        && (!('reference' in request.resource.data)
+          || (request.resource.data.reference is string && request.resource.data.reference.size() <= 256));
       allow get, list: if signedIn()
+        && resource != null
         && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if isAdmin()
+        && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote'])
-        && request.resource.data.status in ['pending', 'approved', 'rejected']
-        && request.resource.data.reviewedBy == request.auth.uid;
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedAt is timestamp
+        && request.resource.data.reviewedBy == request.auth.uid
+        && validAdminNote(request.resource.data);
       allow delete: if false;
     }
 
-    // KYC workflow metadata only. Do not upload identity documents into this
-    // collection; secure document storage needs a separately reviewed design.
+    // KYC workflow metadata only. Identity documents must not be stored here.
     match /kycRequests/{requestId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'status', 'createdAt'])
@@ -90,27 +110,36 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt is timestamp;
       allow get, list: if signedIn()
+        && resource != null
         && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if isAdmin()
+        && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote'])
-        && request.resource.data.status in ['pending', 'approved', 'rejected']
-        && request.resource.data.reviewedBy == request.auth.uid;
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedAt is timestamp
+        && request.resource.data.reviewedBy == request.auth.uid
+        && validAdminNote(request.resource.data);
       allow delete: if false;
     }
 
-    // Admin creates notifications; recipients may only toggle their read flag.
+    // Admin-created notifications. A recipient can only change read=true.
     match /notifications/{notificationId} {
       allow create: if isAdmin()
         && request.resource.data.keys().hasOnly(['uid', 'title', 'body', 'read', 'createdAt'])
         && request.resource.data.keys().hasAll(['uid', 'title', 'body', 'read', 'createdAt'])
         && request.resource.data.uid is string
         && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
         && request.resource.data.body is string
+        && request.resource.data.body.size() <= 2000
         && request.resource.data.read == false
         && request.resource.data.createdAt is timestamp;
-      allow get, list: if signedIn() && resource.data.uid == request.auth.uid;
+      allow get, list: if signedIn()
+        && resource != null
+        && resource.data.uid == request.auth.uid;
       allow update: if signedIn()
+        && resource != null
         && resource.data.uid == request.auth.uid
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
@@ -118,27 +147,39 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // A user can open a support thread and post messages under their own UID.
+    // Customer support threads and their messages.
     match /supportThreads/{threadId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'subject', 'status', 'createdAt', 'updatedAt'])
         && request.resource.data.keys().hasAll(['uid', 'status', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'open'
-        && request.resource.data.createdAt is timestamp;
+        && request.resource.data.createdAt is timestamp
+        && (!('subject' in request.resource.data)
+          || (request.resource.data.subject is string && request.resource.data.subject.size() <= 120))
+        && (!('updatedAt' in request.resource.data)
+          || request.resource.data.updatedAt is timestamp);
       allow get, list: if signedIn()
+        && resource != null
         && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if isAdmin()
+        && resource.data.status in ['open', 'in_progress']
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'updatedAt', 'assignedTo']);
+          .hasOnly(['status', 'updatedAt', 'assignedTo'])
+        && request.resource.data.status in ['open', 'in_progress', 'closed']
+        && request.resource.data.updatedAt is timestamp
+        && (!('assignedTo' in request.resource.data)
+          || (request.resource.data.assignedTo is string && request.resource.data.assignedTo.size() <= 128));
       allow delete: if false;
 
       match /messages/{messageId} {
         function threadOwnerOrAdmin() {
           return signedIn()
+            && exists(/databases/$(database)/documents/supportThreads/$(threadId))
             && (get(/databases/$(database)/documents/supportThreads/$(threadId)).data.uid == request.auth.uid
               || isAdmin());
         }
+
         allow create: if threadOwnerOrAdmin()
           && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
           && request.resource.data.keys().hasAll(['uid', 'text', 'createdAt'])
@@ -152,7 +193,7 @@ service cloud.firestore {
       }
     }
 
-    // Everything not explicitly allowed above remains inaccessible.
+    // Default deny for every collection not explicitly listed above.
     match /{document=**} {
       allow read, write: if false;
     }
