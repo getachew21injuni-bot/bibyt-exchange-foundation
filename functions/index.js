@@ -5,7 +5,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https')
 initializeApp()
 const db = getFirestore()
 const REGION = 'us-central1'
-const NETWORKS = new Set(['TRON_TRС20', 'ETHEREUM_ERC20', 'BSC_BEP20'])
+const NETWORKS = new Set(['TRON_TRC20', 'ETHEREUM_ERC20', 'BSC_BEP20'])
 const MAX_AMOUNT_UNITS = 100000000000000000n
 
 function amountToUnits(value) {
