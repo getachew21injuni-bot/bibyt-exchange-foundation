@@ -72,7 +72,7 @@ function render(){
       <div class="order-panel-head"><strong>Buy / Sell</strong><span class="preview-tag">PREVIEW ONLY</span></div>
       <div class="side-switch"><button type="button" data-side="buy" class="\${state.side==='buy'?'active-buy':''}">Buy</button><button type="button" data-side="sell" class="\${state.side==='sell'?'active-sell':''}">Sell</button></div>
       <div class="order-type-switch"><button type="button" data-order-type="market" class="\${state.orderType==='market'?'chosen':''}">Market</button><button type="button" data-order-type="limit" class="\${state.orderType==='limit'?'chosen':''}">Limit</button></div>
-      <label class="field-label" for="orderAmount">Order amount</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="0" step="0.01" value="\${escapeHtml(state.amount)}" placeholder="0.00"><span>USDT</span></div>
+      <label class="field-label" for="orderAmount">Order amount</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="0" step="0.01" value="\${escapeHtml(state.amount)}" placeholder="0.00"><span>\${current?.quote||'USDT'}</span></div>
       <div class="quick-amounts"><button type="button" data-amount="25">25</button><button type="button" data-amount="50">50</button><button type="button" data-amount="100">100</button><button type="button" data-amount="250">250</button></div>
       <div class="order-summary"><div><span>Asset</span><strong>\${current?.base||'BTC'}</strong></div><div><span>Indicative price</span><strong>\${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'—'}</strong></div><div><span>Estimated quantity</span><strong>\${estimate?money(estimate,8)+' '+(current?.base||'BTC'):'—'}</strong></div><div><span>Order type</span><strong>\${state.orderType.toUpperCase()}</strong></div></div>
       <button type="button" class="button button-primary order-preview-button" data-order-preview>\${state.side==='buy'?'Preview buy':'Preview sell'}</button>
@@ -161,7 +161,7 @@ async function loadMarkets(){
   const response=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store'});
   if(!response.ok)throw new Error('Market provider unavailable');
   const tickers=await response.json(),bySymbol=new Map(tickers.map(t=>[t.symbol,t]));
-  const crypto=featured.map(a=>{const t=bySymbol.get(a.symbol);return t?{...a,price:Number(t.lastPrice),change:Number(t.priceChangePercent),volume:Number(t.quoteVolume)}:null}).filter(Boolean);
+  const crypto=featured.map(a=>{const t=bySymbol.get(a.symbol);return t?{...a,quote:'USDT',price:Number(t.lastPrice),change:Number(t.priceChangePercent),volume:Number(t.quoteVolume)}:null}).filter(Boolean);
   let gold=[];
   try{
    const [goldResponse,fxResponse]=await Promise.all([
