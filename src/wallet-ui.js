@@ -53,5 +53,5 @@ export function bindWalletEvents(root, notify) {
     title.textContent = label
     content.innerHTML = markup
   }))
-  root.querySelectorAll('[data-wallet-disabled]').forEach(button => button.addEventListener('click', () => notify('This wallet service is not active. No funds have been moved.')))
+  root.addEventListener('click', event => { if (event.target.closest('[data-wallet-disabled]')) notify('This wallet service is not active. No funds have been moved.') })
 }
