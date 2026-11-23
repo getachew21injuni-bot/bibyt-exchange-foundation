@@ -176,3 +176,48 @@
 .tag-left{left:2%;top:45%}
 .tag-right{right:0;bottom:17%}
 @media(max-width:650px){.profile-card-grid{grid-template-columns:1fr}.profile-identity{align-items:flex-start;flex-wrap:wrap}.profile-status{margin-left:0}.tag-left,.tag-right{display:none}}
+
+
+/* Rebuilt buy/sell workspace and trading plan */
+.trade-marketbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.trade-marketbar label{font-size:10px;color:var(--muted)}
+.trade-marketbar select{max-width:180px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text)}
+.trade-marketbar strong{margin-left:auto;font:600 15px 'Space Grotesk'}
+.trade-chart-frame{min-height:410px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#071426}
+.trade-chart-frame iframe{display:block;width:100%;height:410px;border:0}
+.chart-loading{display:grid;place-items:center;min-height:410px;color:var(--muted);font-size:12px}
+.trade-market-info{margin-top:12px;padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.trade-market-info>div{display:flex;justify-content:space-between;gap:12px;font-size:11px}
+.trade-market-info>div span{color:var(--muted)}
+.trade-market-info p{font-size:10px;line-height:1.7;color:var(--muted);margin:10px 0 0}
+.order-panel{align-self:start;display:flex;flex-direction:column;gap:13px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.order-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.order-panel-head strong{font:600 16px 'Space Grotesk'}
+.preview-tag{padding:5px 7px;border-radius:5px;background:#d4a64a18;color:#d8b66e;font-size:8px;letter-spacing:.6px}
+.side-switch,.order-type-switch{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.side-switch button,.order-type-switch button{padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--muted);font-size:11px;font-weight:700}
+.side-switch button.active-buy{border-color:#31c98a88;background:#31c98a16;color:#4ed6a0}
+.side-switch button.active-sell{border-color:#f0717888;background:#f0717816;color:#f58d93}
+.order-type-switch button.chosen{border-color:#4d91ff88;background:#4d91ff18;color:#86b6ff}
+.field-label{display:block;margin:2px 0 -7px;color:var(--muted);font-size:10px}
+.trade-input{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);font-size:12px}
+.amount-input-wrap{display:flex;align-items:center;gap:8px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.amount-input-wrap input{border:0;background:transparent;padding:11px 0;outline:none}
+.amount-input-wrap span{font-size:10px;color:var(--muted)}
+.quick-amounts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.quick-amounts button{padding:8px 3px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);font-size:10px}
+.order-summary{display:grid;gap:9px;padding:13px;border-radius:8px;background:var(--surface-2)}
+.order-summary>div{display:flex;justify-content:space-between;gap:12px;font-size:10px}
+.order-summary span{color:var(--muted)}
+.order-summary strong{text-align:right;font-variant-numeric:tabular-nums}
+.order-preview-button{width:100%}
+.order-footnote{margin:0;text-align:center;color:var(--muted);font-size:9px;line-height:1.6}
+.trade-plan-section,.trade-controls-section{margin-top:26px;padding:21px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.trade-plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.trade-plan-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}
+.trade-plan-card .field-label{margin:0}
+.plan-ratio{font:700 27px 'Space Grotesk';color:var(--green)}
+.trade-plan-card p{margin:0;color:var(--muted);font-size:10px;line-height:1.7}
+.trade-controls-section h2{font:600 20px 'Space Grotesk';margin:7px 0 16px}
+@media(max-width:900px){.trade-plan-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:650px){.trade-chart-frame,.trade-chart-frame iframe{min-height:330px;height:330px}.trade-plan-grid{grid-template-columns:1fr}.trade-marketbar strong{margin-left:0;width:100%}.trade-plan-section,.trade-controls-section{padding:15px}}
