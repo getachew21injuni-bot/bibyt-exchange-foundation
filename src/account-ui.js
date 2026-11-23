@@ -7,6 +7,7 @@ import {
 } from './firestore.js'
 
 let activeThreadId = null
+let activeUserUid = null
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -89,7 +90,8 @@ export function renderAdminWorkspace(data = {}) {
     <p class="account-feedback" id="adminFeedback" role="status"></p>`
 }
 
-export function bindAccountWorkspace({ user, walletRequests = [], onRefresh = () => {}, toast = () => {} } = {}) {
+export function bindAccountWorkspace({ user, walletRequests = [], kycRequests = [], onRefresh = () => {}, toast = () => {} } = {}) {
+  if (user && activeUserUid !== user.uid) { activeUserUid = user.uid; activeThreadId = null }
   document.querySelector('#walletRequestForm')?.addEventListener('submit', async event => {
     event.preventDefault()
     const form = event.currentTarget
@@ -124,10 +126,10 @@ export function bindAccountWorkspace({ user, walletRequests = [], onRefresh = ()
     try {
       activeThreadId = await createSupportThread('Customer support')
       await onRefresh()
-      await openSupportThread(activeThreadId, toast)
+      await openSupportThread(activeThreadId, toast, user?.uid)
     } catch (error) { toast(error.message || 'Could not create support conversation.') }
   })
-  document.querySelectorAll('[data-open-support-thread]').forEach(button => button.addEventListener('click', () => openSupportThread(button.dataset.openSupportThread, toast)))
+  document.querySelectorAll('[data-open-support-thread]').forEach(button => button.addEventListener('click', () => openSupportThread(button.dataset.openSupportThread, toast, user?.uid)))
   document.querySelectorAll('[data-review-wallet]').forEach(button => button.addEventListener('click', async () => {
     button.disabled = true
     const id = button.dataset.reviewWallet, status = button.dataset.reviewStatus
@@ -145,6 +147,8 @@ export function bindAccountWorkspace({ user, walletRequests = [], onRefresh = ()
     const id = button.dataset.reviewKyc, status = button.dataset.reviewStatus
     try {
       await reviewKycRequest(id, status)
+      const request = kycRequests.find(item => item.id === id)
+      if (request?.uid) await createNotification({ uid: request.uid, title: 'KYC request reviewed', body: `Your verification request has been ${status}.` })
       toast(`KYC request ${status}.`)
       await onRefresh()
     } catch (error) { toast(error.message || 'Could not review KYC request.') }
@@ -156,7 +160,7 @@ export function bindAccountWorkspace({ user, walletRequests = [], onRefresh = ()
     catch (error) { toast(error.message || 'Could not close conversation.') }
     finally { button.disabled = false }
   }))
-  document.querySelectorAll('[data-admin-open-thread]').forEach(button => button.addEventListener('click', () => openSupportThread(button.dataset.adminOpenThread, toast)))
+  document.querySelectorAll('[data-admin-open-thread]').forEach(button => button.addEventListener('click', () => openSupportThread(button.dataset.adminOpenThread, toast, user?.uid)))
   document.querySelector('#adminNotificationForm')?.addEventListener('submit', async event => {
     event.preventDefault()
     const form = event.currentTarget, data = new FormData(form)
@@ -193,7 +197,8 @@ export function bindAccountWorkspace({ user, walletRequests = [], onRefresh = ()
 }
 
 export function bindSupportPanel({ user, toast = () => {} } = {}) {
-  if (!user) activeThreadId = null
+  if (!user) { activeThreadId = null; activeUserUid = null }
+  else if (activeUserUid !== user.uid) { activeUserUid = user.uid; activeThreadId = null }
 }
 
 async function appendSupportMessage(chat, text, own = false) {
@@ -205,14 +210,14 @@ async function appendSupportMessage(chat, text, own = false) {
   chat.scrollTop = chat.scrollHeight
 }
 
-async function openSupportThread(threadId, toast = () => {}) {
+async function openSupportThread(threadId, toast = () => {}, currentUid = '') {
   try {
     activeThreadId = threadId
     const messages = await listSupportMessages(threadId)
     const chat = document.querySelector('#supportChat')
     if (chat) {
       chat.innerHTML = '<p class="bot-message">Conversation history</p>'
-      for (const message of messages) await appendSupportMessage(chat, message.text, message.uid !== '')
+      for (const message of messages) await appendSupportMessage(chat, message.text, message.uid === currentUid)
     }
     document.querySelector('#supportPanel')?.classList.add('open')
   } catch (error) { toast(error.message || 'Could not open support conversation.') }
