@@ -118,3 +118,6 @@
 .account-support-history{margin-bottom:30px}
 @media(max-width:760px){.account-summary-grid{grid-template-columns:1fr 1fr}.account-columns{grid-template-columns:1fr}.account-panel{padding:16px}.account-list-row{align-items:flex-start;flex-direction:column}.account-list-end{justify-content:flex-start}}
 @media(max-width:420px){.account-summary-grid{grid-template-columns:1fr}.account-panel-heading{align-items:flex-start;flex-direction:column}}
+
+/* BIBYT spot order controls */
+.button-buy{background:linear-gradient(135deg,#159b69,#08784f)!important;color:#fff!important;border:1px solid #20b77e!important}.button-sell{background:linear-gradient(135deg,#d95862,#ad3543)!important;color:#fff!important;border:1px solid #ed7880!important}.order-preview-result{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}.order-preview-result>strong{display:block;font-size:11px;color:var(--text);margin-bottom:6px}.order-preview-result .order-disclaimer{margin-bottom:0;color:var(--muted)}
