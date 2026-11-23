@@ -84,3 +84,37 @@
 .auth-close{position:absolute;right:13px;top:10px;border:0;background:transparent;color:var(--muted);font-size:24px}
 .signed-in-label{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}
 @media(max-width:600px){.auth-card{padding:27px 20px}.signed-in-label{display:none}}
+
+
+/* Firestore-backed private account and administration screens */
+.account-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:18px 0}
+.account-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+.account-panel{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin:14px 0}
+.account-summary-grid .account-panel{margin:0}
+.account-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.account-panel-heading h2{font:600 17px 'Space Grotesk';margin:6px 0 0}
+.account-panel>strong,.account-summary-grid .account-panel>strong{display:block;font:600 26px 'Space Grotesk';margin:10px 0 4px}
+.account-panel>p,.account-summary-grid .account-panel>p{font-size:10px;line-height:1.7;color:var(--muted);margin:7px 0 0}
+.account-balance>strong{color:#82b5ff}
+.account-form{display:grid;gap:11px}
+.account-form label{display:grid;gap:6px;color:var(--muted);font-size:10px}
+.account-form .button{justify-self:start}
+.account-note{font-size:9px;line-height:1.7;color:var(--muted);margin:9px 0}
+.account-feedback{font-size:10px;color:var(--green);min-height:14px;margin:3px 0}
+.account-empty{font-size:10px;color:var(--muted);padding:12px 0}
+.account-list{display:grid;gap:0}
+.account-list-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
+.account-list-row>div:first-child{min-width:0;display:grid;gap:5px}
+.account-list-row strong{font-size:10px;overflow-wrap:anywhere}
+.account-list-row small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+.account-list-end{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.account-list-end .button{padding:7px 9px;font-size:9px}
+.account-status{display:inline-flex;align-items:center;border-radius:20px;padding:5px 8px;font-size:8px;font-weight:700;text-transform:capitalize;background:#8b9aab20;color:var(--muted);white-space:nowrap}
+.status-pending{background:#d9a84a18;color:#e7bd68}
+.status-approved,.status-read{background:#31c98a18;color:#4bd69b}
+.status-rejected,.status-closed{background:#f0717818;color:#f18b91}
+.status-open,.status-in_progress{background:#4d91ff18;color:#82b5ff}
+.account-own-message{align-self:flex-end;background:#286ce2;color:white}
+.account-support-history{margin-bottom:30px}
+@media(max-width:760px){.account-summary-grid{grid-template-columns:1fr 1fr}.account-columns{grid-template-columns:1fr}.account-panel{padding:16px}.account-list-row{align-items:flex-start;flex-direction:column}.account-list-end{justify-content:flex-start}}
+@media(max-width:420px){.account-summary-grid{grid-template-columns:1fr}.account-panel-heading{align-items:flex-start;flex-direction:column}}
