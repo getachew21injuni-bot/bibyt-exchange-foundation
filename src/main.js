@@ -64,18 +64,18 @@ function render(){
     <div class="page-heading"><div><div class="eyebrow">ADVANCED TRADING WORKSPACE</div><h1>Trade</h1><p>Review market prices, configure a trade idea and understand the risk before any future live execution.</p></div><span class="preview-tag">PREVIEW ONLY</span></div>
     <div class="trade-layout">
      <div class="trade-main">
-      <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">\${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>\${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
+      <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
       <div class="trade-chart-frame" id="tradeChartFrame"><div class="chart-loading">Loading market chart…</div></div>
       <div class="trade-market-info"><div><strong>Market information</strong><span>Public reference data</span></div><p>Market prices, spreads and liquidity vary by venue. Gold currency pairs use indicative spot and FX reference rates.</p></div>
      </div>
      <aside class="order-panel">
       <div class="order-panel-head"><strong>Buy / Sell</strong><span class="preview-tag">PREVIEW ONLY</span></div>
-      <div class="side-switch"><button type="button" data-side="buy" class="\${state.side==='buy'?'active-buy':''}">Buy</button><button type="button" data-side="sell" class="\${state.side==='sell'?'active-sell':''}">Sell</button></div>
-      <div class="order-type-switch"><button type="button" data-order-type="market" class="\${state.orderType==='market'?'chosen':''}">Market</button><button type="button" data-order-type="limit" class="\${state.orderType==='limit'?'chosen':''}">Limit</button></div>
-      <label class="field-label" for="orderAmount">Order amount</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="0" step="0.01" value="\${escapeHtml(state.amount)}" placeholder="0.00"><span>\${current?.quote||'USDT'}</span></div>
+      <div class="side-switch"><button type="button" data-side="buy" class="${state.side==='buy'?'active-buy':''}">Buy</button><button type="button" data-side="sell" class="${state.side==='sell'?'active-sell':''}">Sell</button></div>
+      <div class="order-type-switch"><button type="button" data-order-type="market" class="${state.orderType==='market'?'chosen':''}">Market</button><button type="button" data-order-type="limit" class="${state.orderType==='limit'?'chosen':''}">Limit</button></div>
+      <label class="field-label" for="orderAmount">Order amount</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="0" step="0.01" value="${escapeHtml(state.amount)}" placeholder="0.00"><span>${current?.quote||'USDT'}</span></div>
       <div class="quick-amounts"><button type="button" data-amount="25">25</button><button type="button" data-amount="50">50</button><button type="button" data-amount="100">100</button><button type="button" data-amount="250">250</button></div>
-      <div class="order-summary"><div><span>Asset</span><strong>\${current?.base||'BTC'}</strong></div><div><span>Indicative price</span><strong>\${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'—'}</strong></div><div><span>Estimated quantity</span><strong>\${estimate?money(estimate,8)+' '+(current?.base||'BTC'):'—'}</strong></div><div><span>Order type</span><strong>\${state.orderType.toUpperCase()}</strong></div></div>
-      <button type="button" class="button button-primary order-preview-button" data-order-preview>\${state.side==='buy'?'Preview buy':'Preview sell'}</button>
+      <div class="order-summary"><div><span>Asset</span><strong>${current?.base||'BTC'}</strong></div><div><span>Indicative price</span><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'—'}</strong></div><div><span>Estimated quantity</span><strong>${estimate?money(estimate,8)+' '+(current?.base||'BTC'):'—'}</strong></div><div><span>Order type</span><strong>${state.orderType.toUpperCase()}</strong></div></div>
+      <button type="button" class="button button-primary order-preview-button" data-order-preview>${state.side==='buy'?'Preview buy':'Preview sell'}</button>
       <p class="order-footnote">Preview only. This does not submit an order or move funds.</p>
      </aside>
     </div>
