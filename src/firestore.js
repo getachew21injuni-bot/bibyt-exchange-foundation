@@ -158,8 +158,6 @@ export async function sendSupportMessage(threadId, text) {
     text: message,
     createdAt: serverTimestamp()
   })
-  await updateDoc(doc(db, 'supportThreads', threadId), { updatedAt: serverTimestamp() })
-    .catch(() => {}) // Customers cannot update thread metadata; admins may maintain it.
   return result.id
 }
 
@@ -271,5 +269,5 @@ export function subscribeToMyNotifications(onData, onError = () => {}) {
 
 export async function markNotificationRead(notificationId) {
   const user = currentUser()
-  await updateDoc(doc(db, 'notifications', notificationId), { read: true, uid: user.uid })
+  await updateDoc(doc(db, 'notifications', notificationId), { read: true })
 }
