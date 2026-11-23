@@ -86,6 +86,7 @@ function render(){
  if(walletMount)walletMount.innerHTML=renderWalletWorkspace(state)
  const adminMount=document.querySelector('#adminWorkspace')
  if(adminMount)adminMount.innerHTML=renderAdminWorkspace({walletRequests:state.adminWalletRequests,kycRequests:state.adminKycRequests,supportThreads:state.adminSupportThreads})
+ if(state.supportOpen)document.querySelector('#supportPanel')?.classList.add('open')
  bindAccountWorkspace({user:state.user,walletRequests:state.adminWalletRequests,kycRequests:state.adminKycRequests,onRefresh:refreshAccountData,toast:showToast})
  bindSupportPanel({user:state.user,toast:showToast})
  bindEvents()
@@ -125,8 +126,8 @@ function bindEvents(){
  document.querySelector('#welcomeGuest')?.addEventListener('click',dismiss);
  document.querySelector('#welcomeLogin')?.addEventListener('click',()=>{dismiss();showAuth('login')});
  document.querySelector('#welcomeSignup')?.addEventListener('click',()=>{dismiss();showAuth('signup')});
- document.querySelector('#supportLauncher')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.toggle('open'));
- document.querySelector('#supportClose')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.remove('open'));
+ document.querySelector('#supportLauncher')?.addEventListener('click',()=>{const panel=document.querySelector('#supportPanel');panel?.classList.toggle('open');state.supportOpen=!!panel?.classList.contains('open')});
+ document.querySelector('#supportClose')?.addEventListener('click',()=>{document.querySelector('#supportPanel')?.classList.remove('open');state.supportOpen=false});
  document.querySelectorAll('[data-faq]').forEach(b=>b.addEventListener('click',()=>supportAnswer(b.dataset.faq)));
 
  app.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)))
