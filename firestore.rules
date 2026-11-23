@@ -4,101 +4,155 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null;
     }
+
     function isOwner(uid) {
       return signedIn() && request.auth.uid == uid;
     }
+
     function isAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
     }
 
-    // Admin records are provisioned manually in the Firebase Console.
-    // No client may create, modify, or delete admin roles.
+    // Admin documents must be provisioned by a trusted project owner.
+    // Client-side creation and modification of admin roles is never allowed.
     match /admins/{uid} {
-      allow read: if isAdmin() && request.auth.uid == uid;
-      allow write: if false;
+      allow get: if isAdmin() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
     }
 
-    // Public profile fields only. Private account data belongs in separate collections.
+    // Compatible with existing profile documents: displayName and createdAt.
+    // Do not store wallet balances, roles, KYC decisions, or secrets here.
     match /users/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if false;
       allow create: if isOwner(uid)
-        && request.resource.data.uid == uid
-        && !request.resource.data.keys().hasAny(['role', 'admin', 'balance', 'walletBalance']);
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'createdAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 80
+        && request.resource.data.createdAt is string;
       allow update: if isOwner(uid)
-        && request.resource.data.uid == resource.data.uid
-        && !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['role', 'admin', 'balance', 'walletBalance', 'email', 'kycStatus']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 80;
       allow delete: if false;
     }
 
-    // Wallet balances and ledger entries are server/admin managed only.
+    // Wallet balances and ledger entries are read-only to the owner.
+    // No client-side balance credit/debit is permitted by these rules.
     match /wallets/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow write: if false;
+      allow get: if isOwner(uid) || isAdmin();
+      allow list, create, update, delete: if false;
+
       match /ledger/{entryId} {
-        allow read: if isOwner(uid) || isAdmin();
-        allow write: if false;
+        allow get, list: if isOwner(uid) || isAdmin();
+        allow create, update, delete: if false;
       }
     }
 
-    // Users can submit requests; only admins may change their review status.
+    // Users may submit pending requests. Admin review cannot change the
+    // request owner, amount, type, or original submission data.
     match /walletRequests/{requestId} {
       allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'type', 'amount', 'asset', 'network', 'destination',
+          'reference', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'type', 'amount', 'status', 'createdAt'
+        ])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status == 'pending'
         && request.resource.data.type in ['deposit', 'withdrawal']
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
-        && request.resource.data.amount <= 1000000;
-      allow read: if signedIn()
+        && request.resource.data.amount <= 1000000
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp;
+      allow get, list: if signedIn()
         && (resource.data.uid == request.auth.uid || isAdmin());
-      allow update: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote'])
+        && request.resource.data.status in ['pending', 'approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid;
       allow delete: if false;
     }
 
+    // KYC workflow metadata only. Do not upload identity documents into this
+    // collection; secure document storage needs a separately reviewed design.
     match /kycRequests/{requestId} {
       allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'status', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status == 'pending';
-      allow read: if signedIn()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp;
+      allow get, list: if signedIn()
         && (resource.data.uid == request.auth.uid || isAdmin());
-      allow update: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote'])
+        && request.resource.data.status in ['pending', 'approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid;
       allow delete: if false;
     }
 
+    // Admin creates notifications; recipients may only toggle their read flag.
     match /notifications/{notificationId} {
-      allow create: if isAdmin() && request.resource.data.uid is string;
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['uid', 'title', 'body', 'read', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'title', 'body', 'read', 'createdAt'])
+        && request.resource.data.uid is string
+        && request.resource.data.title is string
+        && request.resource.data.body is string
+        && request.resource.data.read == false
+        && request.resource.data.createdAt is timestamp;
+      allow get, list: if signedIn() && resource.data.uid == request.auth.uid;
       allow update: if signedIn()
         && resource.data.uid == request.auth.uid
         && request.resource.data.uid == resource.data.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
       allow delete: if false;
     }
 
+    // A user can open a support thread and post messages under their own UID.
     match /supportThreads/{threadId} {
       allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid;
-      allow read: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'subject', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['uid', 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt is timestamp;
+      allow get, list: if signedIn()
         && (resource.data.uid == request.auth.uid || isAdmin());
-      allow update: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updatedAt', 'assignedTo']);
       allow delete: if false;
+
       match /messages/{messageId} {
         function threadOwnerOrAdmin() {
-          return signedIn() && (
-            get(/databases/$(database)/documents/supportThreads/$(threadId)).data.uid == request.auth.uid
-            || isAdmin()
-          );
+          return signedIn()
+            && (get(/databases/$(database)/documents/supportThreads/$(threadId)).data.uid == request.auth.uid
+              || isAdmin());
         }
         allow create: if threadOwnerOrAdmin()
-          && request.resource.data.uid == request.auth.uid;
-        allow read: if threadOwnerOrAdmin();
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['uid', 'text', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.createdAt is timestamp;
+        allow get, list: if threadOwnerOrAdmin();
         allow update, delete: if false;
       }
     }
 
+    // Everything not explicitly allowed above remains inaccessible.
     match /{document=**} {
       allow read, write: if false;
     }
