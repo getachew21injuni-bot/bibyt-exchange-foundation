@@ -158,3 +158,21 @@
 .gold-pair-card b{font-size:10px}
 .gold-pair-card em{margin-top:6px;color:#d6ad67;font-size:9px;font-style:normal}
 @media(max-width:650px){.gold-pair-grid{grid-template-columns:1fr}.gold-pair-card{display:grid;grid-template-columns:1fr auto;align-items:center}.gold-pair-card small,.gold-pair-card b,.gold-pair-card em{grid-column:1/-1}}
+
+
+/* BIBYT private account profile */
+.profile-dashboard{display:grid;gap:16px}
+.profile-identity{display:flex;align-items:center;gap:16px;padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.profile-avatar{display:grid;place-items:center;width:54px;height:54px;flex:none;border-radius:16px;background:linear-gradient(145deg,#62a7ff,#2366d6);color:#fff;font:700 25px 'Space Grotesk'}
+.profile-identity h2{font:600 18px 'Space Grotesk';margin:6px 0}
+.profile-identity p{font-size:10px;color:var(--muted);margin:0}
+.profile-status{margin-left:auto;padding:7px 9px;border-radius:5px;background:#31c98a18;color:#4ed6a0;font-size:8px;letter-spacing:.7px}
+.profile-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.profile-info-card{display:flex;flex-direction:column;gap:9px;padding:18px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.profile-info-card strong{font:600 13px 'Space Grotesk'}
+.profile-info-card p{font-size:10px;line-height:1.7;color:var(--muted);margin:0}
+.profile-actions{display:flex;justify-content:flex-end;gap:10px}
+.tag-invest{font-size:9px;color:#dceaff;background:#102b4bdf;border-color:#7dafff45}
+.tag-left{left:2%;top:45%}
+.tag-right{right:0;bottom:17%}
+@media(max-width:650px){.profile-card-grid{grid-template-columns:1fr}.profile-identity{align-items:flex-start;flex-wrap:wrap}.profile-status{margin-left:0}.tag-left,.tag-right{display:none}}
