@@ -33,7 +33,22 @@ function cleanOptionalString(value, maxLength, label) {
 }
 
 function rows(snapshot) {
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
+  return snapshot.docs.map(item => ({ ...item.data(), id: item.id }))
+}
+
+async function verifySupportThreadAccess(threadId) {
+  const user = currentUser()
+  if (typeof threadId !== 'string' || !threadId.trim()) {
+    throw new Error('A support conversation is required.')
+  }
+
+  const snapshot = await getDoc(doc(db, 'supportThreads', threadId))
+  if (!snapshot.exists()) throw new Error('Support conversation not found.')
+
+  const thread = snapshot.data()
+  if (thread.uid === user.uid) return true
+  if (await getMyAdminStatus()) return true
+  throw new Error('You do not have access to this support conversation.')
 }
 
 export async function getMyProfile() {
@@ -150,8 +165,8 @@ export async function listMySupportThreads() {
 
 export async function sendSupportMessage(threadId, text) {
   const user = currentUser()
+  await verifySupportThreadAccess(threadId)
   const message = String(text || '').trim()
-  if (!threadId) throw new Error('A support conversation is required.')
   if (!message || message.length > 4000) throw new Error('Message must be 1–4,000 characters.')
   const result = await addDoc(collection(db, 'supportThreads', threadId, 'messages'), {
     uid: user.uid,
@@ -162,7 +177,7 @@ export async function sendSupportMessage(threadId, text) {
 }
 
 export async function listSupportMessages(threadId) {
-  currentUser()
+  await verifySupportThreadAccess(threadId)
   const snapshot = await getDocs(query(
     collection(db, 'supportThreads', threadId, 'messages'),
     orderBy('createdAt', 'asc')
