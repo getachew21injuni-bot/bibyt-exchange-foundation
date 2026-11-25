@@ -21,7 +21,7 @@ const featured = [
   { symbol: 'XRPUSDT', base: 'XRP', name: 'XRP', category: 'Crypto', icon: '✕', tone: 'blue' },
   { symbol: 'DOGEUSDT', base: 'DOGE', name: 'Dogecoin', category: 'Crypto', icon: 'Ð', tone: 'yellow' }
 ]
-const navItems = [{id:'home',label:'Home'},{id:'markets',label:'Markets'},{id:'trade',label:'Trade'},{id:'explore',label:'Browser'},{id:'wallet',label:'Wallet'},{id:'profile',label:'Profile'},{id:'admin',label:'Admin'}]
+const navItems = [{id:'home',label:'Home'},{id:'markets',label:'Markets'},{id:'trade',label:'Trade'},{id:'explore',label:'Browser'},{id:'wallet',label:'Wallet'},{id:'profile',label:'Profile'}]
 const ADMIN_API_URL = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
 const money = (v,d=2) => Number.isFinite(v) ? new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(v) : '—'
 const signed = v => Number.isFinite(v) ? `${v>=0?'+':''}${v.toFixed(2)}%` : '—'
