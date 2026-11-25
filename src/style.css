@@ -475,3 +475,131 @@ label,.field-label,.wallet-field-label,.auth-label{font-size:14px;font-weight:65
 .admin-standalone-toast{position:fixed;right:22px;bottom:22px;z-index:1000;padding:12px 16px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);opacity:0;pointer-events:none;transform:translateY(8px);transition:.2s}
 .admin-standalone-toast.show{opacity:1;transform:translateY(0)}
 @media(max-width:600px){.admin-standalone-shell{padding:0 12px 20px}.admin-standalone-topbar{align-items:flex-start}.admin-standalone-account{flex-direction:column;align-items:flex-end;gap:7px}.admin-login-card{padding:24px}}
+
+
+/* BIBYT unified gradient dashboard theme — reference image */
+:root{
+ --bg:#050811;--surface:#0b1220;--surface-2:#111c2d;
+ --line:rgba(137,166,204,.12);--text:#f7f9ff;--muted:#a2afc3;
+ --blue:#19b9d2;--blue-2:#087eaa;
+ --shadow:0 18px 50px rgba(0,0,0,.28);
+}
+body{background:radial-gradient(ellipse at 50% -25%,#10243a 0%,transparent 55%),#050811;color:var(--text)}
+.app-shell{max-width:1500px}
+.topbar{border-color:rgba(127,158,196,.12)}
+.brand-mark{background:linear-gradient(145deg,#14b8cf,#0877a7);box-shadow:0 7px 24px #0ca7c344}
+.nav-link:hover,.nav-link.active{background:#10b9d21a;color:#fff}
+.nav-link.active{box-shadow:inset 0 -2px #16c4dc}
+.button{border-radius:11px;padding:12px 17px}
+.button-primary{background:linear-gradient(125deg,#10b9d2,#0879b7);box-shadow:0 8px 22px #0789b633}
+.button-primary:hover{background:linear-gradient(125deg,#21cce1,#0c8bc8)}
+.button-outline,.button-quiet{border-radius:11px}
+.icon-button,.mobile-menu-toggle{border-radius:11px;background:#101b2b}
+.section-block{border-color:rgba(137,166,204,.1)}
+.asset-card,.feature-card,.workspace-panel,.wallet-panel,.admin-sidebar,.admin-main,
+.auth-card,.workspace-card,.market-table-wrap,.trade-panel,.trade-card,.profile-panel{
+ border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.14)
+}
+.asset-card{background:linear-gradient(145deg,#101a2a,#0a111d);border-color:#25334a}
+.asset-card:hover,.feature-card:hover{border-color:#22b9d2aa;box-shadow:0 14px 34px #0a9eb51c}
+.feature-card{position:relative;overflow:hidden;background:linear-gradient(140deg,#111d30,#0a111d);border-color:#26344b}
+.feature-card:after,.home-quick-card:after,.admin-metric:after,.wallet-panel:after{
+ content:"";position:absolute;width:150px;height:150px;right:-55px;top:-65px;border-radius:50%;
+ background:rgba(255,255,255,.055);pointer-events:none
+}
+.feature-card>* ,.home-quick-card>* ,.admin-metric>* ,.wallet-panel>*{position:relative;z-index:1}
+.feature-icon{border-radius:12px}
+.feature-icon.blue{background:#16b9d326;color:#55d9ed}
+.feature-icon.violet{background:#9c58ef35;color:#d0a4ff}
+.feature-icon.mint{background:#14b98730;color:#65e8bd}
+.hero-copy h1 span{color:#36c8df}
+.eyebrow{color:#55cce0}
+.text-link{color:#55cce0}
+.live-dot{background:#31d69a}
+.change-pill{border-radius:7px}
+
+/* Home quick links use the same vivid tile language as the admin reference */
+.home-quick-card,.home-quick-grid .home-quick-card{
+ position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.1);
+ border-radius:16px;color:#fff;box-shadow:0 10px 26px rgba(0,0,0,.18)
+}
+.home-quick-card:nth-child(6n+1){background:linear-gradient(125deg,#079b52,#087c48)}
+.home-quick-card:nth-child(6n+2){background:linear-gradient(125deg,#e3262d,#b91624)}
+.home-quick-card:nth-child(6n+3){background:linear-gradient(125deg,#2865ed,#1744bd)}
+.home-quick-card:nth-child(6n+4){background:linear-gradient(125deg,#079db5,#08758e)}
+.home-quick-card:nth-child(6n+5){background:linear-gradient(125deg,#8532df,#6424bc)}
+.home-quick-card:nth-child(6n){background:linear-gradient(125deg,#ed6817,#c7470b)}
+.home-quick-card small,.home-quick-card b{color:rgba(255,255,255,.84)}
+.home-quick-card b{color:#fff}
+.home-quick-card .feature-icon,.home-quick-card>span:first-child{
+ background:rgba(255,255,255,.18);color:#fff;border-radius:11px
+}
+
+/* Wallet: colorful action buttons, dark readable forms and panels */
+.wallet-overview{position:relative;overflow:hidden;border:1px solid #1a9bbd55;border-radius:17px;background:linear-gradient(115deg,#0c3550,#0d1c30 72%)}
+.wallet-overview-mark{border:0;border-radius:15px;background:linear-gradient(145deg,#16bfd4,#0873a5);color:white;box-shadow:0 8px 22px #0d9cb844}
+.wallet-quick-actions{gap:11px}
+.wallet-action{border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#111b2b;color:#fff;transition:.2s}
+.wallet-action span{color:#fff}
+.wallet-action:nth-child(1){background:linear-gradient(125deg,#0da85d,#07834b)}
+.wallet-action:nth-child(2){background:linear-gradient(125deg,#e22e35,#bd1726)}
+.wallet-action:nth-child(3){background:linear-gradient(125deg,#2869ed,#1746bd)}
+.wallet-action:nth-child(4){background:linear-gradient(125deg,#079db6,#08758e)}
+.wallet-action.active,.wallet-action:hover{border-color:#ffffff65;color:#fff;filter:brightness(1.12)}
+.wallet-panel{position:relative;overflow:hidden;border:1px solid #27364d;background:linear-gradient(145deg,#101b2c,#0a111e);border-radius:16px}
+.wallet-panel-heading h2{color:#fff}
+.wallet-preview-label,.wallet-asset-count{background:#12b8d326;color:#66dcec;border-radius:7px}
+.wallet-field,.auth-input{border-radius:10px;background:#0a1321;border-color:#2a3b52;color:#fff}
+.wallet-field:focus,.auth-input:focus{border-color:#1bbbd2;outline:2px solid #1bbbd233}
+.wallet-address-placeholder{border-radius:12px}
+.wallet-submit{width:100%}
+.wallet-notice{border-radius:12px}
+
+/* Admin workspace: dashboard tiles match the supplied four-column card grid */
+.admin-header{border:1px solid #1a9dbb44;border-radius:17px;background:linear-gradient(115deg,#0d3048,#0b1422 70%)}
+.admin-avatar{background:linear-gradient(145deg,#14bdd4,#0874a5);border-radius:12px}
+.admin-layout{gap:16px}
+.admin-sidebar{border:1px solid #25364d;border-radius:16px;background:#0b1321}
+.admin-nav-item{border-radius:10px;padding:12px}
+.admin-nav-item>span{color:#42cde1}
+.admin-nav-item:hover,.admin-nav-item.active{background:#0daec51d;border-color:#16b5cd55;color:#fff}
+.admin-main{min-width:0;padding:20px;border:1px solid #25364d;border-radius:16px;background:#0a111e}
+.admin-section-heading h2{color:#fff}
+.admin-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.admin-metric{position:relative;overflow:hidden;min-height:132px;padding:18px;border:1px solid rgba(255,255,255,.12);border-radius:15px;background:linear-gradient(130deg,#1a2b43,#111a2a);color:#fff}
+.admin-metric>span,.admin-metric small{color:rgba(255,255,255,.84)}
+.admin-metric strong{font-size:27px;color:#fff}
+.admin-metric:nth-child(6n+1){background:linear-gradient(125deg,#0da85d,#087b49)}
+.admin-metric:nth-child(6n+2){background:linear-gradient(125deg,#e52d35,#b91b28)}
+.admin-metric:nth-child(6n+3){background:linear-gradient(125deg,#2868ef,#1744bd)}
+.admin-metric:nth-child(6n+4){background:linear-gradient(125deg,#079db7,#08758d)}
+.admin-metric:nth-child(6n+5){background:linear-gradient(125deg,#8534e2,#6224bb)}
+.admin-metric:nth-child(6n){background:linear-gradient(125deg,#e66a18,#bd450b)}
+.admin-action-button{border-radius:9px;background:#0b9bb8;color:white;border-color:#23b6cd55}
+.admin-action-button:hover{filter:brightness(1.15)}
+.admin-data-table th{color:#72d8e8}
+.admin-data-table td,.admin-data-table th{border-color:#26364d}
+.admin-safe-note{border-radius:11px}
+.admin-footer-note{color:#98a9bf}
+
+/* Consistent controls, cards, forms and responsive layouts throughout the app */
+input,select,textarea{accent-color:#16b9d2}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #28c9df;outline-offset:3px}
+.auth-card{border:1px solid #1a9dbb55;border-radius:18px;background:linear-gradient(145deg,#101c2d,#09111e)}
+.auth-switch{color:#55cce0}
+.auth-submit{border-radius:11px}
+@media(max-width:850px){
+ .admin-layout{grid-template-columns:1fr}
+ .admin-sidebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .admin-sidebar-label,.admin-sidebar-foot{grid-column:1/-1}
+ .admin-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+ .home-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .wallet-content-grid{grid-template-columns:1fr}
+ .wallet-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-main{padding:13px}
+ .admin-metric{min-height:116px;padding:13px}
+ .admin-metric strong{font-size:23px}
+}
