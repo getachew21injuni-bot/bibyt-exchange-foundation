@@ -25,7 +25,7 @@ const b64url = bytes => {
   const a = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let binary = "";
   for (const b of a) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 };
 const decode64url = value => {
   const s = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -35,7 +35,7 @@ const decode64url = value => {
 const decodePart = value => JSON.parse(new TextDecoder().decode(decode64url(value)));
 const encodePart = value => b64url(new TextEncoder().encode(JSON.stringify(value)));
 const pemBytes = pem => {
-  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   const raw = atob(body);
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 };
@@ -52,7 +52,7 @@ const readDer = (bytes, offset) => {
   return { tag, start, contentStart, end };
 };
 function extractPublicKey(pem) {
-  const raw = atob(pem.replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\\s/g, ""));
+  const raw = atob(pem.replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s/g, ""));
   const der = Uint8Array.from(raw, c => c.charCodeAt(0));
   const cert = readDer(der, 0), tbs = readDer(der, cert.contentStart);
   let offset = tbs.contentStart;
@@ -78,7 +78,7 @@ async function verifyFirebaseToken(token) {
     const response = await fetch(CERT_URL);
     if (!response.ok) throw new Error("Firebase certificate service unavailable");
     firebaseCerts = await response.json();
-    const maxAge = Number((response.headers.get("Cache-Control") || "").match(/max-age=(\\d+)/)?.[1] || 3600);
+    const maxAge = Number((response.headers.get("Cache-Control") || "").match(/max-age=(\d+)/)?.[1] || 3600);
     firebaseCertExpiry = Date.now() + Math.max(60, maxAge - 60) * 1000;
   }
   const cert = firebaseCerts[header.kid];
@@ -232,7 +232,7 @@ async function syncAdminClaim(env, uid) {
 }
 async function requireAdmin(request, env) {
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) { const e = new Error("Firebase authentication required"); e.status = 401; throw e; }
   const claims = await verifyFirebaseToken(match[1]);
   const admin = await getDocument(env, "admins", claims.sub);
@@ -251,7 +251,7 @@ async function readBody(request) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
-  const path = url.pathname.replace(/\\/+$/, "");
+  const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
   }
@@ -268,7 +268,7 @@ async function handleAdmin(request, env, url, admin) {
       activeTrades: trades.filter(x => ["active", "awaiting_admin_result"].includes(x.status)).length
     } };
   }
-  const listMatch = path.match(/^\\/admin\\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
+  const listMatch = path.match(/^\/admin\\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
     const collection = ({
       users: "users", wallets: "wallets", "wallet-requests": "walletRequests",
@@ -280,7 +280,7 @@ async function handleAdmin(request, env, url, admin) {
   if (request.method === "POST") {
     const body = await readBody(request);
     let match;
-    if ((match = path.match(/^\\/admin\\/users\\/([^/]+)\\/status$/))) {
+    if ((match = path.match(/^\/admin\/users\/([^/]+)\\/status$/))) {
       const uid = decodeURIComponent(match[1]);
       if (!["active", "suspended"].includes(body.status)) throw new Error("Status must be active or suspended");
       const token = await getGoogleAccessToken(env);
@@ -296,7 +296,7 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "user.status_changed", uid, { status: body.status });
       return { success: true, uid, status: body.status };
     }
-    if ((match = path.match(/^\\/admin\\/wallet-requests\\/([^/]+)\\/review$/))) {
+    if ((match = path.match(/^\/admin\/wallet-requests\/([^/]+)\\/review$/))) {
       const id = decodeURIComponent(match[1]);
       if (body.status === "approved") {
         const e = new Error("Approval is disabled until deposit-chain verification and withdrawal payout settlement are connected. No balance or funds have been changed.");
@@ -312,7 +312,7 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "wallet_request.rejected", id, { uid: current.uid, type: current.type });
       return { success: true, id, status: "rejected" };
     }
-    if ((match = path.match(/^\\/admin\\/kyc-requests\\/([^/]+)\\/review$/))) {
+    if ((match = path.match(/^\/admin\/kyc-requests\/([^/]+)\\/review$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["approved", "rejected"].includes(body.status)) throw new Error("KYC status must be approved or rejected");
       const current = await getDocument(env, "kycRequests", id);
@@ -324,7 +324,7 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
       return { success: true, id, status: body.status };
     }
-    if ((match = path.match(/^\\/admin\\/support-threads\\/([^/]+)\\/status$/))) {
+    if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\\/status$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["open", "pending", "closed"].includes(body.status)) throw new Error("Invalid support status");
       await patchDocument(env, "supportThreads", id, {
