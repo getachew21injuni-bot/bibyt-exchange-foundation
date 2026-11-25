@@ -235,7 +235,7 @@ function render(){
  if(profileMount)profileMount.innerHTML=renderProfileWorkspace({user:state.user,profile:state.profile||{}})
  bindProfileWorkspace({onSaved:async()=>{state.profile=await loadMyProfile();render()}})
  bindEvents()
- if(state.page==='trade')loadTradeChart();renderHotCoins()
+ if(state.page==='trade'){loadTradeChart();loadTradeOrderBook()}renderHotCoins()
 }
 function openAuth(mode){state.authMode=mode;const modal=document.querySelector('#authModal');const title=document.querySelector('#authTitle');const desc=document.querySelector('#authDescription');const submit=document.querySelector('#authSubmit');const sw=document.querySelector('#authSwitch');if(!modal)return;title.textContent=mode==='login'?'Welcome back':'Create your BIBYT account';desc.textContent=mode==='login'?'Log in to access your private account area.':'Create an account to access your private BIBYT area.';submit.textContent=mode==='login'?'Log in':'Create account';sw.textContent=mode==='login'?'New to BIBYT? Create an account':'Already have an account? Log in';document.querySelector('#authError').textContent='';modal.classList.add('open');modal.setAttribute('aria-hidden','false')}
 function bindEvents(){
@@ -277,7 +277,6 @@ function bindEvents(){
  document.querySelector('#mobileMenuToggle')?.addEventListener('click',()=>{state.mobileMenu=!state.mobileMenu;render()})
  document.querySelector('#themeToggle')?.addEventListener('click',toggleTheme)
  document.querySelector('#tradeAsset')?.addEventListener('change',e=>{state.selectedAsset=e.target.value;render()})
- window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000)
  document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;const p=getAsset(state.selectedAsset)?.price;const q=Number(e.target.value);const output=document.querySelector('#orderEstimate');if(output)output.textContent=p>0&&q>0?money(q/p,6)+' '+state.selectedAsset:'—'})
  document.querySelector('#marketSearch')?.addEventListener('input',e=>{state.search=e.target.value;const pos=e.target.selectionStart;const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);const input=document.querySelector('#marketSearch');input?.focus();input?.setSelectionRange(pos,pos)})
  bindWalletEvents(document.querySelector('#page-wallet'),showToast)
@@ -384,3 +383,4 @@ state.page=navItems.some(n=>n.id===location.hash.slice(1))&&location.hash.slice(
 render();
 readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile();state.notifications=await loadMyNotifications()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
+window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
