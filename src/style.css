@@ -787,3 +787,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .trade-secondary-button{width:100%}
 .order-preview-button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){.trade-plan-tier-options{grid-template-columns:repeat(3,minmax(0,1fr))}.trade-plan-selected{align-items:flex-start;flex-direction:column}}
+
+
+/* BIBYT AI support chat connection */
+.support-launcher{display:grid;place-items:center;width:52px;height:52px;padding:0;border-radius:50%;font-size:0;cursor:pointer}
+.support-launcher svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.support-launcher:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.support-chat .user-message{align-self:flex-end;max-width:90%;margin:0;padding:11px 12px;border-radius:11px 11px 3px 11px;background:#1d64c8;color:#fff;font-size:10px;line-height:1.7;overflow-wrap:anywhere}
+.support-chat .bot-message{align-self:flex-start;margin:0}
+.support-chat .support-thinking{opacity:.7}
+.support-compose button:disabled{opacity:.5;cursor:wait}
+.support-compose input:disabled{opacity:.65}
+@media(max-width:600px){.support-launcher{width:48px;height:48px}.support-panel{height:min(460px,calc(100dvh - 92px))}}
