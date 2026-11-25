@@ -20,5 +20,17 @@ service cloud.firestore {
         && (!('preferences' in request.resource.data) || request.resource.data.preferences is map);
       allow delete: if false;
     }
+
+    match /notifications/{notificationId} {
+      allow get, list: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      // Notifications are created by trusted server/admin services only.
+      allow create, delete: if false;
+    }
   }
 }
