@@ -760,3 +760,30 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:1100px){.trade-chart-orderbook{grid-template-columns:minmax(0,1fr) 255px}}
 @media(max-width:900px){.trade-chart-orderbook{grid-template-columns:1fr}.live-orderbook{display:grid;grid-template-columns:1fr 1fr;align-items:start}.orderbook-heading,.orderbook-columns,.orderbook-mid-price,.orderbook-footnote{grid-column:1/-1}.orderbook-rows{min-width:0}}
 @media(max-width:650px){.trade-chart-orderbook{gap:10px}.live-orderbook{padding:12px}.orderbook-row{font-size:9px}}
+
+/* Guided buy/sell investment and countdown preview */
+.trade-ticket-panel{display:flex;flex-direction:column;gap:13px}
+.trade-ticket-intro,.trade-ticket-note{margin:0;color:var(--muted);font-size:11px;line-height:1.65}
+.trade-ticket-market{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.trade-ticket-market span{color:var(--muted);font-size:10px}
+.trade-ticket-market strong{font-size:13px;font-variant-numeric:tabular-nums}
+.trade-plan-selection{padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
+.trade-plan-selected{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:9px 0 12px}
+.trade-plan-selected strong{font-size:12px}.trade-plan-selected span{font-size:10px;color:#53cce0}
+.trade-plan-tier-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.trade-plan-tier-chip{display:flex;flex-direction:column;gap:3px;padding:8px;border:1px solid var(--line);border-radius:8px;opacity:.55}
+.trade-plan-tier-chip.selected{border-color:#1bbbd2;background:#10b9d21a;opacity:1}
+.trade-plan-tier-chip strong{font-size:12px}.trade-plan-tier-chip small{font-size:9px;color:var(--muted)}
+.trade-confirm-direction{padding:10px 12px;border-radius:9px;font-size:12px;font-weight:800;letter-spacing:.04em}
+.trade-confirm-direction.confirm-buy{background:#0c9b5b20;color:#35d69a}.trade-confirm-direction.confirm-sell{background:#e34b5c20;color:#f17b87}
+.trade-countdown-card{display:grid;justify-items:center;gap:7px;padding:22px 12px;border:1px solid #18b9d255;border-radius:13px;background:linear-gradient(145deg,#0c3346,#101b2b)}
+.trade-countdown-card strong{font:700 48px 'Space Grotesk';color:#5ce0ed;font-variant-numeric:tabular-nums}
+.trade-countdown-card small{color:var(--muted);font-size:10px}
+.trade-result-state{display:grid;gap:5px;justify-items:center;padding:19px 12px;border-radius:12px}
+.trade-result-state>span{font-size:10px;font-weight:800;letter-spacing:.12em}
+.trade-result-state>strong{font:700 30px 'Space Grotesk';font-variant-numeric:tabular-nums}
+.trade-result-state>small{font-size:10px;opacity:.8}
+.trade-result-state.is-win{background:#0c9b5b20;color:#39d89c}.trade-result-state.is-loss{background:#e34b5c20;color:#f17b87}.trade-result-state.is-flat{background:var(--surface-2);color:var(--text)}
+.trade-secondary-button{width:100%}
+.order-preview-button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.trade-plan-tier-options{grid-template-columns:repeat(3,minmax(0,1fr))}.trade-plan-selected{align-items:flex-start;flex-direction:column}}
