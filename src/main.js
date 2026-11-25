@@ -7,7 +7,11 @@ import { loadMyProfile, renderProfileWorkspace, bindProfileWorkspace, loadMyNoti
 const app = document.querySelector('#app')
 const safeStorageGet = (storage, key) => { try { return window[storage].getItem(key) } catch { return null } }
 const safeStorageSet = (storage, key, value) => { try { window[storage].setItem(key, value) } catch (error) { console.warn(`BIBYT ${storage} is unavailable:`, error) } }
+const savedTrade = (() => { try { return JSON.parse(safeStorageGet('sessionStorage','bibyt-active-trade') || 'null') } catch { return null } })()
+const savedTradeResult = (() => { try { return JSON.parse(safeStorageGet('sessionStorage','bibyt-trade-result') || 'null') } catch { return null } })()
 const state = {
+  tradeStage: savedTrade ? 'active' : savedTradeResult ? 'result' : 'choose',
+  activeTrade: savedTrade, tradeResult: savedTradeResult, settlingTrade: false,
   page: 'home', homeAction: '', browserSearch: '', browserFilter: 'All assets', showWelcome: !safeStorageGet('sessionStorage', 'bibyt-visitor-choice'), supportOpen: false, marketFilter: 'All assets', search: '', markets: [],
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
   user: null, profile: null, notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
@@ -73,6 +77,62 @@ function updateInvestmentPlan(){
  if(expiry)expiry.textContent=tier.seconds+' seconds'
  if(estimate)estimate.textContent=money(projected)+' USDT'
  if(total)total.textContent=money(amount+projected)+' USDT'
+}
+function renderTradeOrderPanel(current,price,estimate){
+ const amount=Number(state.amount),tier=getInvestmentTier(amount),base=current?.base||state.selectedAsset;
+ const sideLabel=state.side==='buy'?'Buy':'Sell';
+ const priceText=price?(current?.quote||'USDT')+' '+money(price,price<1?5:2):'—';
+ if(state.tradeStage==='active'&&state.activeTrade){
+  const t=state.activeTrade,remaining=Math.max(0,Math.ceil((t.expiresAt-Date.now())/1000));
+  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade in progress</strong><span class="preview-tag">PRICE-MOVE PREVIEW</span></div><div class="trade-ticket-market"><span>${escapeHtml(t.side.toUpperCase())} · ${escapeHtml(t.base)}/USDT</span><strong>${money(t.amount)} USDT</strong></div><div class="trade-countdown-card"><span class="eyebrow">TIME REMAINING</span><strong id="tradeCountdown">${remaining}s</strong><small>Entry price: ${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</small></div><p class="trade-ticket-note">This is a market-movement preview. No order has been routed and no funds have been reserved or moved.</p></aside>`;
+ }
+ if(state.tradeStage==='result'&&state.tradeResult){
+  const r=state.tradeResult,unavailable=r.status!=='settled',win=r.pnl>0,loss=r.pnl<0;
+  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade result</strong><span class="preview-tag">PREVIEW SETTLEMENT</span></div><div class="trade-result-state ${win?'is-win':loss?'is-loss':'is-flat'}"><span>${unavailable?'RESULT UNAVAILABLE':win?'WIN':loss?'LOSS':'BREAK EVEN'}</span><strong>${unavailable?'—':(win?'+':'')+money(r.pnl)+' USDT'}</strong><small>${r.status==='settled'?'Calculated from reference-price movement':'Settlement unavailable'}</small></div><div class="order-summary"><div><span>Market</span><strong>${escapeHtml(r.base)}/USDT</strong></div><div><span>Direction</span><strong>${escapeHtml(r.side.toUpperCase())}</strong></div><div><span>Entry price</span><strong>${money(r.entryPrice,priceDigits(r.entryPrice))}</strong></div><div><span>Exit price</span><strong>${r.exitPrice?money(r.exitPrice,priceDigits(r.exitPrice)):'Unavailable'}</strong></div><div><span>Amount</span><strong>${money(r.amount)} USDT</strong></div></div><button type="button" class="button button-primary order-preview-button" data-trade-reset>New trade preview</button><p class="trade-ticket-note">Illustrative gross price movement only. No funds or account balance were changed; fees and slippage are excluded.</p></aside>`;
+ }
+ if(state.tradeStage==='confirm'&&tier){
+  const t=state.pendingTrade||{amount,base,side:state.side,price};
+  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Confirm trade details</strong><span class="preview-tag">REVIEW</span></div><div class="trade-confirm-direction ${t.side==='buy'?'confirm-buy':'confirm-sell'}">${t.side.toUpperCase()} ${escapeHtml(t.base)}/USDT</div><div class="order-summary"><div><span>Investment amount</span><strong>${money(t.amount)} USDT</strong></div><div><span>Plan tier</span><strong>${escapeHtml(tier.label)}</strong></div><div><span>Plan reference rate</span><strong>${tier.rate}%</strong></div><div><span>Countdown</span><strong>${tier.seconds} seconds</strong></div><div><span>Reference entry price</span><strong>${priceText}</strong></div></div><p class="trade-ticket-note">The plan rate is informational, not a promised payout. The preview result is calculated from the market price movement during the countdown.</p><button type="button" class="button button-primary order-preview-button" data-trade-start>Confirm &amp; start countdown</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Back to edit</button></aside>`;
+ }
+ if(state.tradeStage==='configure'){
+  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>${sideLabel} ${escapeHtml(base)}/USDT</strong><span class="preview-tag">TRADE PREVIEW</span></div><div class="trade-ticket-market"><span>Available balance</span><strong>USDT 0.00</strong></div><label class="field-label" for="orderAmount">Investment amount (USDT)</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="100" step="0.01" value="${escapeHtml(state.amount)}" placeholder="Minimum 100 USDT"><span>USDT</span></div><div class="trade-plan-selection"><div class="eyebrow">INVESTMENT PLAN</div><div class="trade-plan-selected"><strong id="tradePlanName">${tier?escapeHtml(tier.label):'Enter at least 100 USDT'}</strong><span id="tradePlanMeta">${tier?tier.rate+'% reference · '+tier.seconds+' sec':'Select an amount to match a plan'}</span></div><div class="trade-plan-tier-options">${investmentTiers.map((p,i)=>'<div class="trade-plan-tier-chip '+(tier===p?'selected':'')+'"><strong>'+p.rate+'%</strong><small>'+p.seconds+' sec</small></div>').join('')}</div></div><div class="order-summary"><div><span>Market price</span><strong>${priceText}</strong></div><div><span>Estimated quantity</span><strong id="orderEstimate">${estimate?money(estimate,8)+' '+escapeHtml(base):'—'}</strong></div></div><p class="trade-ticket-note">Your available balance is 0.00 USDT, so a funded trade cannot be confirmed. This preview does not reserve funds or execute an order.</p><button type="button" class="button button-primary order-preview-button" data-trade-review ${tier?'':'disabled'}>Review trade</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Cancel</button></aside>`;
+ }
+ return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Place a trade</strong><span class="preview-tag">PREVIEW ONLY</span></div><p class="trade-ticket-intro">Choose a direction to configure your investment amount and plan.</p><div class="side-switch"><button type="button" data-side="buy" class="${state.side==='buy'?'active-buy':''}">Buy</button><button type="button" data-side="sell" class="${state.side==='sell'?'active-sell':''}">Sell</button></div><div class="trade-ticket-market"><span>Market</span><strong>${escapeHtml(base)}/USDT</strong></div><div class="order-summary"><div><span>Indicative price</span><strong>${priceText}</strong></div><div><span>Available balance</span><strong>USDT 0.00</strong></div></div><p class="trade-ticket-note">Select Buy or Sell to view the investment plan and countdown details.</p></aside>`;
+}
+function updateTradePlanPreview(){
+ const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),name=document.querySelector('#tradePlanName'),meta=document.querySelector('#tradePlanMeta'),review=document.querySelector('[data-trade-review]'),estimate=document.querySelector('#orderEstimate'),price=getAsset(state.selectedAsset)?.price;
+ if(name)name.textContent=tier?tier.label:(amount>0?'Minimum amount is 100 USDT':'Enter at least 100 USDT');
+ if(meta)meta.textContent=tier?tier.rate+'% reference · '+tier.seconds+' sec':'No matching plan';
+ if(review)review.disabled=!tier;
+ if(estimate)estimate.textContent=price>0&&amount>0?money(amount/price,8)+' '+state.selectedAsset:'—';
+ document.querySelectorAll('.trade-plan-tier-chip').forEach((el,i)=>el.classList.toggle('selected',!!tier&&investmentTiers[i]===tier));
+}
+function persistPreviewTrade(){
+ safeStorageSet('sessionStorage','bibyt-active-trade',state.activeTrade?JSON.stringify(state.activeTrade):'');
+ safeStorageSet('sessionStorage','bibyt-trade-result',state.tradeResult?JSON.stringify(state.tradeResult):'');
+}
+async function settlePreviewTrade(){
+ if(!state.activeTrade||state.settlingTrade)return;
+ state.settlingTrade=true;
+ const t=state.activeTrade;
+ try{
+  const response=await fetch('https://data-api.binance.vision/api/v3/ticker/price?symbol='+encodeURIComponent(t.base+'USDT'),{cache:'no-store'});
+  if(!response.ok)throw new Error('Market price unavailable');
+  const quote=await response.json(),exitPrice=Number(quote.price);
+  if(!(exitPrice>0&&t.entryPrice>0))throw new Error('Invalid market quote');
+  const direction=t.side==='buy'?1:-1;
+  const pnl=t.amount*((exitPrice-t.entryPrice)/t.entryPrice)*direction;
+  state.tradeResult={status:'settled',base:t.base,side:t.side,amount:t.amount,entryPrice:t.entryPrice,exitPrice,pnl,settledAt:Date.now()};
+ }catch(error){
+  state.tradeResult={status:'unavailable',base:t.base,side:t.side,amount:t.amount,entryPrice:t.entryPrice,exitPrice:null,pnl:0,settledAt:Date.now()};
+ }
+ state.activeTrade=null;state.tradeStage='result';state.settlingTrade=false;persistPreviewTrade();render();
+}
+function updateTradeCountdown(){
+ const t=state.activeTrade;if(!t)return;
+ const remaining=Math.max(0,Math.ceil((t.expiresAt-Date.now())/1000));
+ const output=document.querySelector('#tradeCountdown');if(output)output.textContent=remaining+'s';
+ if(remaining===0)settlePreviewTrade();
 }
 function marketRows(){
  const q=state.search.trim().toLowerCase()
@@ -177,16 +237,7 @@ function render(){
       <div class="trade-chart-orderbook"><div class="trade-chart-frame" id="tradeChartFrame"><div class="chart-loading">Loading market chart…</div></div><aside class="live-orderbook" aria-label="Binance public spot order book"><div class="orderbook-heading"><div><strong>Order book</strong><small id="orderBookVenue">Binance spot · public feed</small></div><span class="book-live-indicator"><i></i> LIVE SNAPSHOT</span></div><div class="orderbook-columns"><span>Price (USDT)</span><span>Amount</span><span>Total</span></div><div class="orderbook-side-label asks-label">Sell orders · asks</div><div id="orderBookAsks" class="orderbook-rows"><p class="orderbook-message">Connecting to order book…</p></div><div class="orderbook-mid-price"><span id="orderBookSpread">Spread —</span><strong id="orderBookMid">—</strong></div><div class="orderbook-side-label bids-label">Buy orders · bids</div><div id="orderBookBids" class="orderbook-rows"><p class="orderbook-message">Waiting for market data…</p></div><p class="orderbook-footnote" id="orderBookStatus">Public exchange depth snapshot. Refreshes every 5 seconds; not an execution feed.</p></aside></div>
       <div class="trade-market-info"><div><strong>Market information</strong><span>Public reference data</span></div><p>Market prices, spreads and liquidity vary by venue. Gold currency pairs use indicative spot and FX reference rates.</p></div>
      </div>
-     <aside class="order-panel">
-      <div class="order-panel-head"><strong>Buy / Sell</strong><span class="preview-tag">PREVIEW ONLY</span></div>
-      <div class="side-switch"><button type="button" data-side="buy" class="${state.side==='buy'?'active-buy':''}">Buy</button><button type="button" data-side="sell" class="${state.side==='sell'?'active-sell':''}">Sell</button></div>
-      <div class="order-type-switch"><button type="button" data-order-type="market" class="${state.orderType==='market'?'chosen':''}">Market</button><button type="button" data-order-type="limit" class="${state.orderType==='limit'?'chosen':''}">Limit</button></div>
-      <label class="field-label" for="orderAmount">Order amount</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="0" step="0.01" value="${escapeHtml(state.amount)}" placeholder="0.00"><span>${current?.quote||'USDT'}</span></div>
-      <div class="quick-amounts"><button type="button" data-amount="25">25</button><button type="button" data-amount="50">50</button><button type="button" data-amount="100">100</button><button type="button" data-amount="250">250</button></div>
-      <div class="order-summary"><div><span>Asset</span><strong>${current?.base||'BTC'}</strong></div><div><span>Indicative price</span><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'—'}</strong></div><div><span>Estimated quantity</span><strong id="orderEstimate">${estimate?money(estimate,8)+' '+(current?.base||'BTC'):'—'}</strong></div><div><span>Order type</span><strong>${state.orderType.toUpperCase()}</strong></div></div>
-      <button type="button" class="button button-primary order-preview-button" data-order-preview>${state.side==='buy'?'Preview buy':'Preview sell'}</button>
-      <p class="order-footnote">Preview only. This does not submit an order or move funds.</p>
-     </aside>
+     ${renderTradeOrderPanel(current,price,estimate)}
     </div>
     <section class="trade-plan-section">
      <div class="section-heading"><div><div class="eyebrow">PLAN BEFORE YOU TRADE</div><h2>Trading plan builder</h2><p>Set a timeframe and risk limits for a trade idea. These are planning inputs, not investment advice or guaranteed outcomes.</p></div></div>
@@ -271,13 +322,17 @@ function bindEvents(){
  app.querySelector('[data-plan-preview]')?.addEventListener('click',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),risk=Number(document.querySelector('#planRisk')?.value),horizon=document.querySelector('#planHorizon')?.value;if(!(stop>0&&target>0&&risk>0)){showToast('Enter positive stop-loss, target and risk values.');return}const ratio=target/stop;showToast(horizon+' plan · '+risk+'% planned risk · '+ratio.toFixed(2)+':1 reward/risk. Preview only; no order was placed.')})
  app.querySelectorAll('#planStop,#planTarget').forEach(el=>el.addEventListener('input',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),out=document.querySelector('#planRiskReward'),note=document.querySelector('#planRiskNote');const ratio=stop>0&&target>0?target/stop:null;if(out)out.textContent=ratio?ratio.toFixed(2)+' : 1':'—';if(note)note.textContent=ratio?'A '+stop+'% stop and '+target+'% target imply a '+ratio.toFixed(2)+':1 planned reward-to-risk ratio before fees, slippage and gaps.':'Enter positive stop-loss and target percentages.'}))
  app.querySelectorAll('[data-close-chart]').forEach(b=>b.addEventListener('click',closeChart))
- app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;render()}))
+ app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;state.tradeStage='configure';state.pendingTrade=null;render()}))
+ app.querySelector('[data-trade-cancel]')?.addEventListener('click',()=>{state.tradeStage='choose';state.pendingTrade=null;render()})
+ app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
+ app.querySelector('[data-trade-start]')?.addEventListener('click',()=>{const p=state.pendingTrade,tier=p&&getInvestmentTier(p.amount);if(!p||!tier)return;if(!/^[A-Z0-9]+$/.test(p.base)||!getAsset(p.base)?.price){showToast('A supported crypto market is required.');return}state.activeTrade={...p,entryPrice:p.price,duration:tier.seconds,startedAt:Date.now(),expiresAt:Date.now()+tier.seconds*1000};state.pendingTrade=null;state.tradeResult=null;state.tradeStage='active';persistPreviewTrade();render();updateTradeCountdown()})
+ app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;persistPreviewTrade();render()})
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
  app.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>{state.amount=b.dataset.amount;render()}))
  document.querySelector('#mobileMenuToggle')?.addEventListener('click',()=>{state.mobileMenu=!state.mobileMenu;render()})
  document.querySelector('#themeToggle')?.addEventListener('click',toggleTheme)
  document.querySelector('#tradeAsset')?.addEventListener('change',e=>{state.selectedAsset=e.target.value;render()})
- document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;const p=getAsset(state.selectedAsset)?.price;const q=Number(e.target.value);const output=document.querySelector('#orderEstimate');if(output)output.textContent=p>0&&q>0?money(q/p,6)+' '+state.selectedAsset:'—'})
+ document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;updateTradePlanPreview()})
  document.querySelector('#marketSearch')?.addEventListener('input',e=>{state.search=e.target.value;const pos=e.target.selectionStart;const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);const input=document.querySelector('#marketSearch');input?.focus();input?.setSelectionRange(pos,pos)})
  bindWalletEvents(document.querySelector('#page-wallet'),showToast)
  bindAdminEvents(document.querySelector('#page-admin'),tab=>{state.adminTab=tab;render()},()=>state.user?.getIdToken(true),showToast)
@@ -384,3 +439,4 @@ render();
 readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile();state.notifications=await loadMyNotifications()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
+window.setInterval(updateTradeCountdown,1000);
