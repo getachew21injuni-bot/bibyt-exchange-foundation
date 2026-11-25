@@ -108,15 +108,12 @@ function render(){
       <div class="trade-chart-frame" id="tradeChartFrame"><div class="chart-loading">Loading market chart…</div></div>
       <div class="trade-market-info"><div><strong>Market information</strong><span>Public reference data</span></div><p>Market prices, spreads and liquidity vary by venue. Gold currency pairs use indicative spot and FX reference rates.</p></div>
      </div>
-     <aside class="order-panel">
-      <div class="order-panel-head"><strong>Buy / Sell</strong><span class="preview-tag">PREVIEW ONLY</span></div>
-      <div class="side-switch"><button type="button" data-side="buy" class="${state.side==='buy'?'active-buy':''}">Buy</button><button type="button" data-side="sell" class="${state.side==='sell'?'active-sell':''}">Sell</button></div>
-      <div class="order-type-switch"><button type="button" data-order-type="market" class="${state.orderType==='market'?'chosen':''}">Market</button><button type="button" data-order-type="limit" class="${state.orderType==='limit'?'chosen':''}">Limit</button></div>
-      <label class="field-label" for="orderAmount">Order amount</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="0" step="0.01" value="${escapeHtml(state.amount)}" placeholder="0.00"><span>${current?.quote||'USDT'}</span></div>
-      <div class="quick-amounts"><button type="button" data-amount="25">25</button><button type="button" data-amount="50">50</button><button type="button" data-amount="100">100</button><button type="button" data-amount="250">250</button></div>
-      <div class="order-summary"><div><span>Asset</span><strong>${current?.base||'BTC'}</strong></div><div><span>Indicative price</span><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'—'}</strong></div><div><span>Estimated quantity</span><strong id="orderEstimate">${estimate?money(estimate,8)+' '+(current?.base||'BTC'):'—'}</strong></div><div><span>Order type</span><strong>${state.orderType.toUpperCase()}</strong></div></div>
-      <button type="button" class="button button-primary order-preview-button" data-order-preview>${state.side==='buy'?'Preview buy':'Preview sell'}</button>
-      <p class="order-footnote">Preview only. This does not submit an order or move funds.</p>
+     <aside class="order-panel order-book-panel">
+      <div class="order-panel-head"><strong>Live order book</strong><span class="preview-tag">PUBLIC DEPTH</span></div>
+      <div class="order-book-head"><span>Price (USDT)</span><span>Quantity</span></div>
+      <div id="liveOrderBook"><p class="wallet-helper">Loading market depth…</p></div>
+      <div class="order-book-actions"><button type="button" class="book-buy" data-orderbook-side="buy">Buy</button><button type="button" class="book-sell" data-orderbook-side="sell">Sell</button></div>
+      <p class="order-footnote">Public exchange order-book data for reference only. Plan trades are not routed to the exchange.</p>
      </aside>
     </div>
     <section class="trade-plan-section">
@@ -194,7 +191,7 @@ function bindEvents(){
  document.querySelector('#tradeAsset')?.addEventListener('change',e=>{state.selectedAsset=e.target.value;render()})
  document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;const p=getAsset(state.selectedAsset)?.price;const q=Number(e.target.value);const output=document.querySelector('#orderEstimate');if(output)output.textContent=p>0&&q>0?money(q/p,6)+' '+state.selectedAsset:'—'})
  document.querySelector('#marketSearch')?.addEventListener('input',e=>{state.search=e.target.value;const pos=e.target.selectionStart;const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);const input=document.querySelector('#marketSearch');input?.focus();input?.setSelectionRange(pos,pos)})
- bindWalletEvents(document.querySelector('#page-wallet'),showToast)
+ bindWalletEvents(document.querySelector('#page-wallet'),showToast,state.user)
  bindPlanTradePanel(document.querySelector('#page-trade'),showToast)
  bindAdminEvents(document.querySelector('#page-admin'),tab=>{state.adminTab=tab;render()})
 }
