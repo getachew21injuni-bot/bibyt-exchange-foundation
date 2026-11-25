@@ -29,11 +29,11 @@ export function renderAdminView(user, active = 'overview') {
       <article class="admin-connection-card"><div class="admin-card-icon">⌁</div><div><strong>Trade plan service</strong><p>Server-recorded countdowns and admin settlement queue</p><span class="admin-state pending">Awaiting deployment</span></div></article>
       <article class="admin-connection-card"><div class="admin-card-icon">◈</div><div><strong>On-chain deposit monitor</strong><p>Contract verification, confirmations and duplicate protection</p><span class="admin-state pending">Not connected</span></div></article>
       <article class="admin-connection-card"><div class="admin-card-icon">◇</div><div><strong>Admin authorization</strong><p>Firebase authenticated session and administrator claim</p><span class="admin-state connected">Access verified</span></div></article>
-    </div>` : selected.id === 'trades' ? `\${renderAdminTradePanel()}` : `
+    </div>` : selected.id === 'trades' ? `${renderAdminTradePanel()}` : `
     <div class="admin-placeholder">
-      <div class="admin-placeholder-icon">\${selected.icon}</div>
-      <h3>\${selected.title}</h3>
-      <p>\${selected.description}</p>
+      <div class="admin-placeholder-icon">${selected.icon}</div>
+      <h3>${selected.title}</h3>
+      <p>${selected.description}</p>
       <div class="admin-safe-note"><strong>Protected setup required</strong><span>This section is a layout placeholder. No user balances or wallet operations are changed here.</span></div>
     </div>`;
   return `
