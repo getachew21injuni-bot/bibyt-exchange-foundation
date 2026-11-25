@@ -291,9 +291,10 @@ async function handleAdmin(request, env, url, admin) {
   if (path === "/admin/overview" && request.method === "GET") {
     const names = ["users", "walletRequests", "kycRequests", "supportThreads", "trades"];
     const groups = await Promise.all(names.map(name => listDocuments(env, name, 100)));
-    const [users, walletRequests, kycRequests, supportThreads, trades] = groups;
+    const [profileUsers, walletRequests, kycRequests, supportThreads, trades] = groups;
+    const users = await listAuthUsers(env);
     return { success: true, counts: {
-      users: users.length,
+      users: users.length || profileUsers.length,
       pendingDeposits: walletRequests.filter(x => x.type === "deposit" && x.status === "pending").length,
       pendingWithdrawals: walletRequests.filter(x => x.type === "withdrawal" && x.status === "pending").length,
       pendingKyc: kycRequests.filter(x => x.status === "pending").length,
@@ -324,6 +325,9 @@ async function handleAdmin(request, env, url, admin) {
     if ((match = path.match(/^\/admin\/users\/([^/]+)\/status$/))) {
       const uid = decodeURIComponent(match[1]);
       if (!["active", "suspended"].includes(body.status)) throw new Error("Status must be active or suspended");
+      if (uid === admin.uid && body.status === "suspended") throw new Error("You cannot suspend your own administrator account");
+      const targetAdmin = await getDocument(env, "admins", uid);
+      if (targetAdmin?.enabled === true) throw new Error("An enabled administrator cannot be suspended from the user list. Use a separately authorized admin-role change.");
       const token = await getGoogleAccessToken(env);
       const response = await fetch(IDENTITY_ROOT + "/accounts:update", {
         method: "POST",
