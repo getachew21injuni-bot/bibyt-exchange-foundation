@@ -603,3 +603,36 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .admin-metric{min-height:116px;padding:13px}
  .admin-metric strong{font-size:23px}
 }
+
+
+/* Independent Home quick-action workspaces */
+.home-quick-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.home-quick-card{min-height:148px;align-items:flex-start;text-align:left;padding:19px}
+.home-quick-card .home-quick-icon{display:grid;place-items:center;width:38px;height:38px;margin-bottom:9px;border-radius:11px;background:rgba(255,255,255,.19);color:#fff;font-weight:800}
+.home-quick-card strong{font-size:16px;color:#fff}
+.home-quick-card small{font-size:12px;line-height:1.5;color:rgba(255,255,255,.86)}
+.home-quick-card b{margin-top:auto;padding-top:9px;font-size:12px;color:#fff}
+.home-action-workspace{margin-top:18px;padding:22px;border:1px solid #26384e;background:linear-gradient(145deg,#101b2c,#09111d);scroll-margin-top:24px}
+.home-action-workspace .wallet-panel-heading{align-items:center;gap:12px}
+.home-action-workspace .wallet-panel-heading h2{margin:5px 0 0;color:#fff}
+.home-action-workspace .wallet-helper{max-width:760px;margin:14px 0 18px}
+.home-action-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.home-action-fields .wallet-field-label{align-self:end;margin-top:4px}
+.home-action-fields .wallet-address-placeholder{grid-column:1/-1}
+.home-action-workspace .wallet-submit{max-width:260px;margin-top:18px}
+.home-action-workspace .wallet-security-note{margin-top:14px}
+.wallet-action-panel .wallet-field{min-height:44px}
+.wallet-action-panel .wallet-field-label{margin-top:12px}
+.wallet-action-panel .wallet-submit{margin-top:16px}
+.wallet-action-panel .wallet-address-placeholder{margin-top:18px}
+@media(max-width:900px){.home-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){
+ .home-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .home-quick-card{min-height:140px;padding:13px}
+ .home-quick-card strong{font-size:14px}
+ .home-quick-card small{font-size:11px}
+ .home-action-workspace{padding:15px}
+ .home-action-workspace .wallet-panel-heading{align-items:flex-start;flex-direction:column}
+ .home-action-fields{grid-template-columns:1fr;gap:8px}
+ .home-action-fields .wallet-address-placeholder{grid-column:auto}
+}
