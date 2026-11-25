@@ -730,3 +730,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .notification-row strong{font-size:11px}
 .notification-row small{font-size:10px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
 @media(max-width:700px){.notification-drawer{margin:8px 0;padding:14px}.notification-row{align-items:flex-start;flex-direction:column}}
+
+.notification-count:empty{display:none}
+@media(max-width:700px){.top-actions .notification-bell{display:grid;place-items:center;width:34px;height:34px}}
