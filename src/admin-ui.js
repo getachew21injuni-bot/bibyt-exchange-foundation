@@ -1,3 +1,5 @@
+import { renderAdminTradePanel, bindAdminTradePanel } from './trade-engine-ui.js'
+
 const sections = [
   { id: 'overview', label: 'Overview', icon: '◫', title: 'Admin overview', description: 'A secure control center for BIBYT operations.' },
   { id: 'users', label: 'Users', icon: '♙', title: 'User accounts', description: 'Account search and user status will appear after the protected admin data service is connected.' },
@@ -33,7 +35,8 @@ export function renderAdminView(user, active = 'overview') {
       <h3>${selected.title}</h3>
       <p>${selected.description}</p>
       <div class="admin-safe-note"><strong>Protected setup required</strong><span>This section is a layout placeholder. No user balances, deposits, withdrawals, trades or wallet connections are being changed or represented as live.</span></div>
-    </div>`;
+    </div>` : selected.id === 'trades' ? `${renderAdminTradePanel()}` : `
+    <div class="admin-placeholder"><div class="admin-placeholder-icon">${selected.icon}</div><h3>${selected.title}</h3><p>${selected.description}</p><div class="admin-safe-note"><strong>Protected setup required</strong><span>This section is a layout placeholder. No user balances or wallet operations are changed here.</span></div></div>`;
   return `
     <section class="admin-console">
       <header class="admin-header"><div><span class="eyebrow">BIBYT CONTROL CENTER</span><h1>Administration</h1><p>Manage platform operations from one protected workspace.</p></div><div class="admin-identity"><span class="admin-avatar">A</span><span><strong>Administrator</strong><small>${email}</small></span><span class="admin-access-pill">AUTHORIZED</span></div></header>
@@ -47,4 +50,5 @@ export function renderAdminView(user, active = 'overview') {
 
 export function bindAdminEvents(root, onTab) {
   root?.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click', () => onTab(button.dataset.adminTab)));
+  bindAdminTradePanel(root);
 }
