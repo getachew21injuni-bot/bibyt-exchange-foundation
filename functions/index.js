@@ -35,6 +35,24 @@ const requireAdmin = async request => {
   return uid;
 };
 
+exports.ensureWalletAccount = onCall({ region: REGION, enforceAppCheck: false }, async request => {
+  const uid = requireUser(request);
+  const walletRef = db.doc(`wallets/${uid}`);
+  let created = false;
+  await db.runTransaction(async tx => {
+    const walletSnap = await tx.get(walletRef);
+    if (!walletSnap.exists) {
+      tx.create(walletRef, {
+        uid, asset: 'USDT', balance: 0, reserved: 0,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      created = true;
+    }
+  });
+  return { success: true, created };
+});
+
 exports.createPlanTrade = onCall({ region: REGION, enforceAppCheck: false }, async request => {
   const uid = requireUser(request);
   const amount = Number(request.data?.amount);
