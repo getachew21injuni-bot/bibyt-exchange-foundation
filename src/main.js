@@ -111,7 +111,9 @@ function browserRows(){
 function browserCoinList(){
  const rows=browserRows();
  if(!rows.length)return '<div class="empty-state"><span class="empty-icon">⌕</span><strong>No matching coins</strong><p>Try another name, symbol or category.</p></div>';
- return rows.map(m=>`<div class="browser-coin-row"><div class="browser-coin-identity">${iconMarkup(m)}<span><strong>${m.name}</strong><small>${m.base} · ${browserCategory(m.base)}</small></span></div><strong class="browser-coin-price">${m.price==null?'—':'
+ return rows.map(m=>`<div class="browser-coin-row"><button type="button" class="browser-coin-identity browser-coin-open" data-chart="${m.base}">${iconMarkup(m)}<span><strong>${m.name}</strong><small>${m.base} · ${browserCategory(m.base)}</small></span></button><strong class="browser-coin-price">${m.price==null?'—':(m.quote||'USDT')+' '+money(m.price,priceDigits(m.price))}</strong><span class="change-pill ${(m.change||0)>=0?'positive':'negative'}">${signed(m.change)}</span><button type="button" class="browser-watchlist-toggle ${state.watchlist.includes(m.base)?'selected':''}" data-watchlist="${m.base}" aria-label="${state.watchlist.includes(m.base)?'Remove':'Add'} ${m.base} ${state.watchlist.includes(m.base)?'from':'to'} watchlist">${state.watchlist.includes(m.base)?'★':'☆'}</button></div>`).join('');
+}
+function renderHomeAction(action){
  const field=(label,id,control)=>'<label class="wallet-field-label" for="'+id+'">'+label+'</label>'+control;
  const select=(id,items)=>'<select class="wallet-field" id="'+id+'">'+items.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select>';
  const amount=id=>'<input class="wallet-field" id="'+id+'" type="number" min="0" step="any" placeholder="0.00">';
