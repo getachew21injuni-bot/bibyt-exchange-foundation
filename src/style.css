@@ -459,3 +459,8 @@ label,.field-label,.wallet-field-label,.auth-label{font-size:14px;font-weight:65
 .admin-lose{background:#bd4554!important;color:white!important}
 .admin-pending-trade{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-top:10px}
 @media(max-width:760px){.server-trade-grid{grid-template-columns:1fr}.server-trade-row,.admin-pending-trade{align-items:flex-start;flex-direction:column}.server-trade-status{text-align:left}.admin-result-actions{width:100%}.admin-result-actions .button{flex:1}}
+
+.trade-outcome-chart{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:10px 12px;margin-top:7px;border-radius:8px;background:var(--surface-2)}
+.trade-outcome-chart small{grid-column:1/-1;color:var(--muted);font-size:11px}
+.trade-outcome-chart svg{width:100%;max-width:260px;height:42px}
+.trade-outcome-chart strong{font-size:13px}
