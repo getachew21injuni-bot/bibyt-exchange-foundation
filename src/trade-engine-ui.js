@@ -51,9 +51,11 @@ function tradeRow(trade) {
   const remaining = Math.max(0, Math.ceil(((trade.expiresAt?.toMillis?.() ?? trade.expiresAt ?? 0) - now) / 1000))
   const status = trade.status === 'active' && remaining === 0 ? 'Awaiting admin result' : trade.status === 'settled' ? `Settled · ${String(trade.result || '').toUpperCase()}` : trade.status.replaceAll('_', ' ')
   const delta = trade.profitLoss == null ? 'Pending' : (trade.profitLoss >= 0 ? '+' : '') + fmt(trade.profitLoss) + ' USDT'
+  const outcomeGraph = trade.status === 'settled' ? `<div class="trade-outcome-chart"><small>Plan result · not market price</small><svg viewBox="0 0 180 42" role="img" aria-label="Plan outcome visualization"><path d="M2 34 H178" stroke="currentColor" opacity=".25" fill="none"/><path d="${trade.result === 'win' ? 'M3 32 L35 29 L65 26 L95 19 L125 15 L177 5' : 'M3 5 L35 10 L65 14 L95 21 L125 27 L177 34'}" fill="none" stroke="${trade.result === 'win' ? '#28b783' : '#d85a65'}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><strong>${delta}</strong></div>` : ''
   return `<article class="server-trade-row">
     <div><strong>${esc(trade.asset)} / USDT · ${esc(trade.side?.toUpperCase())}</strong><small>${fmt(trade.amount)} USDT · ${trade.rate}% · ${trade.durationSeconds}s</small></div>
     <div class="server-trade-status"><strong>${esc(status)}</strong><small>${trade.status === 'active' ? remaining + 's remaining' : delta}</small></div>
+    ${outcomeGraph}
   </article>`
 }
 
