@@ -346,8 +346,6 @@ state.page=navItems.some(n=>n.id===location.hash.slice(1))&&location.hash.slice(
 render();
 readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
-+money(m.price,priceDigits(m.price))}</strong><span class="change-pill ${(m.change||0)>=0?'positive':'negative'}">${signed(m.change)}</span><div class="browser-coin-actions"><button class="button button-quiet browser-chart-button" data-chart="${m.base}">Chart</button><button class="watchlist-toggle ${state.watchlist.includes(m.base)?'added':''}" data-watchlist="${m.base}" aria-label="${state.watchlist.includes(m.base)?'Remove':'Add'} ${m.base} ${state.watchlist.includes(m.base)?'from':'to'} watchlist">${state.watchlist.includes(m.base)?'✓ Saved':'+ Watchlist'}</button></div></div>`).join('');
-}
 
 function renderHomeAction(action){
  const field=(label,id,control)=>'<label class="wallet-field-label" for="'+id+'">'+label+'</label>'+control;
