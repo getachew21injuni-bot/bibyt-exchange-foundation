@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence } from 'firebase/auth'
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth'
 
 // Firebase Web App configuration for BIBYT Exchange.
 const firebaseConfig = {
@@ -24,3 +24,12 @@ export const registerWithEmail = async (email, password) => {
   return createUserWithEmailAndPassword(auth, email, password)
 }
 export const logoutUser = () => signOut(auth)
+
+export async function changeMyPassword(currentPassword, newPassword) {
+  const user = auth.currentUser
+  if (!user || !user.email) throw new Error('Please sign in again before changing your password.')
+  if (typeof newPassword !== 'string' || newPassword.length < 8) throw new Error('New password must contain at least 8 characters.')
+  const credential = EmailAuthProvider.credential(user.email, currentPassword)
+  await reauthenticateWithCredential(user, credential)
+  await updatePassword(user, newPassword)
+}
