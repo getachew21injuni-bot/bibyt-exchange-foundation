@@ -37,15 +37,18 @@ service cloud.firestore {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if false;
       allow create: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['displayName', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt', 'photoURL', 'phone', 'preferences'])
         && request.resource.data.keys().hasAll(['displayName', 'createdAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
         && request.resource.data.createdAt is string;
       allow update: if isOwner(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'preferences'])
         && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() <= 80;
+        && request.resource.data.displayName.size() <= 80
+        && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 1000))
+        && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
+        && (!('preferences' in request.resource.data) || request.resource.data.preferences is map);
       allow delete: if false;
     }
 
