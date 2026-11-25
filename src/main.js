@@ -21,6 +21,18 @@ const featured = [
   { symbol: 'XRPUSDT', base: 'XRP', name: 'XRP', category: 'Crypto', icon: '✕', tone: 'blue' },
   { symbol: 'DOGEUSDT', base: 'DOGE', name: 'Dogecoin', category: 'Crypto', icon: 'Ð', tone: 'yellow' }
 ]
+const assetNames = {
+ BTC:'Bitcoin',ETH:'Ethereum',BNB:'BNB',SOL:'Solana',XRP:'XRP',DOGE:'Dogecoin',ADA:'Cardano',AVAX:'Avalanche',DOT:'Polkadot',TRX:'TRON',TON:'Toncoin',LINK:'Chainlink',LTC:'Litecoin',BCH:'Bitcoin Cash',ETC:'Ethereum Classic',XLM:'Stellar',ATOM:'Cosmos',NEAR:'NEAR Protocol',APT:'Aptos',SUI:'Sui',ARB:'Arbitrum',OP:'Optimism',INJ:'Injective',SEI:'Sei',TIA:'Celestia',FIL:'Filecoin',ICP:'Internet Computer',HBAR:'Hedera',VET:'VeChain',ALGO:'Algorand',FTM:'Fantom',UNI:'Uniswap',AAVE:'Aave',MKR:'Maker',CRV:'Curve DAO',COMP:'Compound',SNX:'Synthetix',SUSHI:'Sushi',YFI:'yearn.finance',PEPE:'Pepe',SHIB:'Shiba Inu',FLOKI:'FLOKI',BONK:'Bonk',WIF:'dogwifhat',BOME:'BOOK OF MEME',PAXG:'PAX Gold',XAUT:'Tether Gold',USDT:'Tether',USDC:'USD Coin',DAI:'Dai',FDUSD:'First Digital USD',TUSD:'TrueUSD',USDE:'Ethena USDe',PYUSD:'PayPal USD',EUR:'Euro',JUP:'Jupiter',RAY:'Raydium',PENDLE:'Pendle',ONDO:'Ondo',ENA:'Ethena',WLD:'Worldcoin',STRK:'Starknet',ZK:'zkSync',EGLD:'MultiversX',GRT:'The Graph',THETA:'Theta Network',RUNE:'THORChain',KAVA:'Kava',FLOW:'Flow',MANA:'Decentraland',SAND:'The Sandbox',AXS:'Axie Infinity',GALA:'Gala',CHZ:'Chiliz',ENS:'Ethereum Name Service',LDO:'Lido DAO',STX:'Stacks',KAS:'Kaspa',TAO:'Bittensor',RENDER:'Render',FET:'Artificial Superintelligence Alliance',AR:'Arweave',JASMY:'JasmyCoin',IOTA:'IOTA',NEO:'NEO',QTUM:'Qtum',ZEC:'Zcash',DASH:'Dash',XMR:'Monero',BAT:'Basic Attention Token',ZRX:'0x',1INCH:'1inch',CAKE:'PancakeSwap',OSMO:'Osmosis',MINA:'Mina',ROSE:'Oasis',CELO:'Celo',ANKR:'Ankr',HOT:'Holo',ENJ:'Enjin Coin',MASK:'Mask Network',API3:'API3',BLUR:'Blur',IMX:'Immutable',MANTA:'Manta Network',NOT:'Notcoin',HMSTR:'Hamster Kombat',CATI:'Catizen'
+}
+const coinTones = ['orange','purple','gold','teal','blue','yellow']
+const coinGlyphs = {BTC:'₿',ETH:'◆',BNB:'⬡',SOL:'◎',XRP:'✕',DOGE:'Ð',PAXG:'Au',XAUT:'Au'}
+const makeMarketAsset = (base,ticker) => {
+ const toneIndex=[...base].reduce((n,c)=>n+c.charCodeAt(0),0)%coinTones.length
+ const isGold=base==='PAXG'||base==='XAUT'
+ return {symbol:base+'USDT',base,name:assetNames[base]||base,category:isGold?'Gold':'Crypto',icon:coinGlyphs[base]||base.slice(0,1),tone:isGold?'gold':(featured.find(a=>a.base===base)?.tone||coinTones[toneIndex]),quote:'USDT',price:Number(ticker.lastPrice),change:Number(ticker.priceChangePercent),volume:Number(ticker.quoteVolume)}
+}
+const priceDigits = value => value<0.0001?8:value<1?5:2
+
 const navItems = [{id:'home',label:'Home'},{id:'markets',label:'Markets'},{id:'trade',label:'Trade'},{id:'explore',label:'Browser'},{id:'wallet',label:'Wallet'},{id:'profile',label:'Profile'}]
 const ADMIN_API_URL = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
 const money = (v,d=2) => Number.isFinite(v) ? new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(v) : '—'
@@ -68,7 +80,7 @@ function marketRows(){
 function marketTable(limit=Infinity){
  const rows=marketRows().slice(0,limit)
  if(!rows.length)return '<div class="empty-state"><span class="empty-icon">⌕</span><strong>No matching markets</strong><p>Try another asset name or symbol.</p></div>'
- return rows.map((m,i)=>`<button class="market-row" data-chart="${m.base}"><span class="market-rank">${i+1}</span><span class="asset-cell">${iconMarkup(m)}<span><strong>${m.name}</strong><small>${m.base} · ${m.category}</small></span></span><strong class="price-cell">${m.price==null?'—':(m.quote||'USD')+' '+money(m.price,m.price<1?5:2)}</strong><span class="change-pill ${(m.change||0)>=0?'positive':'negative'}">${signed(m.change)}</span><span class="volume-cell">${m.volume==null?'—':'$'+money(m.volume,0)}</span><span class="row-arrow">↗</span></button>`).join('')
+ return rows.map((m,i)=>`<button class="market-row" data-chart="${m.base}"><span class="market-rank">${i+1}</span><span class="asset-cell">${iconMarkup(m)}<span><strong>${m.name}</strong><small>${m.base} · ${m.category}</small></span></span><strong class="price-cell">${m.price==null?'—':(m.quote||'USD')+' '+money(m.price,priceDigits(m.price))}</strong><span class="change-pill ${(m.change||0)>=0?'positive':'negative'}">${signed(m.change)}</span><span class="volume-cell">${m.volume==null?'—':'$'+money(m.volume,0)}</span><span class="row-arrow">↗</span></button>`).join('')
 }
 function assetCard(m){
  return `<button class="asset-card" data-chart="${m.base}"><span class="asset-card-top">${iconMarkup(m)}<span class="asset-card-name"><strong>${m.base}</strong><small>${m.name}</small></span><span class="card-arrow">↗</span></span><strong class="asset-card-price">${m.price==null?'—':'$'+money(m.price,m.price<1?5:2)}</strong><span class="asset-card-bottom"><span class="change-pill ${(m.change||0)>=0?'positive':'negative'}">${signed(m.change)}</span><span class="mini-label">24h change</span></span></button>`
@@ -209,7 +221,7 @@ function openChart(base){const modal=document.querySelector('#chartModal'),mount
 function closeChart(){const modal=document.querySelector('#chartModal');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.querySelector('#chartMount').innerHTML='';document.body.classList.remove('modal-open')}
 function renderHotCoins(){
  const e=document.querySelector('#hotCoinsTrack');if(!e)return;
- const list=['BTC','ETH','SOL','BNB','XRP','DOGE','XAUUSD','XAUEUR','XAUGBP'].map(getAsset).filter(Boolean);
+ const list=['BTC','ETH','SOL','BNB','XRP','DOGE','PAXG','XAUT','XAUUSD','XAUEUR','XAUGBP'].map(getAsset).filter(Boolean);
  e.innerHTML=list.map(a=>'<button class="hot-coin" data-hot="'+a.base+'"><b>'+a.base+'</b> '+(a.price?'$'+money(a.price,a.price<1?5:2):'—')+' <em class="'+((a.change||0)>=0?'up':'down')+'">'+signed(a.change)+'</em></button>').join('')||'Market feed is loading';
  e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.hot)));
 }
@@ -219,10 +231,17 @@ function loadTradeChart(){
 }
 async function loadMarkets(){
  try{
-  const response=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store'});
-  if(!response.ok)throw new Error('Market provider unavailable');
-  const tickers=await response.json(),bySymbol=new Map(tickers.map(t=>[t.symbol,t]));
-  const crypto=featured.map(a=>{const t=bySymbol.get(a.symbol);return t?{...a,quote:'USDT',price:Number(t.lastPrice),change:Number(t.priceChangePercent),volume:Number(t.quoteVolume)}:null}).filter(Boolean);
+  const [infoResponse,tickerResponse]=await Promise.all([
+   fetch('https://data-api.binance.vision/api/v3/exchangeInfo',{cache:'no-store'}),
+   fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store'})
+  ]);
+  if(!infoResponse.ok||!tickerResponse.ok)throw new Error('Binance spot market catalog unavailable');
+  const [exchangeInfo,tickers]=await Promise.all([infoResponse.json(),tickerResponse.json()]);
+  const bySymbol=new Map(tickers.map(t=>[t.symbol,t]));
+  const spotPairs=exchangeInfo.symbols.filter(s=>s.status==='TRADING'&&s.quoteAsset==='USDT'&&s.isSpotTradingAllowed!==false);
+  const featuredOrder=new Map(featured.map((a,i)=>[a.base,i]));
+  const crypto=spotPairs.map(s=>{const ticker=bySymbol.get(s.symbol);return ticker?makeMarketAsset(s.baseAsset,ticker):null}).filter(Boolean)
+   .sort((a,b)=>(featuredOrder.get(a.base)??999)-(featuredOrder.get(b.base)??999)||a.base.localeCompare(b.base));
   let gold=[];
   try{
    const [goldResponse,fxResponse]=await Promise.all([
@@ -238,7 +257,7 @@ async function loadMarkets(){
      state.goldPerOunce=usd;state.goldRates=rates;
     }
    }
-  }catch{/* Gold and FX providers are optional. */}
+  }catch(error){console.warn('BIBYT gold reference feed unavailable:',error)}
   state.markets=[...crypto,...gold];state.marketStatus=state.markets.length?'ready':'error';state.lastUpdated=new Date();
  }catch(error){state.marketStatus='error';console.warn('BIBYT market refresh failed:',error)}
  render();
