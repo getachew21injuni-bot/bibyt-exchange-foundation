@@ -433,3 +433,34 @@ label,.field-label,.wallet-field-label,.auth-label{font-size:14px;font-weight:65
   .hero-description{font-size:15px}
   .page-heading h1{font-size:35px}
 }
+
+
+/* BIBYT server-backed plan trades and admin settlement */
+.server-trade-panel{margin:34px 0;padding:22px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.server-trade-grid{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr);gap:18px}
+.server-trade-form,.server-trade-history{min-width:0;padding:18px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
+.server-side-choice{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.server-side-choice button{padding:11px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text);font-weight:700}
+.server-side-choice button.active-buy{background:#16885d;color:#fff;border-color:#16885d}
+.server-side-choice button.active-sell{background:#bd4554;color:#fff;border-color:#bd4554}
+.server-tier-preview{margin:12px 0;padding:12px;border-radius:8px;background:#4387e51a;color:var(--text);font-weight:700;font-size:14px}
+.server-trade-confirm{width:100%;margin-top:8px}
+.server-trade-row,.admin-pending-trade{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}
+.server-trade-row>div,.admin-pending-trade>div:first-child{display:flex;flex-direction:column;gap:5px;min-width:0}
+.server-trade-row strong,.admin-pending-trade strong{font-size:13px}
+.server-trade-row small,.admin-pending-trade small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.server-trade-status{text-align:right}
+.server-trade-status strong{color:#e1ad4d}
+.admin-trade-control{display:grid;gap:14px}
+.admin-trade-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.admin-trade-toolbar span{font-size:13px;color:var(--muted)}
+.admin-result-actions{display:flex;gap:8px;flex-wrap:wrap}
+.admin-win{background:#16885d!important;color:white!important}
+.admin-lose{background:#bd4554!important;color:white!important}
+.admin-pending-trade{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-top:10px}
+@media(max-width:760px){.server-trade-grid{grid-template-columns:1fr}.server-trade-row,.admin-pending-trade{align-items:flex-start;flex-direction:column}.server-trade-status{text-align:left}.admin-result-actions{width:100%}.admin-result-actions .button{flex:1}}
+
+.trade-outcome-chart{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:10px 12px;margin-top:7px;border-radius:8px;background:var(--surface-2)}
+.trade-outcome-chart small{grid-column:1/-1;color:var(--muted);font-size:11px}
+.trade-outcome-chart svg{width:100%;max-width:260px;height:42px}
+.trade-outcome-chart strong{font-size:13px}

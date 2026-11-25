@@ -1,10 +1,13 @@
+import { doc, collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore'
+import { db, auth } from './auth.js'
+import { getFunctions, httpsCallable } from 'firebase/functions'
 const money = (value) => new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value)
 
 export function renderWalletView() {
   return `
     <div class="wallet-dashboard">
       <div class="wallet-overview">
-        <div><span class="eyebrow">TOTAL PORTFOLIO VALUE</span><div class="wallet-total">$0.00 <small>USDT</small></div><p>Account balance preview · No real funds are enabled</p></div>
+        <div><span class="eyebrow">TOTAL PORTFOLIO VALUE</span><div class="wallet-total" id="walletTotalValue">Loading…</div><p>Server-synced account balance · USDT</p></div>
         <div class="wallet-overview-mark">B</div>
       </div>
       <div class="wallet-quick-actions" aria-label="Wallet actions">
@@ -38,7 +41,32 @@ export function renderWalletView() {
     </div>`
 }
 
-export function bindWalletEvents(root, notify) {
+export function bindWalletEvents(root, notify, user = auth.currentUser) {
+  if (user) {
+    httpsCallable(getFunctions(undefined, 'us-central1'), 'ensureWalletAccount')().catch(error => console.warn('BIBYT wallet initialization failed:', error))
+    onSnapshot(doc(db, 'wallets', user.uid), snap => {
+      const total = root.querySelector('#walletTotalValue')
+      if (total) total.innerHTML = snap.exists() ? money(Number(snap.get('balance') || 0)) + ' <small>USDT</small>' : 'Not initialized <small>USDT</small>'
+    }, error => console.warn('BIBYT wallet read failed:', error))
+    const ledgerQuery = query(collection(db, 'wallets', user.uid, 'ledger'), orderBy('createdAt', 'desc'), limit(20))
+    onSnapshot(ledgerQuery, snap => {
+      const panel = root.querySelector('.wallet-history-panel')
+      if (!panel) return
+      panel.querySelector('.wallet-ledger-rows')?.remove()
+      panel.querySelector('.wallet-history-empty')?.remove()
+      const list = document.createElement('div')
+      list.className = 'wallet-ledger-rows'
+      list.innerHTML = snap.empty ? '<div class="wallet-history-empty">No transaction records to display.</div>' : snap.docs.map(d => {
+        const x = d.data(), amount = Number(x.amount || 0)
+        const type = String(x.type || 'ledger').replaceAll('_', ' ')
+        const sign = amount >= 0 ? '+' : ''
+        const cls = amount >= 0 ? 'positive-text' : 'negative-text'
+        const date = x.createdAt?.toDate ? x.createdAt.toDate().toLocaleString() : '—'
+        return '<div class="wallet-history-row"><span>' + type + '</span><span>USDT</span><strong class="' + cls + '">' + sign + money(amount) + '</strong><span>Confirmed</span><span>' + date + '</span></div>'
+      }).join('')
+      panel.appendChild(list)
+    }, error => console.warn('BIBYT ledger read failed:', error))
+  }
   const title = root.querySelector('#walletActionTitle')
   const content = root.querySelector('#walletActionContent')
   const actions = {

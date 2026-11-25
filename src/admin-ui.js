@@ -1,3 +1,5 @@
+import { renderAdminTradePanel, bindAdminTradePanel } from './trade-engine-ui.js'
+
 const sections = [
   { id: 'overview', label: 'Overview', icon: '◫', title: 'Admin overview', description: 'A secure control center for BIBYT operations.' },
   { id: 'users', label: 'Users', icon: '♙', title: 'User accounts', description: 'Account search and user status will appear after the protected admin data service is connected.' },
@@ -20,19 +22,19 @@ export function renderAdminView(user, active = 'overview') {
       <article class="admin-metric"><span>Registered users</span><strong>—</strong><small>Secure data connection pending</small></article>
       <article class="admin-metric"><span>Wallet balance</span><strong>— USDT</strong><small>Server ledger not connected</small></article>
       <article class="admin-metric"><span>Pending deposits</span><strong>—</strong><small>Verification service pending</small></article>
-      <article class="admin-metric"><span>Open trades</span><strong>—</strong><small>Execution engine not connected</small></article>
+      <article class="admin-metric"><span>Open trades</span><strong>—</strong><small>Server trade service staged</small></article>
     </div>
     <div class="admin-connection-grid">
       <article class="admin-connection-card"><div class="admin-card-icon">▣</div><div><strong>Wallet signing infrastructure</strong><p>TRON TRC20 · Ethereum ERC20 · BNB Smart Chain BEP20</p><span class="admin-state pending">Not connected</span></div></article>
-      <article class="admin-connection-card"><div class="admin-card-icon">⌁</div><div><strong>Trade execution service</strong><p>Order validation, execution and settlement ledger</p><span class="admin-state pending">Not connected</span></div></article>
+      <article class="admin-connection-card"><div class="admin-card-icon">⌁</div><div><strong>Trade plan service</strong><p>Server-recorded countdowns and admin settlement queue</p><span class="admin-state pending">Awaiting deployment</span></div></article>
       <article class="admin-connection-card"><div class="admin-card-icon">◈</div><div><strong>On-chain deposit monitor</strong><p>Contract verification, confirmations and duplicate protection</p><span class="admin-state pending">Not connected</span></div></article>
       <article class="admin-connection-card"><div class="admin-card-icon">◇</div><div><strong>Admin authorization</strong><p>Firebase authenticated session and administrator claim</p><span class="admin-state connected">Access verified</span></div></article>
-    </div>` : `
+    </div>` : selected.id === 'trades' ? `${renderAdminTradePanel()}` : `
     <div class="admin-placeholder">
       <div class="admin-placeholder-icon">${selected.icon}</div>
       <h3>${selected.title}</h3>
       <p>${selected.description}</p>
-      <div class="admin-safe-note"><strong>Protected setup required</strong><span>This section is a layout placeholder. No user balances, deposits, withdrawals, trades or wallet connections are being changed or represented as live.</span></div>
+      <div class="admin-safe-note"><strong>Protected setup required</strong><span>This section is a layout placeholder. No user balances or wallet operations are changed here.</span></div>
     </div>`;
   return `
     <section class="admin-console">
@@ -47,4 +49,5 @@ export function renderAdminView(user, active = 'overview') {
 
 export function bindAdminEvents(root, onTab) {
   root?.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click', () => onTab(button.dataset.adminTab)));
+  bindAdminTradePanel(root);
 }
