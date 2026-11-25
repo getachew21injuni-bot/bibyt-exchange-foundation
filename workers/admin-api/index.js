@@ -268,7 +268,7 @@ async function handleAdmin(request, env, url, admin) {
       activeTrades: trades.filter(x => ["active", "awaiting_admin_result"].includes(x.status)).length
     } };
   }
-  const listMatch = path.match(/^\/admin\\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
+  const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
     const collection = ({
       users: "users", wallets: "wallets", "wallet-requests": "walletRequests",
@@ -280,7 +280,7 @@ async function handleAdmin(request, env, url, admin) {
   if (request.method === "POST") {
     const body = await readBody(request);
     let match;
-    if ((match = path.match(/^\/admin\/users\/([^/]+)\\/status$/))) {
+    if ((match = path.match(/^\/admin\/users\/([^/]+)\/status$/))) {
       const uid = decodeURIComponent(match[1]);
       if (!["active", "suspended"].includes(body.status)) throw new Error("Status must be active or suspended");
       const token = await getGoogleAccessToken(env);
@@ -296,7 +296,7 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "user.status_changed", uid, { status: body.status });
       return { success: true, uid, status: body.status };
     }
-    if ((match = path.match(/^\/admin\/wallet-requests\/([^/]+)\\/review$/))) {
+    if ((match = path.match(/^\/admin\/wallet-requests\/([^/]+)\/review$/))) {
       const id = decodeURIComponent(match[1]);
       if (body.status === "approved") {
         const e = new Error("Approval is disabled until deposit-chain verification and withdrawal payout settlement are connected. No balance or funds have been changed.");
@@ -312,7 +312,7 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "wallet_request.rejected", id, { uid: current.uid, type: current.type });
       return { success: true, id, status: "rejected" };
     }
-    if ((match = path.match(/^\/admin\/kyc-requests\/([^/]+)\\/review$/))) {
+    if ((match = path.match(/^\/admin\/kyc-requests\/([^/]+)\/review$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["approved", "rejected"].includes(body.status)) throw new Error("KYC status must be approved or rejected");
       const current = await getDocument(env, "kycRequests", id);
@@ -324,7 +324,7 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
       return { success: true, id, status: body.status };
     }
-    if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\\/status$/))) {
+    if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/status$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["open", "pending", "closed"].includes(body.status)) throw new Error("Invalid support status");
       await patchDocument(env, "supportThreads", id, {
