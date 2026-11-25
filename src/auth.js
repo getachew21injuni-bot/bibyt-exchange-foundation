@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app'
+import { getFirestore } from 'firebase/firestore'
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence } from 'firebase/auth'
 
 // Firebase Web App configuration for BIBYT Exchange.
@@ -13,6 +14,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
+export const db = getFirestore(app)
 export const readyAuth = setPersistence(auth, browserLocalPersistence)
 export const watchAuth = callback => onAuthStateChanged(auth, callback)
 export const loginWithEmail = async (email, password) => {
