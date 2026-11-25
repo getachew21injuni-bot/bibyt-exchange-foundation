@@ -121,3 +121,16 @@
 
 /* BIBYT spot order controls */
 .button-buy{background:linear-gradient(135deg,#159b69,#08784f)!important;color:#fff!important;border:1px solid #20b77e!important}.button-sell{background:linear-gradient(135deg,#d95862,#ad3543)!important;color:#fff!important;border:1px solid #ed7880!important}.order-preview-result{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}.order-preview-result>strong{display:block;font-size:11px;color:var(--text);margin-bottom:6px}.order-preview-result .order-disclaimer{margin-bottom:0;color:var(--muted)}
+
+
+/* Profile and notification center */
+.profile-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.profile-layout>.account-panel:last-child{grid-column:1/-1}
+.profile-toggle{display:flex!important;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);color:var(--text)!important}
+.profile-toggle input{width:18px;height:18px;accent-color:#4387e5}
+.profile-layout .account-panel-heading{margin:14px 0 8px}
+.notification-bell{position:relative}
+.notification-count{position:absolute;right:-5px;top:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:20px;background:#e65e69;color:white;font-size:9px;display:grid;place-items:center}
+.notification-drawer{position:relative;z-index:12;margin:12px auto 0;max-width:900px;padding:18px 22px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}
+.notification-drawer .account-panel-heading{display:flex;align-items:center;justify-content:space-between}
+@media(max-width:700px){.profile-layout{grid-template-columns:1fr}.profile-layout>.account-panel:last-child{grid-column:auto}.notification-drawer{margin:10px 14px;padding:14px}}
