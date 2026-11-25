@@ -290,3 +290,26 @@
 .admin-footer-note{margin:0;color:var(--muted);font-size:8px;line-height:1.7}
 @media(max-width:850px){.admin-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.admin-header{flex-direction:column;padding:17px}.admin-identity{flex-wrap:wrap}.admin-layout{grid-template-columns:1fr}.admin-sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.admin-sidebar-label,.admin-sidebar-foot{grid-column:1/-1}.admin-main{padding:14px}.admin-connection-grid{grid-template-columns:1fr}.admin-section-heading{flex-direction:column}.admin-metric strong{font-size:19px}}
+
+/* BIBYT Admin horizontal navigation and wallet action colors */
+.admin-layout{grid-template-columns:minmax(0,1fr)}
+.admin-sidebar{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:7px;padding:12px}
+.admin-sidebar-label{width:100%;padding:3px 5px 7px}
+.admin-nav-item{flex:1 1 125px;justify-content:center;min-height:40px;padding:10px 12px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);white-space:nowrap}
+.admin-nav-item>span{color:inherit}
+.admin-nav-item[data-admin-tab=overview],.admin-nav-item[data-admin-tab=users],.admin-nav-item[data-admin-tab=security]{--admin-tab:#347de8}
+.admin-nav-item[data-admin-tab=deposits]{--admin-tab:#16834a}
+.admin-nav-item[data-admin-tab=withdrawals]{--admin-tab:#c43d46}
+.admin-nav-item[data-admin-tab=trades],.admin-nav-item[data-admin-tab=markets]{--admin-tab:#7048b8}
+.admin-nav-item[data-admin-tab=wallets]{--admin-tab:#087f8c}
+.admin-nav-item:hover,.admin-nav-item.active{border-color:var(--admin-tab,#347de8);background:var(--admin-tab,#347de8);background:color-mix(in srgb,var(--admin-tab,#347de8) 18%,var(--surface));color:var(--text)}
+.admin-nav-item.active{box-shadow:inset 0 -3px var(--admin-tab,#347de8)}
+.admin-sidebar-foot{width:100%;margin-top:3px}
+.wallet-action[data-wallet-action=deposit]{--wallet-action:#16834a}
+.wallet-action[data-wallet-action=withdraw]{--wallet-action:#c43d46}
+.wallet-action[data-wallet-action=convert]{--wallet-action:#286ce2}
+.wallet-action[data-wallet-action=send]{--wallet-action:#087f8c}
+.wallet-action{border:1px solid var(--wallet-action,#286ce2);background:var(--surface-2);color:var(--text)}
+.wallet-action>span{color:var(--wallet-action,#286ce2)}
+.wallet-action.active,.wallet-action:hover{border-color:var(--wallet-action,#286ce2);background:var(--surface-2);box-shadow:inset 0 -2px var(--wallet-action,#286ce2);color:var(--text)}
+@media(max-width:650px){.admin-sidebar{display:flex;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.admin-sidebar-label,.admin-sidebar-foot{flex:0 0 100%}.admin-nav-item{flex:0 0 auto;min-width:max-content}}
