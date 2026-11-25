@@ -174,7 +174,7 @@ function render(){
     <div class="trade-layout">
      <div class="trade-main">
       <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
-      <div class="trade-chart-frame" id="tradeChartFrame"><div class="chart-loading">Loading market chart…</div></div>
+      <div class="trade-chart-orderbook"><div class="trade-chart-frame" id="tradeChartFrame"><div class="chart-loading">Loading market chart…</div></div><aside class="live-orderbook" aria-label="Binance public spot order book"><div class="orderbook-heading"><div><strong>Order book</strong><small id="orderBookVenue">Binance spot · public feed</small></div><span class="book-live-indicator"><i></i> LIVE SNAPSHOT</span></div><div class="orderbook-columns"><span>Price (USDT)</span><span>Amount</span><span>Total</span></div><div class="orderbook-side-label asks-label">Sell orders · asks</div><div id="orderBookAsks" class="orderbook-rows"><p class="orderbook-message">Connecting to order book…</p></div><div class="orderbook-mid-price"><span id="orderBookSpread">Spread —</span><strong id="orderBookMid">—</strong></div><div class="orderbook-side-label bids-label">Buy orders · bids</div><div id="orderBookBids" class="orderbook-rows"><p class="orderbook-message">Waiting for market data…</p></div><p class="orderbook-footnote" id="orderBookStatus">Public exchange depth snapshot. Refreshes every 5 seconds; not an execution feed.</p></aside></div>
       <div class="trade-market-info"><div><strong>Market information</strong><span>Public reference data</span></div><p>Market prices, spreads and liquidity vary by venue. Gold currency pairs use indicative spot and FX reference rates.</p></div>
      </div>
      <aside class="order-panel">
@@ -235,7 +235,7 @@ function render(){
  if(profileMount)profileMount.innerHTML=renderProfileWorkspace({user:state.user,profile:state.profile||{}})
  bindProfileWorkspace({onSaved:async()=>{state.profile=await loadMyProfile();render()}})
  bindEvents()
- if(state.page==='trade')loadTradeChart();renderHotCoins()
+ if(state.page==='trade'){loadTradeChart();loadTradeOrderBook()}renderHotCoins()
 }
 function openAuth(mode){state.authMode=mode;const modal=document.querySelector('#authModal');const title=document.querySelector('#authTitle');const desc=document.querySelector('#authDescription');const submit=document.querySelector('#authSubmit');const sw=document.querySelector('#authSwitch');if(!modal)return;title.textContent=mode==='login'?'Welcome back':'Create your BIBYT account';desc.textContent=mode==='login'?'Log in to access your private account area.':'Create an account to access your private BIBYT area.';submit.textContent=mode==='login'?'Log in':'Create account';sw.textContent=mode==='login'?'New to BIBYT? Create an account':'Already have an account? Log in';document.querySelector('#authError').textContent='';modal.classList.add('open');modal.setAttribute('aria-hidden','false')}
 function bindEvents(){
@@ -311,6 +311,37 @@ function loadTradeChart(){
  const mount=document.querySelector('#tradeChartFrame');
  if(mount)mount.innerHTML='<iframe title="Trading chart" src="'+chartUrl(state.selectedAsset)+'" loading="lazy" allowtransparency="true"></iframe>';
 }
+async function loadTradeOrderBook(){
+ const asks=document.querySelector('#orderBookAsks'),bids=document.querySelector('#orderBookBids'),status=document.querySelector('#orderBookStatus'),mid=document.querySelector('#orderBookMid'),spread=document.querySelector('#orderBookSpread');
+ if(!asks||!bids)return;
+ const base=state.selectedAsset;
+ if(base.startsWith('XAU')||['PAXG','XAUT'].includes(base)){
+  asks.innerHTML='<p class="orderbook-message">No verified order-book venue for this gold reference.</p>';
+  bids.innerHTML='<p class="orderbook-message">Gold price is an indicative reference.</p>';
+  if(status)status.textContent='A live gold venue feed is not connected. No synthetic depth is shown.';
+  if(mid)mid.textContent='—';if(spread)spread.textContent='Spread —';return;
+ }
+ try{
+  const response=await fetch('https://data-api.binance.vision/api/v3/depth?symbol='+encodeURIComponent(base+'USDT')+'&limit=8',{cache:'no-store'});
+  if(!response.ok)throw new Error('Order book unavailable');
+  const book=await response.json();
+  const renderRows=(levels,kind)=>levels.slice(0,8).map(([p,q])=>{
+   const price=Number(p),qty=Number(q),total=price*qty;
+   return '<div class="orderbook-row '+kind+'"><span>'+money(price,price<1?6:2)+'</span><span>'+money(qty,5)+'</span><span>'+money(total,2)+'</span></div>';
+  }).join('');
+  asks.innerHTML=renderRows(book.asks||[],'ask')||'<p class="orderbook-message">No ask levels returned.</p>';
+  bids.innerHTML=renderRows(book.bids||[],'bid')||'<p class="orderbook-message">No bid levels returned.</p>';
+  const bestAsk=Number(book.asks?.[0]?.[0]),bestBid=Number(book.bids?.[0]?.[0]);
+  if(mid)mid.textContent=bestAsk>0&&bestBid>0?money((bestAsk+bestBid)/2,2):'—';
+  if(spread)spread.textContent=bestAsk>0&&bestBid>0?'Spread '+money(bestAsk-bestBid,2)+' ('+(((bestAsk-bestBid)/bestAsk)*100).toFixed(3)+'%)':'Spread —';
+  if(status)status.textContent='Binance public spot depth · refreshed '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'. Read-only snapshot; no orders are sent.';
+ }catch(error){
+  asks.innerHTML='<p class="orderbook-message">Order book feed temporarily unavailable.</p>';
+  bids.innerHTML='<p class="orderbook-message">Please retry in a moment.</p>';
+  if(status)status.textContent='Could not retrieve Binance depth for '+base+'/USDT. No fallback or fabricated liquidity is displayed.';
+  if(mid)mid.textContent='—';if(spread)spread.textContent='Spread —';
+ }
+}
 async function loadMarkets(){
  try{
   const [infoResponse,tickerResponse]=await Promise.all([
@@ -352,3 +383,4 @@ state.page=navItems.some(n=>n.id===location.hash.slice(1))&&location.hash.slice(
 render();
 readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile();state.notifications=await loadMyNotifications()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
+window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
