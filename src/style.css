@@ -719,3 +719,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .profile-toggle input{width:18px;height:18px;accent-color:#4387e5;flex:none}
 .profile-uid{max-width:65%;overflow-wrap:anywhere;font-size:10px!important}
 @media(max-width:760px){.profile-layout-full{grid-template-columns:1fr}.profile-photo-editor{align-items:flex-start}}
+
+
+.notification-bell{position:relative}
+.notification-count{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:10px;display:grid;place-items:center;background:#e65c69;color:white;font-size:9px;font-weight:700}
+.notification-drawer{position:relative;z-index:5;margin:12px 0;padding:18px 20px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.notification-drawer h2{font:600 17px 'Space Grotesk';margin:6px 0 0}
+.notification-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
+.notification-row>div{display:grid;gap:5px;min-width:0}
+.notification-row strong{font-size:11px}
+.notification-row small{font-size:10px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:700px){.notification-drawer{margin:8px 0;padding:14px}.notification-row{align-items:flex-start;flex-direction:column}}
