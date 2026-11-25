@@ -24,7 +24,7 @@ export function renderPlanTradePanel() {
   <section class="server-trade-panel">
     <div class="section-heading"><div><div class="eyebrow">SERVER-RECORDED PLAN TRADES</div><h2>Investment trade</h2><p>Your saved investment tiers apply. An administrator assigns the result after the countdown expires.</p></div><span class="preview-tag">ADMIN RESULT REQUIRED</span></div>
     <div class="server-trade-grid">
-      <div class="server-trade-form">
+      <div class="server-trade-form" id="serverTradeForm">
         <label class="field-label" for="serverTradeAsset">Asset</label>
         <select class="trade-input" id="serverTradeAsset">
           <option value="BTC">BTC / USDT</option><option value="ETH">ETH / USDT</option><option value="BNB">BNB / USDT</option><option value="SOL">SOL / USDT</option><option value="XRP">XRP / USDT</option><option value="DOGE">DOGE / USDT</option><option value="XAUUSD">Gold / XAUUSD</option>
@@ -68,6 +68,30 @@ export function bindPlanTradePanel(root, notify) {
   let unsubscribe = null
   let tick = null
   let records = []
+  const orderBook = root.querySelector('#liveOrderBook')
+  const assetSelect = root.querySelector('#tradeAsset')
+  const loadOrderBook = async () => {
+    if (!orderBook) return
+    const asset = assetSelect?.value || 'BTC'
+    if (asset.startsWith('XAU')) { orderBook.innerHTML = '<p class="wallet-helper">No exchange depth feed is available for this gold reference.</p>'; return }
+    try {
+      const symbol = asset + 'USDT'
+      const response = await fetch('https://data-api.binance.vision/api/v3/depth?symbol=' + encodeURIComponent(symbol) + '&limit=8', { cache: 'no-store' })
+      if (!response.ok) throw new Error('Depth feed unavailable')
+      const data = await response.json()
+      const asks = (data.asks || []).slice(0, 6).reverse()
+      const bids = (data.bids || []).slice(0, 6)
+      const row = (level, type) => '<div class="order-book-row ' + type + '"><strong>' + Number(level[0]).toLocaleString('en-US',{maximumFractionDigits:6}) + '</strong><span>' + Number(level[1]).toLocaleString('en-US',{maximumFractionDigits:5}) + '</span></div>'
+      orderBook.innerHTML = asks.map(x => row(x, 'ask')).join('') + '<div class="order-book-spread">Exchange depth · ' + esc(symbol) + '</div>' + bids.map(x => row(x, 'bid')).join('')
+    } catch (e) { orderBook.innerHTML = '<p class="wallet-helper">Market depth is temporarily unavailable.</p>' }
+  }
+  loadOrderBook()
+  const bookTimer = setInterval(loadOrderBook, 5000)
+  assetSelect?.addEventListener('change', loadOrderBook)
+  root.querySelectorAll('[data-orderbook-side]').forEach(b => b.addEventListener('click', () => {
+    root.querySelector('[data-server-side="' + b.dataset.orderbookSide + '"]')?.click()
+    root.querySelector('#serverTradeForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }))
   const updatePreview = () => {
     const amount = Number(amountInput?.value)
     const tier = tierFor(amount)
@@ -112,7 +136,7 @@ export function bindPlanTradePanel(root, notify) {
       button.textContent = 'Confirm trade'
     }
   })
-  return () => { unsubscribe?.(); if (tick) clearInterval(tick) }
+  return () => { unsubscribe?.(); if (tick) clearInterval(tick); clearInterval(bookTimer) }
 }
 
 export function renderAdminTradePanel() {
