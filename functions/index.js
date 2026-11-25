@@ -46,8 +46,8 @@ exports.createPlanTrade = onCall({ region: REGION, enforceAppCheck: false }, asy
   const tier = TIERS.find(item => amount >= item.min && amount <= item.max);
   if (!tier) throw new HttpsError('failed-precondition', 'The amount does not match an investment tier.');
 
-  // The plan risk (amount × tier percentage) is reserved, not the principal.
-  // The balance changes only after an authorized administrator records a result.
+  // Lock the selected principal while the trade is active; do not deduct it.
+  // Only the plan percentage is applied to balance after admin settlement.
   const riskAmount = round2(amount * tier.rate / 100);
   const walletRef = db.doc(`wallets/${uid}`);
   const tradeRef = db.collection('trades').doc();
@@ -61,11 +61,11 @@ exports.createPlanTrade = onCall({ region: REGION, enforceAppCheck: false }, asy
     }
     const balance = Number(walletSnap.get('balance'));
     const reserved = Number(walletSnap.get('reserved') || 0);
-    if (!Number.isFinite(balance) || !Number.isFinite(reserved) || balance - reserved < riskAmount) {
+    if (!Number.isFinite(balance) || !Number.isFinite(reserved) || balance - reserved < amount) {
       throw new HttpsError('failed-precondition', 'Available wallet balance is insufficient for the plan risk amount.');
     }
     tx.update(walletRef, {
-      reserved: round2(reserved + riskAmount),
+      reserved: round2(reserved + amount),
       updatedAt: FieldValue.serverTimestamp()
     });
     tx.create(tradeRef, {
@@ -112,14 +112,14 @@ exports.setTradeResult = onCall({ region: REGION, enforceAppCheck: false }, asyn
     const balance = Number(walletSnap.get('balance'));
     const reserved = Number(walletSnap.get('reserved') || 0);
     const riskAmount = Number(trade.riskAmount);
-    if (![balance, reserved, riskAmount].every(Number.isFinite) || reserved < riskAmount || balance < (result === 'lose' ? riskAmount : 0)) {
+    if (![balance, reserved, riskAmount].every(Number.isFinite) || reserved < Number(trade.amount) || balance < (result === 'lose' ? riskAmount : 0)) {
       throw new HttpsError('failed-precondition', 'Wallet ledger values do not permit safe settlement.');
     }
     const profitLoss = result === 'win' ? riskAmount : -riskAmount;
     const ledgerRef = db.collection('wallets').doc(trade.uid).collection('ledger').doc();
     tx.update(walletRef, {
       balance: round2(balance + profitLoss),
-      reserved: round2(reserved - riskAmount),
+      reserved: round2(reserved - Number(trade.amount)),
       updatedAt: FieldValue.serverTimestamp()
     });
     tx.update(tradeRef, {
