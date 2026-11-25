@@ -7,7 +7,7 @@ export function renderWalletView() {
   return `
     <div class="wallet-dashboard">
       <div class="wallet-overview">
-        <div><span class="eyebrow">TOTAL PORTFOLIO VALUE</span><div class="wallet-total" id="walletTotalValue">Loading…</div><p>Account balance preview · No real funds are enabled</p></div>
+        <div><span class="eyebrow">TOTAL PORTFOLIO VALUE</span><div class="wallet-total" id="walletTotalValue">Loading…</div><p>Server-synced account balance · USDT</p></div>
         <div class="wallet-overview-mark">B</div>
       </div>
       <div class="wallet-quick-actions" aria-label="Wallet actions">
