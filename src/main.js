@@ -9,6 +9,7 @@ const safeStorageGet = (storage, key) => { try { return window[storage].getItem(
 const safeStorageSet = (storage, key, value) => { try { window[storage].setItem(key, value) } catch (error) { console.warn(`BIBYT ${storage} is unavailable:`, error) } }
 const savedTrade = (() => { try { return JSON.parse(safeStorageGet('sessionStorage','bibyt-active-trade') || 'null') } catch { return null } })()
 const savedTradeResult = (() => { try { return JSON.parse(safeStorageGet('sessionStorage','bibyt-trade-result') || 'null') } catch { return null } })()
+let supportPending = false;
 const state = {
   tradeStage: savedTrade ? 'active' : savedTradeResult ? 'result' : 'choose',
   activeTrade: savedTrade, tradeResult: savedTradeResult, settlingTrade: false,
@@ -40,6 +41,7 @@ const priceDigits = value => value<0.0001?8:value<1?5:2
 
 const navItems = [{id:'home',label:'Home'},{id:'markets',label:'Markets'},{id:'trade',label:'Trade'},{id:'explore',label:'Browser'},{id:'wallet',label:'Wallet'},{id:'profile',label:'Profile'}]
 const ADMIN_API_URL = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
+const AI_SUPPORT_API_URL = 'https://bibyt-ai-support.getachew21-inj-uni.workers.dev';
 const money = (v,d=2) => Number.isFinite(v) ? new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).format(v) : '—'
 const signed = v => Number.isFinite(v) ? `${v>=0?'+':''}${v.toFixed(2)}%` : '—'
 const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -281,7 +283,7 @@ function render(){
   <section class="page-section ${state.page==='admin'&&state.isAdmin?'visible':''}" id="page-admin">${state.isAdmin?renderAdminView(state.user,state.adminTab):''}</section>
   <footer class="site-footer"><a class="brand footer-brand" href="#home" data-page="home"><span class="brand-mark">B</span><span>BIBYT</span></a><p>Explore cryptocurrency and gold markets, charts and portfolio tools.</p><span>© ${new Date().getFullYear()} BIBYT. Digital assets involve risk.</span></footer>
  </div>
- <div class="chart-modal" id="chartModal" aria-hidden="true"><div class="chart-backdrop" data-close-chart></div><div class="chart-dialog"><div class="chart-dialog-head"><div><span class="eyebrow">MARKET CHART</span><h2 id="chartTitle">Asset chart</h2></div><button class="icon-button" data-close-chart>✕</button></div><div id="chartMount" class="chart-mount"></div><p class="chart-note">Chart provided by TradingView. Market data may differ across providers.</p></div></div><div class="visitor-welcome" id="visitorWelcome"><div class="welcome-backdrop"></div><div class="welcome-card"><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow">WELCOME TO BIBYT</div><h2>Your market journey<br><span>starts here.</span></h2><p>Sign in or create an account for your personal BIBYT experience. Or continue as a visitor to explore public cryptocurrency and gold markets.</p><div class="welcome-actions"><button class="button button-primary" id="welcomeLogin">Log in</button><button class="button button-outline" id="welcomeSignup">Create account</button></div><button class="visitor-continue" id="welcomeGuest">Continue exploring markets ↗</button><div class="welcome-safe">Private account information stays protected.</div></div></div><button class="support-launcher" id="supportLauncher">✦ AI Support <span class="support-status-dot"></span></button><section class="support-panel" id="supportPanel"><div class="support-head"><strong>BIBYT Assistant</strong><button id="supportClose">×</button></div><div class="support-chat" id="supportChat"><p class="bot-message">Hello! Ask me about public markets, gold, getting started or account safety.</p><button data-faq="markets">Explore markets</button><button data-faq="gold">Gold prices</button><button data-faq="security">Account security</button></div><form class="support-compose" id="supportForm"><input id="supportInput" placeholder="Ask a question…"><button>↑</button></form><small class="support-disclaimer">AI provider connection is not active yet. Never share passwords or private keys.</small></section><div class="auth-modal" id="authModal" aria-hidden="true"><div class="auth-backdrop" data-close-auth></div><form class="auth-card" id="authForm"><button type="button" class="auth-close" data-close-auth aria-label="Close">×</button><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow" id="authEyebrow">SECURE ACCOUNT ACCESS</div><h2 id="authTitle">Welcome back</h2><p id="authDescription">Log in to access your private account area.</p><label class="auth-label" for="authEmail">Email address</label><input id="authEmail" class="auth-input" type="email" autocomplete="email" required placeholder="you@example.com"><label class="auth-label" for="authPassword">Password</label><input id="authPassword" class="auth-input" type="password" autocomplete="current-password" minlength="6" required placeholder="At least 6 characters"><p class="auth-error" id="authError" role="alert"></p><button class="button button-primary auth-submit" id="authSubmit" type="submit">Log in</button><button class="auth-switch" id="authSwitch" type="button">New to BIBYT? Create an account</button><p class="auth-privacy">Your account is protected by Firebase Authentication. Never share your password.</p></form></div><div class="toast" id="toast" role="status" aria-live="polite"></div>`
+ <div class="chart-modal" id="chartModal" aria-hidden="true"><div class="chart-backdrop" data-close-chart></div><div class="chart-dialog"><div class="chart-dialog-head"><div><span class="eyebrow">MARKET CHART</span><h2 id="chartTitle">Asset chart</h2></div><button class="icon-button" data-close-chart>✕</button></div><div id="chartMount" class="chart-mount"></div><p class="chart-note">Chart provided by TradingView. Market data may differ across providers.</p></div></div><div class="visitor-welcome" id="visitorWelcome"><div class="welcome-backdrop"></div><div class="welcome-card"><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow">WELCOME TO BIBYT</div><h2>Your market journey<br><span>starts here.</span></h2><p>Sign in or create an account for your personal BIBYT experience. Or continue as a visitor to explore public cryptocurrency and gold markets.</p><div class="welcome-actions"><button class="button button-primary" id="welcomeLogin">Log in</button><button class="button button-outline" id="welcomeSignup">Create account</button></div><button class="visitor-continue" id="welcomeGuest">Continue exploring markets ↗</button><div class="welcome-safe">Private account information stays protected.</div></div></div><button class="support-launcher" id="supportLauncher" type="button" aria-label="Open BIBYT support" title="BIBYT Support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 19a5 5 0 0 1-5 3h-1"/></svg></button><section class="support-panel" id="supportPanel" aria-label="BIBYT AI support"><div class="support-head"><strong>BIBYT Support</strong><button id="supportClose" type="button" aria-label="Close support">×</button></div><div class="support-chat" id="supportChat" aria-live="polite"><p class="bot-message">Hello! I'm BIBYT's AI support assistant. Ask me about registration, your account, KYC, deposits, withdrawals, wallets, markets, trading or security.</p><button type="button" data-faq="How do I explore cryptocurrency and gold markets?">Explore markets</button><button type="button" data-faq="How do I deposit funds into BIBYT?">Deposits</button><button type="button" data-faq="How do withdrawals work on BIBYT?">Withdrawals</button><button type="button" data-faq="How do I complete KYC verification?">KYC verification</button><button type="button" data-faq="How can I keep my BIBYT account secure?">Account security</button></div><form class="support-compose" id="supportForm"><input id="supportInput" maxlength="4000" autocomplete="off" placeholder="Ask BIBYT Support…" aria-label="Your support question" required><button type="submit" aria-label="Send message">↑</button></form><small class="support-disclaimer">Never share passwords, one-time codes, private keys or recovery phrases.</small></section><div class="auth-modal" id="authModal" aria-hidden="true"><div class="auth-backdrop" data-close-auth></div><form class="auth-card" id="authForm"><button type="button" class="auth-close" data-close-auth aria-label="Close">×</button><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow" id="authEyebrow">SECURE ACCOUNT ACCESS</div><h2 id="authTitle">Welcome back</h2><p id="authDescription">Log in to access your private account area.</p><label class="auth-label" for="authEmail">Email address</label><input id="authEmail" class="auth-input" type="email" autocomplete="email" required placeholder="you@example.com"><label class="auth-label" for="authPassword">Password</label><input id="authPassword" class="auth-input" type="password" autocomplete="current-password" minlength="6" required placeholder="At least 6 characters"><p class="auth-error" id="authError" role="alert"></p><button class="button button-primary auth-submit" id="authSubmit" type="submit">Log in</button><button class="auth-switch" id="authSwitch" type="button">New to BIBYT? Create an account</button><p class="auth-privacy">Your account is protected by Firebase Authentication. Never share your password.</p></form></div><div class="toast" id="toast" role="status" aria-live="polite"></div>`
  const profileMount=document.querySelector('#profileWorkspace')
  if(profileMount)profileMount.innerHTML=renderProfileWorkspace({user:state.user,profile:state.profile||{}})
  bindProfileWorkspace({onSaved:async()=>{state.profile=await loadMyProfile();render()}})
@@ -301,8 +303,8 @@ function bindEvents(){
  document.querySelector('#welcomeSignup')?.addEventListener('click',()=>{dismiss();showAuth('signup')});
  document.querySelector('#supportLauncher')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.toggle('open'));
  document.querySelector('#supportClose')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.remove('open'));
- document.querySelectorAll('[data-faq]').forEach(b=>b.addEventListener('click',()=>supportAnswer(b.dataset.faq)));
- document.querySelector('#supportForm')?.addEventListener('submit',e=>{e.preventDefault();const i=document.querySelector('#supportInput');if(i?.value.trim()){supportAnswer(i.value.trim());i.value=''}});
+ document.querySelectorAll('[data-faq]').forEach(b=>b.addEventListener('click',()=>{void supportAnswer(b.dataset.faq)}));
+ document.querySelector('#supportForm')?.addEventListener('submit',e=>{e.preventDefault();const i=document.querySelector('#supportInput');if(i?.value.trim()){const message=i.value.trim();i.value='';void supportAnswer(message)}});
 
  app.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)))
  app.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{state.marketFilter=b.dataset.filter;refreshMarketView()}))
@@ -337,7 +339,45 @@ function bindEvents(){
  bindWalletEvents(document.querySelector('#page-wallet'),showToast)
  bindAdminEvents(document.querySelector('#page-admin'),tab=>{state.adminTab=tab;render()},()=>state.user?.getIdToken(true),showToast)
 }
-function supportAnswer(q){const k=String(q).toLowerCase();let a='I can guide you on public markets, gold, getting started and account safety. The connected AI service is still being configured.';if(k.includes('market')||k.includes('crypto'))a='Open Markets to browse public cryptocurrency prices, 24-hour changes and charts. Prices may differ between providers.';else if(k.includes('gold')||k.includes('xau'))a='Gold is shown as XAU/USD when a verified market-data feed is available. Gold has different market hours and pricing sources from crypto.';else if(k.includes('security')||k.includes('password'))a='Never share your password, recovery phrase or private keys. Private account information belongs only in secure authenticated pages.';else if(k.includes('account')||k.includes('create'))a='Secure registration and login are being connected in the next development stage.';const c=document.querySelector('#supportChat');if(c){const p=document.createElement('p');p.className='bot-message';p.textContent=a;c.append(p);c.scrollTop=c.scrollHeight}}
+async function supportAnswer(q){
+ const message=String(q||'').trim();
+ const chat=document.querySelector('#supportChat');
+ const input=document.querySelector('#supportInput');
+ const send=document.querySelector('#supportForm button[type="submit"]');
+ if(!message||!chat||supportPending)return;
+ supportPending=true;
+ const userMessage=document.createElement('p');
+ userMessage.className='user-message';
+ userMessage.textContent=message;
+ chat.append(userMessage);
+ const waiting=document.createElement('p');
+ waiting.className='bot-message support-thinking';
+ waiting.textContent='Let me check that for you…';
+ chat.append(waiting);
+ chat.scrollTop=chat.scrollHeight;
+ if(send)send.disabled=true;
+ if(input)input.disabled=true;
+ try{
+  const response=await fetch(AI_SUPPORT_API_URL,{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({message}),
+   cache:'no-store'
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||'Support is temporarily unavailable. Please try again.');
+  waiting.classList.remove('support-thinking');
+  waiting.textContent=result.answer||'I could not prepare an answer just now. Please try again.';
+ }catch(error){
+  waiting.classList.remove('support-thinking');
+  waiting.textContent=error.message||'I could not connect to BIBYT Support. Please try again shortly.';
+ }finally{
+  supportPending=false;
+  if(send)send.disabled=false;
+  if(input){input.disabled=false;input.focus()}
+  chat.scrollTop=chat.scrollHeight;
+ }
+}
 function bindChartRows(root){root?.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.chart)))}
 function bindBrowserWatchlist(root){
  root?.querySelectorAll('[data-watchlist]').forEach(b=>b.addEventListener('click',()=>{
