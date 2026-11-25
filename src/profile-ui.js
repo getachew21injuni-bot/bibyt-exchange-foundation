@@ -36,7 +36,7 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
         <label>Preferred currency<select class="trade-input" name="currency"><option value="USD" ${p.general.currency==='USD'?'selected':''}>USD</option><option value="EUR" ${p.general.currency==='EUR'?'selected':''}>EUR</option><option value="GBP" ${p.general.currency==='GBP'?'selected':''}>GBP</option></select></label>
         <label>Language<select class="trade-input" name="language"><option value="en" ${p.general.language==='en'?'selected':''}>English</option></select></label>
         <div class="account-panel-heading"><div><span class="eyebrow">FINANCIAL SETTINGS</span><h2>Preferred asset</h2></div></div>
-        <label>Default asset<select class="trade-input" name="defaultAsset"><option>USDT</option><option>BTC</option><option>ETH</option><option>BNB</option><option>XAU</option></select></label>
+        <label>Default asset<select class="trade-input" name="defaultAsset"><option value="USDT" ${p.financial.defaultAsset==='USDT'?'selected':''}>USDT</option><option value="BTC" ${p.financial.defaultAsset==='BTC'?'selected':''}>BTC</option><option value="ETH" ${p.financial.defaultAsset==='ETH'?'selected':''}>ETH</option><option value="BNB" ${p.financial.defaultAsset==='BNB'?'selected':''}>BNB</option><option value="XAU" ${p.financial.defaultAsset==='XAU'?'selected':''}>XAU</option></select></label>
         <button class="button button-primary" type="submit">Save preferences</button>
         <p class="account-feedback" id="profilePreferencesFeedback" role="status"></p>
       </form>
