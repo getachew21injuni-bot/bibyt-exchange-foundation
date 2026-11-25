@@ -2,7 +2,7 @@ import './style.css'
 import { renderWalletView, bindWalletEvents } from './wallet-ui.js'
 import { renderAdminView, bindAdminEvents } from './admin-ui.js'
 import { auth, readyAuth, watchAuth, loginWithEmail, registerWithEmail, logoutUser } from './auth.js'
-import { loadMyProfile, renderProfileWorkspace, bindProfileWorkspace } from './profile-ui.js'
+import { loadMyProfile, renderProfileWorkspace, bindProfileWorkspace, loadMyNotifications, markMyNotificationRead } from './profile-ui.js'
 
 const app = document.querySelector('#app')
 const safeStorageGet = (storage, key) => { try { return window[storage].getItem(key) } catch { return null } }
@@ -10,7 +10,7 @@ const safeStorageSet = (storage, key, value) => { try { window[storage].setItem(
 const state = {
   page: 'home', homeAction: '', browserSearch: '', browserFilter: 'All assets', showWelcome: !safeStorageGet('sessionStorage', 'bibyt-visitor-choice'), supportOpen: false, marketFilter: 'All assets', search: '', markets: [],
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
-  user: null, profile: null, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
+  user: null, profile: null, notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
   selectedAsset: 'BTC', side: 'buy', orderType: 'market', amount: '100',
   quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100'
 }
@@ -148,8 +148,9 @@ function render(){
    <a class="brand" href="#home" data-page="home"><span class="brand-mark">B</span><span>BIBYT</span></a>
    <button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation">☰</button>
    <nav class="main-nav ${state.mobileMenu?'open':''}" aria-label="Main navigation">${navItems.filter(n=>(!['wallet','profile'].includes(n.id)||state.user)&&(n.id!=='admin'||state.isAdmin)).map(n=>`<button class="nav-link ${state.page===n.id?'active':''}" data-page="${n.id}">${n.label}</button>`).join('')}</nav>
-   <div class="top-actions"><button class="icon-button" id="themeToggle" aria-label="Toggle theme">◐</button>${state.user?`<span class="signed-in-label">${escapeHtml(state.user?.email||'Account')}</span><button class="button button-quiet" data-action="logout">Log out</button>`:`<button class="button button-quiet" data-action="login">Log in</button><button class="button button-primary" data-action="signup">Create account <span>↗</span></button>`}</div>
+   <div class="top-actions"><button class="icon-button" id="themeToggle" aria-label="Toggle theme">◐</button>${state.user?`<button class="icon-button notification-bell" data-action="notifications" aria-label="Notifications">♢<span class="notification-count">${state.notifications.filter(n=>!n.read).length}</span></button><span class="signed-in-label">${escapeHtml(state.user?.email||'Account')}</span><button class="button button-quiet" data-action="logout">Log out</button>`:`<button class="button button-quiet" data-action="login">Log in</button><button class="button button-primary" data-action="signup">Create account <span>↗</span></button>`}</div>
   </header>
+  ${state.user&&state.notificationsOpen?`<section class="notification-drawer"><div class="account-panel-heading"><div><span class="eyebrow">ACCOUNT INBOX</span><h2>Notifications</h2></div><button class="button button-outline" data-action="notifications">Close</button></div>${state.notifications.length?state.notifications.map(n=>`<article class="notification-row"><div><strong>${escapeHtml(n.title||'Account update')}</strong><small>${escapeHtml(n.body||'')}${n.createdAt?.toDate?' · '+n.createdAt.toDate().toLocaleString():''}</small></div>${n.read?'<span class="account-status">Read</span>':`<button class="button button-outline" data-mark-notification="${escapeHtml(n.id)}">Mark read</button>`}</article>`).join(''):'<p class="account-note">No notifications yet.</p>'}</section>`:''}
   <div class="hot-coins-strip"><span class="hot-coins-label">● HOT MARKETS</span><div class="hot-coins-track" id="hotCoinsTrack">Loading market movers…</div></div>
   <main>
    <section class="page-section ${state.page==='home'?'visible':''}" id="page-home">
@@ -260,7 +261,8 @@ function bindEvents(){
  bindBrowserWatchlist(app.querySelector('#browserCoinRows'));
 
  app.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.chart)))
- app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.action==='logout')performLogout();else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action)}))
+ app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.action==='logout')performLogout();else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action);else if(b.dataset.action==='notifications'){state.notificationsOpen=!state.notificationsOpen;render()}}))
+ app.querySelectorAll('[data-mark-notification]').forEach(b=>b.addEventListener('click',async()=>{try{await markMyNotificationRead(b.dataset.markNotification);state.notifications=await loadMyNotifications();render()}catch(error){showToast(error.message||'Could not update notification.')}}))
  app.querySelectorAll('[data-home-action]').forEach(b=>b.addEventListener('click',()=>{state.homeAction=b.dataset.homeAction;render();document.querySelector('#homeActionWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'})}))
  app.querySelector('[data-home-action-close]')?.addEventListener('click',()=>{state.homeAction='';render()})
  app.querySelector('[data-service-preview]')?.addEventListener('click',()=>showToast('This service is not connected yet. Your details were not submitted and no funds were moved.'))
@@ -348,5 +350,5 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key=
 const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=navItems.some(n=>n.id===location.hash.slice(1))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
 render();
-readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
+readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile();state.notifications=await loadMyNotifications()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
