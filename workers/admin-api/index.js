@@ -199,6 +199,39 @@ async function patchDocument(env, collection, id, data) {
     method: "PATCH", body: JSON.stringify({ fields: toFsFields(data) })
   });
 }
+async function listAuthUsers(env) {
+  const token = await getGoogleAccessToken(env);
+  const response = await fetch(IDENTITY_ROOT + "/accounts:batchGet?maxResults=1000", {
+    headers: { Authorization: "Bearer " + token }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || "Firebase Authentication user listing failed");
+  return (data.users || []).map(user => ({
+    id: user.localId,
+    uid: user.localId,
+    email: user.email || null,
+    displayName: user.displayName || null,
+    emailVerified: user.emailVerified === true,
+    disabled: user.disabled === true,
+    createdAt: user.createdAt || null,
+    lastLoginAt: user.lastLoginAt || null
+  }));
+}
+async function upsertUserStatus(env, uid, data) {
+  try {
+    await patchDocument(env, "users", uid, data);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    const token = await getGoogleAccessToken(env);
+    const qs = new URLSearchParams({ documentId: uid });
+    const response = await fetch(FIRESTORE_ROOT + "/users?" + qs, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: toFsFields(data) })
+    });
+    if (!response.ok) throw new Error("Could not create administrator-managed user profile");
+  }
+}
 async function createAudit(env, actorUid, action, targetId, details = {}) {
   const token = await getGoogleAccessToken(env);
   const response = await fetch(FIRESTORE_ROOT + "/adminAuditLogs", {
@@ -275,6 +308,14 @@ async function handleAdmin(request, env, url, admin) {
       "kyc-requests": "kycRequests", "support-threads": "supportThreads",
       trades: "trades", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
     })[listMatch[1]];
+    if (collection === "users") {
+      const [authUsers, profiles] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000)]);
+      const byUid = new Map(profiles.map(profile => [profile.id, profile]));
+      return { success: true, items: authUsers.map(user => {
+        const profile = byUid.get(user.uid) || {};
+        return { ...profile, ...user, accountStatus: user.disabled ? "suspended" : (profile.accountStatus || "active") };
+      }) };
+    }
     return { success: true, items: await listDocuments(env, collection, 100) };
   }
   if (request.method === "POST") {
@@ -290,7 +331,7 @@ async function handleAdmin(request, env, url, admin) {
         body: JSON.stringify({ localId: uid, disableUser: body.status === "suspended" })
       });
       if (!response.ok) throw new Error("Firebase Authentication account status update failed");
-      await patchDocument(env, "users", uid, {
+      await upsertUserStatus(env, uid, {
         accountStatus: body.status, adminUpdatedAt: new Date().toISOString(), adminUpdatedBy: admin.uid
       });
       await createAudit(env, admin.uid, "user.status_changed", uid, { status: body.status });
