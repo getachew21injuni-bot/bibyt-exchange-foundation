@@ -95,8 +95,16 @@ export async function updateMyPreferences(preferences) {
     privacy: { showProfile: Boolean(preferences?.privacy?.showProfile) },
     notifications: {
       admin: Boolean(preferences?.notifications?.admin),
-      wallet: Boolean(preferences?.notifications?.wallet),
-      market: Boolean(preferences?.notifications?.market)
+      walletDeposit: Boolean(preferences?.notifications?.walletDeposit),
+      walletWithdraw: Boolean(preferences?.notifications?.walletWithdraw),
+      marketBullish: Boolean(preferences?.notifications?.marketBullish),
+      marketBearish: Boolean(preferences?.notifications?.marketBearish),
+      security: preferences?.notifications?.security !== false
+    },
+    privacy: {
+      showProfile: Boolean(preferences?.privacy?.showProfile),
+      hideBalances: preferences?.privacy?.hideBalances !== false,
+      showActivity: Boolean(preferences?.privacy?.showActivity)
     },
     general: {
       currency: ['USD', 'EUR', 'GBP'].includes(preferences?.general?.currency) ? preferences.general.currency : 'USD',
