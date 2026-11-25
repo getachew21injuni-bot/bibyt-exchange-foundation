@@ -1,5 +1,6 @@
 import { doc, collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore'
 import { db, auth } from './auth.js'
+import { getFunctions, httpsCallable } from 'firebase/functions'
 const money = (value) => new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value)
 
 export function renderWalletView() {
@@ -42,6 +43,7 @@ export function renderWalletView() {
 
 export function bindWalletEvents(root, notify, user = auth.currentUser) {
   if (user) {
+    httpsCallable(getFunctions(undefined, 'us-central1'), 'ensureWalletAccount')().catch(error => console.warn('BIBYT wallet initialization failed:', error))
     onSnapshot(doc(db, 'wallets', user.uid), snap => {
       const total = root.querySelector('#walletTotalValue')
       if (total) total.innerHTML = snap.exists() ? money(Number(snap.get('balance') || 0)) + ' <small>USDT</small>' : 'Not initialized <small>USDT</small>'
