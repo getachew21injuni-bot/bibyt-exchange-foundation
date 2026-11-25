@@ -313,3 +313,45 @@
 .wallet-action>span{color:var(--wallet-action,#286ce2)}
 .wallet-action.active,.wallet-action:hover{border-color:var(--wallet-action,#286ce2);background:var(--surface-2);box-shadow:inset 0 -2px var(--wallet-action,#286ce2);color:var(--text)}
 @media(max-width:650px){.admin-sidebar{display:flex;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.admin-sidebar-label,.admin-sidebar-foot{flex:0 0 100%}.admin-nav-item{flex:0 0 auto;min-width:max-content}}
+
+
+/* BIBYT readability pass: comfortable text sizes across the platform */
+html{font-size:16px}
+body{font-size:15px;line-height:1.6}
+p,.hero-description,.page-heading p,.section-heading p,.home-quick-heading p,
+.feature-card p,.trade-market-info p,.trade-plan-card p,.table-disclaimer,
+.investment-disclaimer,.investment-disclaimer,.wallet-helper,.wallet-notice,
+.wallet-security-note,.admin-footer-note,.admin-placeholder>p,.profile-info-card p,
+.workspace-panel p,.bot-message,.support-disclaimer,.auth-card>p{
+  font-size:15px;line-height:1.7
+}
+small,.hot-coins-label,.hot-coin,.market-rank,.change-pill,.volume-cell,
+.data-footnote,.eyebrow,.preview-tag,.wallet-preview-label,.wallet-asset-count,
+.admin-state,.admin-access-pill,.admin-readonly-pill,.profile-status,
+.wallet-address-placeholder span,.wallet-security-note,.admin-sidebar-label{
+  font-size:12px
+}
+button,.button,.nav-link,.filter-tab,.text-link,.visitor-continue,
+.support-launcher,.support-chat button,.auth-switch,.wallet-action,
+.admin-nav-item{font-size:14px}
+input,select,textarea,.trade-input,.wallet-field,.auth-input,.support-compose input{
+  font-size:15px
+}
+label,.field-label,.wallet-field-label,.auth-label{font-size:14px}
+.market-table-head,.wallet-history-head{font-size:12px}
+.market-row,.asset-cell,.price-cell,.order-summary>div,.order-summary strong,
+.wallet-holding-row strong,.wallet-history-empty{font-size:14px}
+.home-quick-card strong,.feature-card h3,.trade-controls-grid strong,
+.wallet-panel-heading h2,.admin-placeholder h3{font-size:16px}
+.home-quick-card small,.home-quick-card b,.wallet-holding-row small,
+.wallet-empty-history small,.profile-info-card p{font-size:13px}
+.order-footnote,.order-disclaimer,.chart-note,.admin-safe-note span,
+.wallet-address-placeholder small,.auth-privacy,.welcome-safe{font-size:12px}
+.auth-card h2{font-size:30px}
+.welcome-card p{font-size:15px;line-height:1.75}
+.site-footer p,.site-footer span{font-size:13px;line-height:1.7}
+@media(max-width:650px){
+  body{font-size:15px}
+  p,.hero-description,.page-heading p,.section-heading p{font-size:14px}
+  button,.button,.nav-link,.filter-tab,.wallet-action{font-size:14px}
+}
