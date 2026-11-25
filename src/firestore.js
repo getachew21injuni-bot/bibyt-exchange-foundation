@@ -77,6 +77,38 @@ export async function updateMyDisplayName(displayName) {
   await updateDoc(doc(db, 'users', user.uid), { displayName: safeName })
 }
 
+
+export async function updateMyProfile({ displayName, photoURL = '', phone = '' } = {}) {
+  const user = currentUser()
+  const name = String(displayName || '').trim()
+  const picture = String(photoURL || '').trim()
+  const phoneNumber = String(phone || '').trim()
+  if (!name || name.length > 80) throw new Error('Display name must be 1–80 characters.')
+  if (picture && (picture.length > 1000 || !picture.toLowerCase().startsWith('https://'))) throw new Error('Profile picture must be a valid HTTPS image URL.')
+  if (phoneNumber.length > 30) throw new Error('Phone number is too long.')
+  await updateDoc(doc(db, 'users', user.uid), { displayName: name, photoURL: picture, phone: phoneNumber })
+}
+
+export async function updateMyPreferences(preferences) {
+  const user = currentUser()
+  const allowed = {
+    privacy: { showProfile: Boolean(preferences?.privacy?.showProfile) },
+    notifications: {
+      admin: Boolean(preferences?.notifications?.admin),
+      wallet: Boolean(preferences?.notifications?.wallet),
+      market: Boolean(preferences?.notifications?.market)
+    },
+    general: {
+      currency: ['USD', 'EUR', 'GBP'].includes(preferences?.general?.currency) ? preferences.general.currency : 'USD',
+      language: 'en'
+    },
+    financial: {
+      defaultAsset: ['USDT', 'BTC', 'ETH', 'BNB', 'XAU'].includes(preferences?.financial?.defaultAsset) ? preferences.financial.defaultAsset : 'USDT'
+    }
+  }
+  await updateDoc(doc(db, 'users', user.uid), { preferences: allowed })
+}
+
 export async function getMyWallet() {
   const user = currentUser()
   const snapshot = await getDoc(doc(db, 'wallets', user.uid))
