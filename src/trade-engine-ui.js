@@ -3,6 +3,7 @@ import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/f
 import { getFunctions, httpsCallable } from 'firebase/functions'
 
 const functions = getFunctions(undefined, 'us-central1')
+const ensureWalletAccount = httpsCallable(functions, 'ensureWalletAccount')
 const createPlanTrade = httpsCallable(functions, 'createPlanTrade')
 const listAwaitingAdminTrades = httpsCallable(functions, 'listAwaitingAdminTrades')
 const setTradeResult = httpsCallable(functions, 'setTradeResult')
@@ -114,6 +115,7 @@ export function bindPlanTradePanel(root, notify) {
     if (count) count.textContent = records.length + ' records'
   }
   if (auth.currentUser) {
+    ensureWalletAccount().catch(err => console.warn('BIBYT wallet initialization:', err))
     const q = query(collection(db, 'trades'), where('uid', '==', auth.currentUser.uid), orderBy('createdAt', 'desc'), limit(50))
     unsubscribe = onSnapshot(q, snap => {
       records = snap.docs.map(d => ({ id: d.id, ...d.data() }))
