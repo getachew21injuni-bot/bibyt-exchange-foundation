@@ -167,3 +167,20 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       : 'Passkeys are not available in this browser or connection. Try a current browser over HTTPS.'
   })
 }
+
+
+export async function loadMyNotifications() {
+  const user = auth.currentUser
+  if (!user) return []
+  const { collection, getDocs, query, where } = await import('firebase/firestore')
+  const snap = await getDocs(query(collection(db, 'notifications'), where('uid', '==', user.uid)))
+  return snap.docs.map(item => ({ ...item.data(), id: item.id })).sort((a,b) => {
+    const time = value => value?.toDate ? value.toDate().getTime() : new Date(value || 0).getTime()
+    return time(b.createdAt) - time(a.createdAt)
+  })
+}
+
+export async function markMyNotificationRead(notificationId) {
+  if (!notificationId || typeof notificationId !== 'string') throw new Error('Notification not found.')
+  await updateDoc(doc(db, 'notifications', notificationId), { read: true })
+}
