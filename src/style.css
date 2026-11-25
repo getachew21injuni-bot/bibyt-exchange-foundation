@@ -355,3 +355,81 @@ label,.field-label,.wallet-field-label,.auth-label{font-size:14px}
   p,.hero-description,.page-heading p,.section-heading p{font-size:14px}
   button,.button,.nav-link,.filter-tab,.wallet-action{font-size:14px}
 }
+
+
+/* BIBYT typography refinement: stronger hierarchy and easier scanning */
+html{font-size:16px}
+body{font-size:16px;line-height:1.7;font-weight:400}
+.hero-copy h1,.page-heading h1{font-weight:750;letter-spacing:-1.8px;line-height:1.12}
+.hero-copy h1{font-size:clamp(44px,5.2vw,66px)}
+.page-heading h1{font-size:clamp(38px,4vw,48px);font-weight:750}
+.section-heading h2,.workspace-panel h2,.trade-controls-section h2,
+.trade-plan-section h2,.investment-plan-section h2{
+  font-size:27px;font-weight:700;letter-spacing:-.65px;line-height:1.25
+}
+.admin-header h1{font-size:31px;font-weight:750;line-height:1.2}
+.admin-section-heading h2,.profile-identity h2{font-size:21px;font-weight:700}
+.feature-card h3,.home-quick-card strong,.wallet-panel-heading h2,
+.chart-panel-head strong,.subpanel-title strong,.order-panel-head strong{
+  font-size:17px;font-weight:700;line-height:1.35
+}
+p,.hero-description,.section-heading p,.page-heading p,.feature-card p,
+.trade-market-info p,.trade-plan-card p,.workspace-panel>p,
+.profile-info-card p,.admin-header p,.admin-section-heading p,
+.admin-placeholder>p,.wallet-notice,.investment-disclaimer{
+  font-size:15px;line-height:1.75
+}
+.hero-description{font-size:17px;line-height:1.8;max-width:560px}
+.section-heading p,.page-heading p{font-size:15px}
+.feature-card p,.trade-plan-card p,.profile-info-card p,
+.admin-placeholder>p,.wallet-notice,.investment-disclaimer{font-size:14px}
+.nav-link{font-size:14px;font-weight:650;padding:12px 15px}
+.button,.button-large,.filter-tab,.text-link,.wallet-action,.admin-nav-item,
+.support-launcher,.auth-switch{font-size:14px;font-weight:700}
+input,select,textarea,.trade-input,.wallet-field,.auth-input,
+.search-box input,.support-compose input{font-size:16px;line-height:1.45}
+label,.field-label,.wallet-field-label,.auth-label{font-size:14px;font-weight:650}
+.market-table-head,.wallet-history-head{font-size:12px;font-weight:700;letter-spacing:.65px}
+.market-row,.asset-cell,.price-cell,.order-summary>div,
+.order-summary strong,.wallet-holding-row strong,.wallet-history-empty{font-size:14px}
+.asset-cell strong,.order-summary strong,.metric-line strong{font-weight:700}
+.asset-card-name strong{font-size:14px;font-weight:700}
+.asset-card-name small,.asset-card-bottom .mini-label,
+.home-quick-card small,.wallet-holding-row small,.wallet-empty-history small,
+.admin-metric small,.admin-connection-card p,.admin-identity small,
+.admin-sidebar-foot,.admin-footer-note,.site-footer p,.site-footer>span{
+  font-size:13px;line-height:1.6
+}
+.eyebrow,.market-rank,.change-pill,.volume-cell,.data-footnote,
+.market-live-status,.preview-tag,.admin-state,.admin-access-pill,
+.admin-readonly-pill,.profile-status{font-size:12px}
+.trade-pair strong,.trade-price strong,.asset-card-price{font-weight:700}
+.trade-pair small,.trade-price span,.chart-panel-head small,
+.subpanel-title span,.metric-line,.market-info-copy{font-size:13px;line-height:1.6}
+.trade-chart-frame{min-height:420px}
+.order-summary>div{font-size:13px}
+.order-summary strong{font-size:13px}
+.quick-amounts button,.side-switch button,.order-type-switch button{font-size:13px;font-weight:700}
+.order-footnote,.order-disclaimer,.chart-note,.admin-safe-note span,
+.wallet-address-placeholder small,.auth-privacy,.welcome-safe{font-size:13px;line-height:1.65}
+.admin-metric>span,.admin-connection-card strong,.admin-safe-note strong{font-size:13px}
+.admin-metric strong{font-size:25px;font-weight:700}
+.admin-nav-item{font-size:14px;font-weight:650}
+.workspace-points span{font-size:13px}
+.site-footer p,.site-footer>span{font-size:13px}
+@media(max-width:700px){
+  .hero-copy h1{font-size:clamp(40px,10vw,50px);letter-spacing:-1.3px}
+  .hero-description{font-size:16px}
+  .section-heading h2,.workspace-panel h2,.trade-controls-section h2{font-size:24px}
+  .page-heading h1{font-size:38px}
+  .section-heading p,.page-heading p{font-size:14px}
+  .nav-link,.button,.button-large,.filter-tab,.wallet-action{font-size:14px}
+  .feature-card p,.trade-plan-card p,.profile-info-card p{font-size:14px}
+  .trade-chart-frame,.trade-chart-frame iframe{min-height:340px;height:340px}
+}
+@media(max-width:390px){
+  body{font-size:15px}
+  .hero-copy h1{font-size:40px}
+  .hero-description{font-size:15px}
+  .page-heading h1{font-size:35px}
+}
