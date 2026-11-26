@@ -365,7 +365,7 @@ async function loadAgentThread(){
 }
 async function sendAgentMessage(message){
  const chat=document.querySelector('#supportChat'),input=document.querySelector('#supportInput'),send=document.querySelector('#supportForm button[type="submit"]');
- if(!state.user){showToast('Please log in to message the support team.');showAuth('login');return}
+ if(!state.user){showToast('Please log in to message the support team.');openAuth('login');return}
  if(!message||supportPending)return;
  supportPending=true;if(send)send.disabled=true;if(input)input.disabled=true;
  try{
