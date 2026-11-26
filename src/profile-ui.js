@@ -92,6 +92,37 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
 }
 
 export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
+  // Accessible single-open accordion. Keep every settings panel closed initially.
+  const profileRoot = document.querySelector('.profile-layout-full')
+  if (profileRoot && !profileRoot.dataset.accordionReady) {
+    profileRoot.dataset.accordionReady = 'true'
+    profileRoot.querySelectorAll(':scope > .account-panel').forEach(panel => {
+      const heading = panel.querySelector(':scope > .account-panel-heading')
+      if (!heading) return
+      const trigger = document.createElement('button')
+      trigger.type = 'button'
+      trigger.className = 'profile-accordion-trigger'
+      trigger.setAttribute('aria-expanded', 'false')
+      trigger.innerHTML = heading.innerHTML + '<span class="profile-accordion-chevron" aria-hidden="true">⌄</span>'
+      const content = document.createElement('div')
+      content.className = 'profile-accordion-content'
+      while (heading.nextSibling) content.append(heading.nextSibling)
+      heading.replaceWith(trigger)
+      panel.append(content)
+      panel.classList.add('profile-accordion')
+      trigger.addEventListener('click', () => {
+        const opening = trigger.getAttribute('aria-expanded') !== 'true'
+        profileRoot.querySelectorAll('.profile-accordion-trigger').forEach(other => {
+          other.setAttribute('aria-expanded', 'false')
+          other.closest('.profile-accordion')?.classList.remove('is-open')
+        })
+        if (opening) {
+          trigger.setAttribute('aria-expanded', 'true')
+          panel.classList.add('is-open')
+        }
+      })
+    })
+  }
   document.querySelector('#profilePhotoFile')?.addEventListener('change', async event => {
     const file = event.target.files?.[0]
     if (!file) return
