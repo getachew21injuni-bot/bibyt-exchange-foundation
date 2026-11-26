@@ -5,7 +5,7 @@ const sections = [
   { id: 'deposits', label: 'Deposits & withdrawals', icon: '↓', title: 'Wallet requests', endpoint: '/admin/wallet-requests' },
   { id: 'kyc', label: 'KYC approvals', icon: '◇', title: 'KYC requests', endpoint: '/admin/kyc-requests' },
   { id: 'support', label: 'Support', icon: '✉', title: 'Support threads', endpoint: '/admin/support-threads' },
-  { id: 'trades', label: 'Trades', icon: '⌁', title: 'Trade activity', endpoint: '/admin/trades' },
+  { id: 'trades', label: 'Trades', icon: '⌁', title: 'Trade preview review', endpoint: '/admin/trade-previews' },
   { id: 'ledger', label: 'Trade ledger', icon: '▤', title: 'Trade ledger', endpoint: '/admin/trade-ledger' },
   { id: 'audit', label: 'Audit log', icon: '◷', title: 'Admin audit log', endpoint: '/admin/audit-logs' }
 ];
@@ -33,7 +33,7 @@ function rowsMarkup(section, items = []) {
     if (section === 'kyc') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td>${esc(item.subject || 'Support request')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
     if (section === 'wallets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${fmt(item.balance)} USDT</td><td>${fmt(item.reserved)} USDT</td><td>${date(item.updatedAt)}</td></tr>`;
-    if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
+    if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.base || item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${item.status === 'awaiting_admin_result' ? `<button class="admin-action-button" data-admin-action="trade-result" data-id="${esc(item.id)}" data-result="WIN">Mark WIN</button><button class="admin-action-button danger" data-admin-action="trade-result" data-id="${esc(item.id)}" data-result="LOSS">Mark LOSS</button>` : esc(item.result || '—')}</td></tr>`;
     if (section === 'ledger') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td>${esc(item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
     return `<tr><td>${esc(item.action)}</td><td><small>${esc(item.actorUid)}</small></td><td>${esc(item.targetId)}</td><td>${date(item.createdAt)}</td></tr>`;
   };
@@ -99,6 +99,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       ? `Confirm ${button.dataset.status} for this user?`
       : action === 'wallet-reject' ? 'Reject this wallet request? No balance will be changed.'
       : action === 'kyc-review' ? `Confirm KYC ${button.dataset.status}?`
+      : action === 'trade-result' ? `Record this preview as ${button.dataset.result}? This changes no wallet balance and makes no payout.`
       : `Change support status to ${button.dataset.status}?`;
     if (!window.confirm(confirmText)) return;
     button.disabled = true;
@@ -108,6 +109,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       if (action === 'user-status') { endpoint = `/admin/users/${encodeURIComponent(button.dataset.uid)}/status`; body = { status: button.dataset.status }; }
       else if (action === 'wallet-reject') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'rejected' }; }
       else if (action === 'kyc-review') { endpoint = `/admin/kyc-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: button.dataset.status }; }
+      else if (action === 'trade-result') { endpoint = `/admin/trade-previews/${encodeURIComponent(button.dataset.id)}/result`; body = { result: button.dataset.result }; }
       else { endpoint = `/admin/support-threads/${encodeURIComponent(button.dataset.id)}/status`; body = { status: button.dataset.status }; }
       const response = await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev' + endpoint, {
         method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
