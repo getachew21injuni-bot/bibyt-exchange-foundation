@@ -970,3 +970,24 @@ html,body{background:#0b0e11;color:#eaecef}
 :where(.wallet-overview-mark,.workspace-symbol,.profile-accordion-chevron){border-color:rgba(240,185,11,.5);background:rgba(240,185,11,.12)}
 .button-primary,.support-launcher,.support-compose button{background:linear-gradient(135deg,#f7d35c,#d99f00);border-color:#f0b90b;color:#171717;box-shadow:0 8px 22px rgba(240,185,11,.2)}
 .button-outline,.button-quiet,.icon-button,.mobile-menu-toggle{border-color:rgba(240,185,11,.3)}
+
+
+/* Public visitor market details */
+.asset-detail-modal{position:fixed;inset:0;z-index:120;display:none;align-items:center;justify-content:center;padding:20px}
+.asset-detail-modal.open{display:flex}
+.asset-detail-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.76);backdrop-filter:blur(7px)}
+.asset-detail-dialog{position:relative;width:min(100%,520px);max-height:min(86vh,720px);overflow:auto;padding:30px;border:1px solid rgba(240,185,11,.32);border-radius:22px;background:#181a20;color:#eaecef;box-shadow:0 24px 90px rgba(0,0,0,.55)}
+.asset-detail-close{position:absolute;top:14px;right:16px;width:38px;height:38px;border:1px solid rgba(240,185,11,.25);border-radius:12px;background:#20232a;color:#eaecef;font-size:25px;cursor:pointer}
+.asset-detail-top{display:flex;align-items:center;gap:14px;padding-right:42px}
+.asset-detail-top .coin-icon{width:52px;height:52px;display:grid;place-items:center;font-size:24px}
+.asset-detail-top h2{margin:5px 0 0;font-size:25px}
+.asset-detail-top h2 small{font-size:14px;color:#848e9c;font-weight:500}
+.asset-detail-price{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;margin:26px 0 18px;padding:20px;border:1px solid rgba(240,185,11,.2);border-radius:16px;background:#20232a}
+.asset-detail-price>span:first-child{color:#848e9c;font-size:13px}
+.asset-detail-price>strong{grid-column:1/-1;font-size:30px;letter-spacing:-.5px}
+.asset-detail-price .change-pill{grid-column:1/-1;width:max-content}
+.asset-detail-description{color:#aeb6c2;line-height:1.65;font-size:14px}
+.asset-detail-actions{display:flex;gap:12px;margin-top:24px}
+.asset-detail-actions .button{flex:1;min-height:48px}
+.asset-detail-signup-note{margin:14px 0 0;color:#aeb6c2;font-size:13px;text-align:center}
+@media(max-width:560px){.asset-detail-modal{padding:12px}.asset-detail-dialog{padding:24px 18px 20px;border-radius:18px}.asset-detail-actions{flex-direction:column}.asset-detail-price>strong{font-size:26px}}
