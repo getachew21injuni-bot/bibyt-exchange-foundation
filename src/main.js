@@ -30,6 +30,7 @@ const featured = [
 const assetNames = {
  BTC:'Bitcoin',ETH:'Ethereum',BNB:'BNB',SOL:'Solana',XRP:'XRP',DOGE:'Dogecoin',ADA:'Cardano',AVAX:'Avalanche',DOT:'Polkadot',TRX:'TRON',TON:'Toncoin',LINK:'Chainlink',LTC:'Litecoin',BCH:'Bitcoin Cash',ETC:'Ethereum Classic',XLM:'Stellar',ATOM:'Cosmos',NEAR:'NEAR Protocol',APT:'Aptos',SUI:'Sui',ARB:'Arbitrum',OP:'Optimism',INJ:'Injective',SEI:'Sei',TIA:'Celestia',FIL:'Filecoin',ICP:'Internet Computer',HBAR:'Hedera',VET:'VeChain',ALGO:'Algorand',FTM:'Fantom',UNI:'Uniswap',AAVE:'Aave',MKR:'Maker',CRV:'Curve DAO',COMP:'Compound',SNX:'Synthetix',SUSHI:'Sushi',YFI:'yearn.finance',PEPE:'Pepe',SHIB:'Shiba Inu',FLOKI:'FLOKI',BONK:'Bonk',WIF:'dogwifhat',BOME:'BOOK OF MEME',PAXG:'PAX Gold',XAUT:'Tether Gold',USDT:'Tether',USDC:'USD Coin',DAI:'Dai',FDUSD:'First Digital USD',TUSD:'TrueUSD',USDE:'Ethena USDe',PYUSD:'PayPal USD',EUR:'Euro',JUP:'Jupiter',RAY:'Raydium',PENDLE:'Pendle',ONDO:'Ondo',ENA:'Ethena',WLD:'Worldcoin',STRK:'Starknet',ZK:'zkSync',EGLD:'MultiversX',GRT:'The Graph',THETA:'Theta Network',RUNE:'THORChain',KAVA:'Kava',FLOW:'Flow',MANA:'Decentraland',SAND:'The Sandbox',AXS:'Axie Infinity',GALA:'Gala',CHZ:'Chiliz',ENS:'Ethereum Name Service',LDO:'Lido DAO',STX:'Stacks',KAS:'Kaspa',TAO:'Bittensor',RENDER:'Render',FET:'Artificial Superintelligence Alliance',AR:'Arweave',JASMY:'JasmyCoin',IOTA:'IOTA',NEO:'NEO',QTUM:'Qtum',ZEC:'Zcash',DASH:'Dash',XMR:'Monero',BAT:'Basic Attention Token',ZRX:'0x','1INCH':'1inch',CAKE:'PancakeSwap',OSMO:'Osmosis',MINA:'Mina',ROSE:'Oasis',CELO:'Celo',ANKR:'Ankr',HOT:'Holo',ENJ:'Enjin Coin',MASK:'Mask Network',API3:'API3',BLUR:'Blur',IMX:'Immutable',MANTA:'Manta Network',NOT:'Notcoin',HMSTR:'Hamster Kombat',CATI:'Catizen'
 }
+const walletAssetDirectory = Object.entries(assetNames).map(([symbol,name])=>[symbol,name]).sort((a,b)=>a[0].localeCompare(b[0]));
 const coinTones = ['orange','purple','gold','teal','blue','yellow']
 const coinGlyphs = {BTC:'₿',ETH:'◆',BNB:'⬡',SOL:'◎',XRP:'✕',DOGE:'Ð',PAXG:'Au',XAUT:'Au'}
 const makeMarketAsset = (base,ticker) => {
@@ -181,7 +182,7 @@ function renderHomeAction(action){
  const select=(id,items)=>'<select class="wallet-field" id="'+id+'">'+items.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select>';
  const amount=id=>'<input class="wallet-field" id="'+id+'" type="number" min="0" step="any" placeholder="0.00">';
  const input=(id,placeholder)=>'<input class="wallet-field" id="'+id+'" placeholder="'+placeholder+'">';
- const coins=Object.entries(assetNames).map(([symbol,name])=>[symbol,name]).sort((a,b)=>a[0].localeCompare(b[0]));
+ const coins=walletAssetDirectory;
  const assetField=(id)=>walletAssetPicker(id,coins);
  const networkField=(id)=>walletNetworkSelect(id,'USDT');
  const configs={
@@ -276,7 +277,7 @@ function render(){
     <section class="trade-controls-section"><div class="eyebrow">EXECUTION READINESS</div><h2>Before live trading</h2><div class="trade-controls-grid"><article><strong>Risk controls</strong><p>Live orders require server-side balance checks, position limits, market validation and auditable execution.</p></article><article><strong>Supported markets</strong><p>Crypto spot pairs and XAU/USD, XAU/EUR and XAU/GBP market references are available for exploration.</p></article><article><strong>Trade history</strong><p>Verified order status and settlement records must be stored securely before live trading is enabled.</p></article></div></section>
    </section>
    <section class="page-section ${state.page==='profile'&&state.user?'visible':''}" id="page-profile"><div class="page-heading"><div><div class="eyebrow">ACCOUNT SETTINGS</div><h1>Profile</h1><p>Manage your personal details, privacy, notifications and account security.</p></div></div><div id="profileWorkspace"></div></section>
-   <section class="page-section ${state.page==='wallet'&&state.user?'visible':''}" id="page-wallet"><div class="page-heading"><div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Wallet</h1><p>Manage your assets and review wallet services from one secure workspace.</p></div></div>${renderWalletView(coins,walletNetworkMap)}</section>
+   <section class="page-section ${state.page==='wallet'&&state.user?'visible':''}" id="page-wallet"><div class="page-heading"><div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Wallet</h1><p>Manage your assets and review wallet services from one secure workspace.</p></div></div>${renderWalletView(walletAssetDirectory,walletNetworkMap)}</section>
    <section class="page-section ${state.page==='explore'?'visible':''}" id="page-explore">
     <div class="page-heading"><div><div class="eyebrow">BIBYT CRYPTO EXPLORER</div><h1>Browse assets</h1><p>Search the coin directory, compare market movement and save assets to your watchlist.</p></div><span class="market-live-status"><span class="live-dot"></span>${statusText()}</span></div>
     <div class="browser-discovery-panel"><div class="browser-search-row"><label class="search-box browser-search-box"><span>⌕</span><input id="browserSearch" value="${escapeHtml(state.browserSearch)}" placeholder="Search by coin name or symbol (e.g. Bitcoin, BTC)" aria-label="Search coins"><button type="button" id="clearBrowserSearch" class="browser-clear-search" ${state.browserSearch?'':'hidden'}>Clear</button></label><span class="browser-result-count">${browserRows().length} assets</span></div>
@@ -341,8 +342,8 @@ function bindEvents(){
  document.querySelector('#tradeAsset')?.addEventListener('change',e=>{state.selectedAsset=e.target.value;render()})
  document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;updateTradePlanPreview()})
  document.querySelector('#marketSearch')?.addEventListener('input',e=>{state.search=e.target.value;const pos=e.target.selectionStart;const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);const input=document.querySelector('#marketSearch');input?.focus();input?.setSelectionRange(pos,pos)})
- bindWalletEvents(document.querySelector('#page-wallet'),showToast,coins,walletNetworkMap)
- bindWalletAssetNetworkPickers(app,coins)
+ bindWalletEvents(document.querySelector('#page-wallet'),showToast,walletAssetDirectory,walletNetworkMap)
+ bindWalletAssetNetworkPickers(app,walletAssetDirectory)
  bindAdminEvents(document.querySelector('#page-admin'),tab=>{state.adminTab=tab;render()},()=>state.user?.getIdToken(true),showToast)
 }
 async function supportAnswer(q){
