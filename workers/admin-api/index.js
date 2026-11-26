@@ -285,7 +285,7 @@ async function readBody(request) {
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleCustomerSupport(request, env) {
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) { const e = new Error("Please sign in to contact support"); e.status = 401; throw e; }
   const claims = await verifyFirebaseToken(match[1]);
   const uid = claims.sub;
@@ -388,7 +388,7 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
       return { success: true, id, status: body.status };
     }
-    if ((match = path.match(/^\\/admin\\/support-threads\\/([^/]+)\\/reply$/))) {
+    if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/reply$/))) {
       const id = decodeURIComponent(match[1]);
       const message = String(body.message || "").trim();
       if (!message || message.length > 4000) throw new Error("Reply must contain 1 to 4000 characters");
