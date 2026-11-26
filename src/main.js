@@ -490,3 +490,4 @@ readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.u
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
 window.setInterval(updateTradeCountdown,1000);
+window.setInterval(async()=>{if(!state.user||state.tradeStage!=='awaiting')return;try{const result=await tradePreviewRequest('/trade-previews');if(result.preview?.status==='result_ready'){state.tradePreview=result.preview;state.tradeResult=result.preview;state.tradeStage='result';render()}}catch(error){console.warn('Trade preview result refresh failed:',error)}},15000);
