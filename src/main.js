@@ -11,8 +11,7 @@ const savedTrade = (() => { try { return JSON.parse(safeStorageGet('sessionStora
 const savedTradeResult = (() => { try { return JSON.parse(safeStorageGet('sessionStorage','bibyt-trade-result') || 'null') } catch { return null } })()
 let supportPending = false;
 const state = {
-  tradeStage: savedTrade ? 'active' : savedTradeResult ? 'result' : 'choose',
-  activeTrade: savedTrade, tradeResult: savedTradeResult, settlingTrade: false,
+  tradeStage: 'choose', activeTrade: null, tradeResult: null, tradePreview: null, pendingTrade: null, settlingTrade: false,
   page: 'home', homeAction: '', browserSearch: '', browserFilter: 'All assets', showWelcome: !safeStorageGet('sessionStorage', 'bibyt-visitor-choice'), supportOpen: false, marketFilter: 'All assets', search: '', markets: [],
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
   user: null, profile: null, notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
@@ -86,11 +85,15 @@ function renderTradeOrderPanel(current,price,estimate){
  const priceText=price?(current?.quote||'USDT')+' '+money(price,price<1?5:2):'—';
  if(state.tradeStage==='active'&&state.activeTrade){
   const t=state.activeTrade,remaining=Math.max(0,Math.ceil((t.expiresAt-Date.now())/1000));
-  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade in progress</strong><span class="preview-tag">PRICE-MOVE PREVIEW</span></div><div class="trade-ticket-market"><span>${escapeHtml(t.side.toUpperCase())} · ${escapeHtml(t.base)}/USDT</span><strong>${money(t.amount)} USDT</strong></div><div class="trade-countdown-card"><span class="eyebrow">TIME REMAINING</span><strong id="tradeCountdown">${remaining}s</strong><small>Entry price: ${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</small></div><p class="trade-ticket-note">This is a market-movement preview. No order has been routed and no funds have been reserved or moved.</p></aside>`;
+  return '<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade preview in progress</strong><span class="preview-tag">PREVIEW ONLY</span></div><div class="trade-ticket-market"><span>'+escapeHtml(t.side.toUpperCase())+' · '+escapeHtml(t.base)+'/USDT</span><strong>'+money(Number(t.amount))+' USDT</strong></div><div class="trade-countdown-card"><span class="eyebrow">TIME REMAINING</span><strong id="tradeCountdown">'+remaining+'s</strong><small>Entry reference: '+money(Number(t.entryPrice),priceDigits(Number(t.entryPrice)))+' USDT</small></div><p class="trade-ticket-note">Countdown is saved to your BIBYT account. Completion sends this preview for administrator review. No order is executed and no funds are moved.</p></aside>';
  }
  if(state.tradeStage==='result'&&state.tradeResult){
-  const r=state.tradeResult,unavailable=r.status!=='settled',win=r.pnl>0,loss=r.pnl<0;
-  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade result</strong><span class="preview-tag">PREVIEW SETTLEMENT</span></div><div class="trade-result-state ${win?'is-win':loss?'is-loss':'is-flat'}"><span>${unavailable?'RESULT UNAVAILABLE':win?'WIN':loss?'LOSS':'BREAK EVEN'}</span><strong>${unavailable?'—':(win?'+':'')+money(r.pnl)+' USDT'}</strong><small>${r.status==='settled'?'Calculated from reference-price movement':'Settlement unavailable'}</small></div><div class="order-summary"><div><span>Market</span><strong>${escapeHtml(r.base)}/USDT</strong></div><div><span>Direction</span><strong>${escapeHtml(r.side.toUpperCase())}</strong></div><div><span>Entry price</span><strong>${money(r.entryPrice,priceDigits(r.entryPrice))}</strong></div><div><span>Exit price</span><strong>${r.exitPrice?money(r.exitPrice,priceDigits(r.exitPrice)):'Unavailable'}</strong></div><div><span>Amount</span><strong>${money(r.amount)} USDT</strong></div></div><button type="button" class="button button-primary order-preview-button" data-trade-reset>New trade preview</button><p class="trade-ticket-note">Illustrative gross price movement only. No funds or account balance were changed; fees and slippage are excluded.</p></aside>`;
+  const r=state.tradeResult,win=r.result==='WIN';
+  return '<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade preview result</strong><span class="preview-tag">ADMIN REVIEWED</span></div><div class="trade-result-state '+(win?'is-win':'is-loss')+'"><span>'+(win?'WIN':'LOSS')+'</span><strong>'+(win?'Preview marked as WIN':'Preview marked as LOSS')+'</strong><small>Administrator decision · '+escapeHtml(r.resultAt||'')+'</small></div><div class="order-summary"><div><span>Market</span><strong>'+escapeHtml(r.base)+'/USDT</strong></div><div><span>Direction</span><strong>'+escapeHtml((r.side||'').toUpperCase())+'</strong></div><div><span>Investment preview</span><strong>'+money(Number(r.amount))+' USDT</strong></div><div><span>Entry reference</span><strong>'+money(Number(r.entryPrice),priceDigits(Number(r.entryPrice)))+'</strong></div><div><span>Duration</span><strong>'+(Number(r.duration)||0)+' seconds</strong></div></div><button type="button" class="button button-primary order-preview-button" data-trade-reset>New trade preview</button><p class="trade-ticket-note">This is an administrator-reviewed preview only. No order was executed, no wallet balance changed and no payout was made.</p></aside>';
+ }
+ if(state.tradeStage==='awaiting'&&state.tradePreview){
+  const r=state.tradePreview;
+  return '<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Preview completed</strong><span class="preview-tag">AWAITING ADMIN</span></div><div class="trade-countdown-card"><span class="eyebrow">STATUS</span><strong>Awaiting result</strong><small>Your '+escapeHtml(r.base)+' '+escapeHtml(r.side)+' preview is with the administrator for review.</small></div><div class="order-summary"><div><span>Investment preview</span><strong>'+money(Number(r.amount))+' USDT</strong></div><div><span>Duration</span><strong>'+(Number(r.duration)||0)+' seconds</strong></div><div><span>Entry reference</span><strong>'+money(Number(r.entryPrice),priceDigits(Number(r.entryPrice)))+'</strong></div></div><p class="trade-ticket-note">No live order, wallet deduction, settlement or payout occurs in preview mode.</p></aside>';
  }
  if(state.tradeStage==='confirm'&&tier){
   const t=state.pendingTrade||{amount,base,side:state.side,price};
@@ -109,32 +112,39 @@ function updateTradePlanPreview(){
  if(estimate)estimate.textContent=price>0&&amount>0?money(amount/price,8)+' '+state.selectedAsset:'—';
  document.querySelectorAll('.trade-plan-tier-chip').forEach((el,i)=>el.classList.toggle('selected',!!tier&&investmentTiers[i]===tier));
 }
-function persistPreviewTrade(){
- safeStorageSet('sessionStorage','bibyt-active-trade',state.activeTrade?JSON.stringify(state.activeTrade):'');
- safeStorageSet('sessionStorage','bibyt-trade-result',state.tradeResult?JSON.stringify(state.tradeResult):'');
+async function tradePreviewRequest(path,options={}){
+ if(!state.user)throw new Error('Please log in to save a trade preview.');
+ const token=await state.user.getIdToken();
+ const response=await fetch(ADMIN_API_URL+path,{...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||result.success!==true)throw new Error(result.error||'Trade preview service is unavailable.');
+ return result;
 }
-async function settlePreviewTrade(){
- if(!state.activeTrade||state.settlingTrade)return;
- state.settlingTrade=true;
- const t=state.activeTrade;
+async function loadUserTradePreview(){
+ if(!state.user)return;
  try{
-  const response=await fetch('https://data-api.binance.vision/api/v3/ticker/price?symbol='+encodeURIComponent(t.base+'USDT'),{cache:'no-store'});
-  if(!response.ok)throw new Error('Market price unavailable');
-  const quote=await response.json(),exitPrice=Number(quote.price);
-  if(!(exitPrice>0&&t.entryPrice>0))throw new Error('Invalid market quote');
-  const direction=t.side==='buy'?1:-1;
-  const pnl=t.amount*((exitPrice-t.entryPrice)/t.entryPrice)*direction;
-  state.tradeResult={status:'settled',base:t.base,side:t.side,amount:t.amount,entryPrice:t.entryPrice,exitPrice,pnl,settledAt:Date.now()};
- }catch(error){
-  state.tradeResult={status:'unavailable',base:t.base,side:t.side,amount:t.amount,entryPrice:t.entryPrice,exitPrice:null,pnl:0,settledAt:Date.now()};
- }
- state.activeTrade=null;state.tradeStage='result';state.settlingTrade=false;persistPreviewTrade();render();
+  const result=await tradePreviewRequest('/trade-previews');
+  const preview=result.preview||null;state.tradePreview=preview;
+  if(preview?.status==='active'){state.activeTrade=preview;state.tradeStage='active';if(Number(preview.expiresAt)<=Date.now())await completeUserTradePreview();}
+  else if(preview?.status==='awaiting_admin_result'){state.activeTrade=null;state.tradeStage='awaiting';}
+  else if(preview?.status==='result_ready'){state.activeTrade=null;state.tradeResult=preview;state.tradeStage='result';}
+  else{state.activeTrade=null;state.tradeResult=null;state.tradeStage='choose';}
+ }catch(error){console.warn('BIBYT trade preview recovery failed:',error);showToast(error.message||'Could not recover your trade preview.')}
+}
+async function completeUserTradePreview(){
+ const preview=state.tradePreview||state.activeTrade;if(!preview?.id||state.settlingTrade)return;
+ state.settlingTrade=true;
+ try{
+  const result=await tradePreviewRequest('/trade-previews/'+encodeURIComponent(preview.id)+'/complete',{method:'POST',body:JSON.stringify({})});
+  state.tradePreview=result.preview;state.activeTrade=null;state.tradeStage='awaiting';
+ }catch(error){console.warn('Trade preview completion pending:',error);showToast(error.message||'Could not submit the completed preview.')}
+ finally{state.settlingTrade=false;render()}
 }
 function updateTradeCountdown(){
- const t=state.activeTrade;if(!t)return;
- const remaining=Math.max(0,Math.ceil((t.expiresAt-Date.now())/1000));
+ const t=state.activeTrade;if(!t||t.status!=='active')return;
+ const remaining=Math.max(0,Math.ceil((Number(t.expiresAt)-Date.now())/1000));
  const output=document.querySelector('#tradeCountdown');if(output)output.textContent=remaining+'s';
- if(remaining===0)settlePreviewTrade();
+ if(remaining===0)completeUserTradePreview();
 }
 function marketRows(){
  const q=state.search.trim().toLowerCase()
@@ -326,9 +336,9 @@ function bindEvents(){
  app.querySelectorAll('[data-close-chart]').forEach(b=>b.addEventListener('click',closeChart))
  app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;state.tradeStage='configure';state.pendingTrade=null;render()}))
  app.querySelector('[data-trade-cancel]')?.addEventListener('click',()=>{state.tradeStage='choose';state.pendingTrade=null;render()})
- app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
- app.querySelector('[data-trade-start]')?.addEventListener('click',()=>{const p=state.pendingTrade,tier=p&&getInvestmentTier(p.amount);if(!p||!tier)return;if(!/^[A-Z0-9]+$/.test(p.base)||!getAsset(p.base)?.price){showToast('A supported crypto market is required.');return}state.activeTrade={...p,entryPrice:p.price,duration:tier.seconds,startedAt:Date.now(),expiresAt:Date.now()+tier.seconds*1000};state.pendingTrade=null;state.tradeResult=null;state.tradeStage='active';persistPreviewTrade();render();updateTradeCountdown()})
- app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;persistPreviewTrade();render()})
+ app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{if(!state.user){openAuth('login');showToast('Log in to create a saved trade preview.');return}const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
+ app.querySelector('[data-trade-start]')?.addEventListener('click',async()=>{const p=state.pendingTrade,tier=p&&getInvestmentTier(p.amount);if(!p||!tier)return;if(!state.user){openAuth('login');showToast('Log in to save this trade preview to your account.');return}if(!/^[A-Z0-9]{2,12}$/.test(p.base)||!(p.price>0)){showToast('A valid market reference is required.');return}const button=app.querySelector('[data-trade-start]');if(button){button.disabled=true;button.textContent='Saving preview…'}try{const result=await tradePreviewRequest('/trade-previews',{method:'POST',body:JSON.stringify({base:p.base,side:p.side,amount:p.amount,entryPrice:p.price,duration:tier.seconds})});state.tradePreview=result.preview;state.activeTrade=result.preview;state.tradeResult=null;state.pendingTrade=null;state.tradeStage='active';render();updateTradeCountdown()}catch(error){showToast(error.message||'Could not start the trade preview.');if(button)button.disabled=false}})
+ app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.tradePreview=null;state.pendingTrade=null;render()})
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
  app.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>{state.amount=b.dataset.amount;render()}))
  document.querySelector('#mobileMenuToggle')?.addEventListener('click',()=>{state.mobileMenu=!state.mobileMenu;render()})
@@ -476,7 +486,8 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key=
 const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=navItems.some(n=>n.id===location.hash.slice(1))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
 render();
-readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile();state.notifications=await loadMyNotifications()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
+readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;state.tradePreview=null;state.activeTrade=null;state.tradeResult=null;state.tradeStage='choose';if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile();state.notifications=await loadMyNotifications()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}await loadUserTradePreview()}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['wallet','profile','admin'].includes(state.page)){state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
 window.setInterval(updateTradeCountdown,1000);
+window.setInterval(async()=>{if(!state.user||state.tradeStage!=='awaiting')return;try{const result=await tradePreviewRequest('/trade-previews');if(result.preview?.status==='result_ready'){state.tradePreview=result.preview;state.tradeResult=result.preview;state.tradeStage='result';render()}}catch(error){console.warn('Trade preview result refresh failed:',error)}},15000);

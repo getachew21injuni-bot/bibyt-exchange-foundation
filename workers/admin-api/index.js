@@ -263,6 +263,60 @@ async function syncAdminClaim(env, uid) {
   if (!update.ok) throw new Error("Could not synchronize Firebase admin claim");
   return true;
 }
+async function createDocument(env, collection, data) {
+  const token = await getGoogleAccessToken(env);
+  const response = await fetch(FIRESTORE_ROOT + "/" + encodeURIComponent(collection), {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: toFsFields(data) })
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || !body.name) throw new Error(body.error?.message || "Could not create preview record");
+  return body.name.split("/").pop();
+}
+async function requireUser(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) { const e = new Error("Firebase authentication required"); e.status = 401; throw e; }
+  return verifyFirebaseToken(match[1]);
+}
+async function handleTradePreviews(request, env, url, claims) {
+  const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/trade-previews" && request.method === "GET") {
+    const items = (await listDocuments(env, "tradePreviews", 1000)).filter(item => item.uid === claims.sub);
+    items.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    return { success: true, preview: items[0] || null };
+  }
+  if (path === "/trade-previews" && request.method === "POST") {
+    const body = await readBody(request);
+    const amount = Number(body.amount), entryPrice = Number(body.entryPrice);
+    const base = String(body.base || "").toUpperCase(), side = String(body.side || "");
+    const tiers = [{ min: 100, max: 4999.99, seconds: 30 }, { min: 5000, max: 9999.99, seconds: 60 }, { min: 10000, max: 24999.99, seconds: 90 }, { min: 25000, max: 49999.99, seconds: 120 }, { min: 50000, max: 99999.99, seconds: 180 }, { min: 100000, max: Number.MAX_SAFE_INTEGER, seconds: 360 }];
+    const tier = tiers.find(item => amount >= item.min && amount <= item.max);
+    if (!/^[A-Z0-9]{2,12}$/.test(base) || !["buy", "sell"].includes(side) || !Number.isFinite(amount) || !tier || Number(body.duration) !== tier.seconds || !Number.isFinite(entryPrice) || entryPrice <= 0) {
+      const e = new Error("Trade preview details are invalid or do not match an available plan"); e.status = 400; throw e;
+    }
+    const items = (await listDocuments(env, "tradePreviews", 1000)).filter(item => item.uid === claims.sub);
+    if (items.some(item => item.status === "active" || item.status === "awaiting_admin_result")) {
+      const e = new Error("You already have a trade preview awaiting completion or administrator review"); e.status = 409; throw e;
+    }
+    const now = Date.now();
+    const data = { uid: claims.sub, base, side, amount, entryPrice, duration: tier.seconds, status: "active", previewOnly: true, createdAt: now, startedAt: now, expiresAt: now + tier.seconds * 1000 };
+    const id = await createDocument(env, "tradePreviews", data);
+    return { success: true, preview: { id, ...data } };
+  }
+  const completeMatch = path.match(/^\/trade-previews\/([^/]+)\/complete$/);
+  if (completeMatch && request.method === "POST") {
+    const id = decodeURIComponent(completeMatch[1]);
+    const current = await getDocument(env, "tradePreviews", id);
+    if (!current || current.uid !== claims.sub) { const e = new Error("Trade preview not found"); e.status = 404; throw e; }
+    if (current.status !== "active") { const e = new Error("Trade preview is not active"); e.status = 409; throw e; }
+    if (Number(current.expiresAt) > Date.now()) { const e = new Error("The preview countdown has not finished"); e.status = 409; throw e; }
+    const completedAt = Date.now();
+    await patchDocument(env, "tradePreviews", id, { status: "awaiting_admin_result", completedAt });
+    return { success: true, preview: { ...current, status: "awaiting_admin_result", completedAt } };
+  }
+  const e = new Error("Trade preview endpoint not found"); e.status = 404; throw e;
+}
 async function requireAdmin(request, env) {
   const authorization = request.headers.get("Authorization") || "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
@@ -302,12 +356,12 @@ async function handleAdmin(request, env, url, admin) {
       activeTrades: trades.filter(x => ["active", "awaiting_admin_result"].includes(x.status)).length
     } };
   }
-  const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
+  const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-previews|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
     const collection = ({
       users: "users", wallets: "wallets", "wallet-requests": "walletRequests",
       "kyc-requests": "kycRequests", "support-threads": "supportThreads",
-      trades: "trades", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
+      trades: "trades", "trade-previews": "tradePreviews", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
     })[listMatch[1]];
     if (collection === "users") {
       const [authUsers, profiles] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000)]);
@@ -369,6 +423,17 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
       return { success: true, id, status: body.status };
     }
+    if ((match = path.match(/^\/admin\/trade-previews\/([^/]+)\/result$/))) {
+      const id = decodeURIComponent(match[1]);
+      const result = String(body.result || "").toUpperCase();
+      if (!["WIN", "LOSS"].includes(result)) throw new Error("Preview result must be WIN or LOSS");
+      const current = await getDocument(env, "tradePreviews", id);
+      if (!current || current.status !== "awaiting_admin_result" || current.previewOnly !== true) { const e = new Error("Only completed, pending trade previews can receive an administrator result"); e.status = 409; throw e; }
+      const resultAt = Date.now();
+      await patchDocument(env, "tradePreviews", id, { status: "result_ready", result, resultAt, resultBy: admin.uid });
+      await createAudit(env, admin.uid, "trade_preview.result_set", id, { uid: current.uid, result });
+      return { success: true, id, status: "result_ready", result };
+    }
     if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/status$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["open", "pending", "closed"].includes(body.status)) throw new Error("Invalid support status");
@@ -395,6 +460,16 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname.startsWith("/trade-previews")) {
+      try {
+        const claims = await requireUser(request);
+        const result = await handleTradePreviews(request, env, url, claims);
+        return json(result, 200, origin);
+      } catch (error) {
+        const status = error.status || (error.message?.includes("not found") ? 404 : 400);
+        return json({ success: false, error: error.message || "Trade preview request failed" }, status, origin);
+      }
     }
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
