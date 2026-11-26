@@ -836,3 +836,45 @@ body :is(.market-table-head,.orderbook-columns,.eyebrow,.field-label,.market-liv
   body :is(p,li,label,small,button,a,td,th){font-size:max(14px,1em)!important}
   body :is(input,select,textarea){font-size:16px!important}
 }
+
+
+/* BIBYT home refresh: gold-led investment styling and clearer market movers */
+#page-home .hero-copy .eyebrow{color:#e8bd58}
+#page-home .hero-copy h1 span{color:#e8bd58;text-shadow:0 0 28px #d9a93b24}
+#page-home .hero-copy h1{color:#f5f7fb}
+#page-home .hero-visual .visual-glow{background:#d5a63b36}
+#page-home .hero-visual .visual-core{border-color:#d8b45c80;background:linear-gradient(145deg,#5b471d,#172338 72%);box-shadow:0 0 72px #c89c3d38,inset 0 0 30px #e7c56a1b}
+#page-home .hero-visual .visual-core span{color:#f6dfa0;text-shadow:0 0 34px #e8bd58}
+#page-home .hero-visual .visual-orbit{border-color:#d9b65b35}
+#page-home .hero-visual .visual-grid{background-image:linear-gradient(#d9b65b0c 1px,transparent 1px),linear-gradient(90deg,#d9b65b0c 1px,transparent 1px)}
+#page-home .home-add-funds{background:linear-gradient(135deg,#f0c75e,#d69b25);color:#171b24;box-shadow:0 8px 24px #d7a33335}
+#page-home .home-start-trading{border-color:#e0b64c66;color:#f1d68d;background:#e0b64c0c}
+#page-home .home-quick-heading .eyebrow,#page-home .home-market-heading .eyebrow{color:#e5bb59}
+#page-home .home-quick-card{background:linear-gradient(145deg,#12233a,#0b192b);border-color:#d4ad4a27}
+#page-home .home-quick-card:hover{border-color:#e2ba58a0}
+#page-home .home-quick-icon{background:#d7aa3b20;color:#f0c75e}
+#page-home .home-quick-card b{color:#e7c263}
+.home-market-panel{margin:0 0 34px;padding:20px 21px 18px;border:1px solid #d5aa472d;border-radius:15px;background:linear-gradient(135deg,#14243a,#0c1a2c 72%);box-shadow:0 16px 42px #0002}
+.home-market-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:15px}
+.home-market-heading h2{font:600 22px 'Space Grotesk';letter-spacing:-.5px;margin:5px 0 4px;color:#f4f6fb}
+.home-market-heading p{font-size:12px;color:var(--muted);margin:0}
+.market-live-tag{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #35c98a35;border-radius:20px;color:#75d9ad;font-size:9px;font-weight:800;letter-spacing:.7px}
+.home-market-panel .hot-coins-strip{min-height:0;border:0;overflow:visible}
+.home-market-panel .hot-coins-track{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;overflow:visible}
+.home-market-panel .hot-coin{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 8px;min-width:0;padding:12px 11px;border:1px solid #9eb4d21b;border-radius:10px;background:#0a192b;font-size:12px;text-align:left}
+.home-market-panel .hot-coin b{color:#f2d17c;font-size:13px;letter-spacing:.2px}
+.home-market-panel .hot-coin em{font-size:11px}
+.home-market-panel .hot-coin em.up{color:#31c98a}
+.home-market-panel .hot-coin em.down{color:#f07178}
+.home-market-panel .hot-coin:hover{border-color:#d8b14e75;background:#142941}
+@media(max-width:900px){.home-market-panel .hot-coins-track{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+ #page-home .hero-section{padding-top:35px;min-height:0}
+ #page-home .hero-copy h1{font-size:clamp(37px,10vw,48px);letter-spacing:-1.8px}
+ #page-home .hero-actions{gap:9px}
+ #page-home .hero-actions .button{flex:1 1 145px;justify-content:center}
+ .home-market-panel{padding:16px 13px;margin-bottom:25px}
+ .home-market-heading h2{font-size:20px}
+ .home-market-panel .hot-coins-track{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .home-market-panel .hot-coin{padding:10px 9px}
+}
