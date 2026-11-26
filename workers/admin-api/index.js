@@ -290,7 +290,7 @@ async function handleTradePreviews(request, env, url, claims) {
     const body = await readBody(request);
     const amount = Number(body.amount), entryPrice = Number(body.entryPrice);
     const base = String(body.base || "").toUpperCase(), side = String(body.side || "");
-    const tiers = [{ min: 100, max: 4999.99, seconds: 30 }, { min: 5000, max: 9999.99, seconds: 60 }, { min: 10000, max: 24999.99, seconds: 90 }, { min: 25000, max: 49999.99, seconds: 120 }];
+    const tiers = [{ min: 100, max: 4999.99, seconds: 30 }, { min: 5000, max: 9999.99, seconds: 60 }, { min: 10000, max: 24999.99, seconds: 90 }, { min: 25000, max: 49999.99, seconds: 120 }, { min: 50000, max: 99999.99, seconds: 180 }, { min: 100000, max: Number.MAX_SAFE_INTEGER, seconds: 360 }];
     const tier = tiers.find(item => amount >= item.min && amount <= item.max);
     if (!/^[A-Z0-9]{2,12}$/.test(base) || !["buy", "sell"].includes(side) || !Number.isFinite(amount) || !tier || Number(body.duration) !== tier.seconds || !Number.isFinite(entryPrice) || entryPrice <= 0) {
       const e = new Error("Trade preview details are invalid or do not match an available plan"); e.status = 400; throw e;
