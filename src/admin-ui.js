@@ -126,7 +126,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const form = event.target.closest('[data-support-reply]');
     if (!form) return;
     event.preventDefault();
-    const button = form.querySelector('button[type="submit]');
+    const button = form.querySelector('button[type="submit"]');
     const input = form.querySelector('textarea[name="message"]');
     const message = input?.value.trim();
     if (!message) return;
