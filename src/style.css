@@ -971,6 +971,28 @@ html,body{background:#0b0e11;color:#eaecef}
 .button-primary,.support-launcher,.support-compose button{background:linear-gradient(135deg,#f7d35c,#d99f00);border-color:#f0b90b;color:#171717;box-shadow:0 8px 22px rgba(240,185,11,.2)}
 .button-outline,.button-quiet,.icon-button,.mobile-menu-toggle{border-color:rgba(240,185,11,.3)}
 
+/* BIBYT registration form refresh */
+.auth-card{width:min(480px,100%);max-height:min(92vh,900px);overflow:auto;padding:30px;background:linear-gradient(155deg,#181a20,#101216);border:1px solid rgba(240,185,11,.3);box-shadow:0 28px 90px #000b}
+.auth-name-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.auth-name-grid[hidden],#authReferralGroup[hidden],#authPasswordGroup[hidden],#authPhoneCodeGroup[hidden]{display:none!important}
+.auth-label{font-size:13px;margin:13px 0 7px;color:#eaecef}
+.auth-label span{color:#848e9c;font-weight:500}
+.auth-input{font-size:15px;min-height:46px;padding:12px 13px;background:#0b0e11;border-color:#343a40}
+.auth-password-wrap{position:relative}
+.auth-password-wrap .auth-input{padding-right:52px}
+.auth-password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:#f0b90b;display:grid;place-items:center;cursor:pointer}
+.auth-password-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.auth-field-hint{margin:6px 0 0!important;text-align:left!important;font-size:12px!important;color:#848e9c!important}
+.auth-submit{min-height:48px;font-size:15px;font-weight:750}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:17px 0;color:#848e9c;font-size:12px}
+.auth-divider:before,.auth-divider:after{content:"";height:1px;background:#343a40;flex:1}
+.auth-google{width:100%;min-height:46px;border:1px solid #424750;border-radius:10px;background:#20232a;color:#eaecef;display:flex;align-items:center;justify-content:center;gap:12px;font-size:14px;font-weight:700;cursor:pointer}
+.auth-google:disabled{opacity:.6;cursor:wait}
+.google-g{width:22px;height:22px;border-radius:50%;background:#fff;color:#4285f4;font:bold 17px Arial;display:grid;place-items:center}
+.auth-switch{font-size:13px;margin:16px auto 0}
+.auth-privacy{font-size:12px!important;line-height:1.6!important}
+@media(max-width:480px){.auth-card{padding:25px 19px;max-height:94vh}.auth-name-grid{gap:9px}.auth-name-grid .auth-input{padding:11px 9px}}
+
 
 /* Public visitor market details */
 .asset-detail-modal{position:fixed;inset:0;z-index:120;display:none;align-items:center;justify-content:center;padding:20px}
