@@ -299,7 +299,18 @@ async function handleCustomerSupport(request, env) {
   const messages = Array.isArray(current?.messages) ? current.messages.slice(-99) : [];
   messages.push({ sender: "user", uid, text: message, createdAt: now });
   const data = { uid, subject: current?.subject || "Direct support", status: current?.status === "closed" ? "open" : (current?.status || "open"), messages, createdAt: current?.createdAt || now, updatedAt: now, unreadByAdmin: true };
-  await patchDocument(env, "supportThreads", uid, data);
+  try {
+    await patchDocument(env, "supportThreads", uid, data);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    const token = await getGoogleAccessToken(env);
+    const qs = new URLSearchParams({ documentId: uid });
+    const response = await fetch(FIRESTORE_ROOT + "/supportThreads?" + qs, {
+      method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: toFsFields(data) })
+    });
+    if (!response.ok) throw new Error("Could not create your support conversation");
+  }
   return { success: true, thread: { id: uid, ...data } };
 }
 async function handleAdmin(request, env, url, admin) {
