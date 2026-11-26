@@ -182,7 +182,7 @@ function renderHomeAction(action){
  const select=(id,items)=>'<select class="wallet-field" id="'+id+'">'+items.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select>';
  const amount=id=>'<input class="wallet-field" id="'+id+'" type="number" min="0" step="any" placeholder="0.00">';
  const input=(id,placeholder)=>'<input class="wallet-field" id="'+id+'" placeholder="'+placeholder+'">';
- const coins=walletAssetDirectory;
+ const coins=[['USDT','USDT · Tether'],['BTC','BTC · Bitcoin'],['ETH','ETH · Ethereum'],['BNB','BNB'],['SOL','SOL · Solana'],['XRP','XRP'],['USDC','USDC']];
  const assetField=(id)=>walletAssetPicker(id,coins);
  const networkField=(id)=>walletNetworkSelect(id,'USDT');
  const configs={
