@@ -903,3 +903,18 @@ body :is(.market-table-head,.orderbook-columns,.eyebrow,.field-label,.market-liv
  #page-home .home-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  #page-home .home-quick-card{padding:11px}
 }
+
+
+/* Clear action colors for the four Home buy/sell shortcuts */
+#page-home .home-quick-card[data-home-action="buy-crypto"]{border-color:#397ee05c;background:linear-gradient(145deg,#15345a,#10243b)}
+#page-home .home-quick-card[data-home-action="buy-crypto"] .home-quick-icon{background:#347fe52b;color:#78adff}
+#page-home .home-quick-card[data-home-action="buy-crypto"] b{color:#86b6ff}
+#page-home .home-quick-card[data-home-action="sell-crypto"]{border-color:#df66705c;background:linear-gradient(145deg,#49252e,#241c2a)}
+#page-home .home-quick-card[data-home-action="sell-crypto"] .home-quick-icon{background:#e45b682b;color:#ff9299}
+#page-home .home-quick-card[data-home-action="sell-crypto"] b{color:#ff9ca2}
+#page-home .home-quick-card[data-home-action="buy-gold"]{border-color:#d9ad4d66;background:linear-gradient(145deg,#49391d,#28251f)}
+#page-home .home-quick-card[data-home-action="buy-gold"] .home-quick-icon{background:#e5b94a2b;color:#f5d477}
+#page-home .home-quick-card[data-home-action="buy-gold"] b{color:#f2d17a}
+#page-home .home-quick-card[data-home-action="sell-gold"]{border-color:#c58a3b66;background:linear-gradient(145deg,#49301f,#29221e)}
+#page-home .home-quick-card[data-home-action="sell-gold"] .home-quick-icon{background:#d9943b2b;color:#ffc078}
+#page-home .home-quick-card[data-home-action="sell-gold"] b{color:#ffc078}
