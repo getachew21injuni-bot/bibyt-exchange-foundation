@@ -821,3 +821,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .profile-accordion-content .profile-uid{max-width:100%;word-break:break-all}
 .profile-accordion-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
 @media(max-width:760px){.profile-layout-full{grid-template-columns:1fr}.profile-accordion-trigger{min-height:68px;padding:14px}.profile-accordion-content{padding:0 14px 15px}}
+
+
+/* BIBYT app-wide readable typography — keep existing layout and functionality */
+html{font-size:16px}
+body{font-size:16px;line-height:1.55}
+body :is(p,li,label,small,button,input,select,textarea,td,th,a,span,strong,em,b,summary,figcaption,dt,dd){font-size:max(14px,1em)!important}
+body :is(input,select,textarea){font-size:16px!important;line-height:1.4}
+body :is(p,li,small,label,td,th){line-height:1.5}
+body :is(button,.button,.nav-link,.filter-tab,.text-link,.icon-button,.mobile-menu-toggle){line-height:1.35}
+body :is(.market-table-head,.orderbook-columns,.eyebrow,.field-label,.market-live-status,.data-footnote,.table-disclaimer,.chart-note,.order-disclaimer,.support-disclaimer,.welcome-safe,.preview-tag){letter-spacing:normal}
+@media(max-width:700px){
+  body{font-size:16px}
+  body :is(p,li,label,small,button,a,td,th){font-size:max(14px,1em)!important}
+  body :is(input,select,textarea){font-size:16px!important}
+}
