@@ -283,6 +283,36 @@ async function readBody(request) {
   return text ? JSON.parse(text) : {};
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "trades", "tradeLedger", "adminAuditLogs"]);
+async function handleCustomerSupport(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) { const e = new Error("Please sign in to contact support"); e.status = 401; throw e; }
+  const claims = await verifyFirebaseToken(match[1]);
+  const uid = claims.sub;
+  const current = await getDocument(env, "supportThreads", uid);
+  if (request.method === "GET") return { success: true, thread: current || { id: uid, uid, subject: "Direct support", status: "open", messages: [] } };
+  if (request.method !== "POST") { const e = new Error("Method not allowed"); e.status = 405; throw e; }
+  const body = await readBody(request);
+  const message = String(body.message || "").trim();
+  if (!message || message.length > 4000) throw new Error("Message must contain 1 to 4000 characters");
+  const now = new Date().toISOString();
+  const messages = Array.isArray(current?.messages) ? current.messages.slice(-99) : [];
+  messages.push({ sender: "user", uid, text: message, createdAt: now });
+  const data = { uid, subject: current?.subject || "Direct support", status: current?.status === "closed" ? "open" : (current?.status || "open"), messages, createdAt: current?.createdAt || now, updatedAt: now, unreadByAdmin: true };
+  try {
+    await patchDocument(env, "supportThreads", uid, data);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    const token = await getGoogleAccessToken(env);
+    const qs = new URLSearchParams({ documentId: uid });
+    const response = await fetch(FIRESTORE_ROOT + "/supportThreads?" + qs, {
+      method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: toFsFields(data) })
+    });
+    if (!response.ok) throw new Error("Could not create your support conversation");
+  }
+  return { success: true, thread: { id: uid, ...data } };
+}
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
@@ -369,6 +399,19 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
       return { success: true, id, status: body.status };
     }
+    if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/reply$/))) {
+      const id = decodeURIComponent(match[1]);
+      const message = String(body.message || "").trim();
+      if (!message || message.length > 4000) throw new Error("Reply must contain 1 to 4000 characters");
+      const current = await getDocument(env, "supportThreads", id);
+      if (!current) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+      const now = new Date().toISOString();
+      const messages = Array.isArray(current.messages) ? current.messages.slice(-99) : [];
+      messages.push({ sender: "admin", uid: admin.uid, text: message, createdAt: now });
+      await patchDocument(env, "supportThreads", id, { messages, status: "open", updatedAt: now, unreadByAdmin: false, unreadByUser: true, assignedTo: admin.uid });
+      await createAudit(env, admin.uid, "support.message_replied", id, { messageLength: message.length });
+      return { success: true, id, messageCount: messages.length };
+    }
     if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/status$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["open", "pending", "closed"].includes(body.status)) throw new Error("Invalid support status");
@@ -395,6 +438,15 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname === "/support/thread") {
+      try {
+        const result = await handleCustomerSupport(request, env);
+        return json(result, 200, origin);
+      } catch (error) {
+        const status = error.status || (error.message?.includes("not found") ? 404 : 400);
+        return json({ success: false, error: error.message || "Support request failed" }, status, origin);
+      }
     }
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
