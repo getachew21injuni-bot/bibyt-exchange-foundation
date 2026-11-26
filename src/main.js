@@ -183,7 +183,7 @@ function renderHomeAction(action){
  const amount=id=>'<input class="wallet-field" id="'+id+'" type="number" min="0" step="any" placeholder="0.00">';
  const input=(id,placeholder)=>'<input class="wallet-field" id="'+id+'" placeholder="'+placeholder+'">';
  const coins=[['USDT','USDT · Tether'],['BTC','BTC · Bitcoin'],['ETH','ETH · Ethereum'],['BNB','BNB'],['SOL','SOL · Solana'],['XRP','XRP'],['USDC','USDC']];
- const assetField=(id)=>walletAssetPicker(id,coins);
+ const assetField=(id)=>walletAssetPicker(id,walletAssetDirectory);
  const networkField=(id)=>walletNetworkSelect(id,'USDT');
  const configs={
  deposit:['Deposit','Choose the asset and receiving network. Enter an expected amount if you want to record how much you plan to deposit.',field('Asset','homeDepositAsset',assetField('homeDepositAsset'))+field('Network','homeDepositNetwork',networkField('homeDepositNetwork'))+field('Expected amount','homeDepositAmount',amount('homeDepositAmount'))+'<div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong>Not connected</strong><small>A verified deposit address will appear here when the wallet backend is connected. Do not send funds to an unverified address.</small></div>'],
