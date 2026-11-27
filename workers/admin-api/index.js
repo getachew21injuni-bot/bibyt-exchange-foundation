@@ -172,7 +172,7 @@ async function firestoreRequest(env, path, options = {}) {
 async function getDocument(env, collection, id) {
   try {
     const doc = await firestoreRequest(env, "/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id));
-    return { name: doc.name, id: doc.name.split("/").pop(), ...fsFields(doc.fields) };
+    return { name: doc.name, id: doc.name.split("/").pop(), updateTime: doc.updateTime, ...fsFields(doc.fields) };
   } catch (error) {
     if (error.status === 404) return null;
     throw error;
@@ -197,6 +197,12 @@ async function patchDocument(env, collection, id, data) {
   for (const key of Object.keys(data)) qs.append("updateMask.fieldPaths", key);
   return firestoreRequest(env, "/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id) + "?" + qs, {
     method: "PATCH", body: JSON.stringify({ fields: toFsFields(data) })
+  });
+}
+async function commitFirestoreWrites(env, writes) {
+  return firestoreRequest(env, ":commit", {
+    method: "POST",
+    body: JSON.stringify({ writes })
   });
 }
 async function createDocument(env, collection, data) {
@@ -365,7 +371,8 @@ async function readBody(request) {
   if (text.length > 12000) throw new Error("Request body is too large");
   return text ? JSON.parse(text) : {};
 }
-const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
+const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs", "walletLedger"]);
+const SUPPORTED_WALLET_ASSETS = ["USDT", "BTC", "ETH", "BNB", "SOL", "XRP", "DOGE", "TRX", "USDC", "ADA", "AVAX", "DOT", "LINK", "LTC", "PAXG", "XAUT"];
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
@@ -427,6 +434,16 @@ async function handleAdmin(request, env, url, admin) {
       trades:trades.filter(x=>x.uid===uid),kycRequests:kycRequests.filter(x=>x.uid===uid),
       supportThreads:supportThreads.filter(x=>x.uid===uid)};
   }
+  if (path === "/admin/wallet-credit-options" && request.method === "GET") {
+    const users = (await listAuthUsers(env)).filter(user => !user.disabled).map(user => ({
+      uid: user.uid, email: user.email, displayName: user.displayName
+    }));
+    return { success: true, users, assets: SUPPORTED_WALLET_ASSETS };
+  }
+  if (path === "/admin/wallet-ledger" && request.method === "GET") {
+    const items = await listDocuments(env, "walletLedger", 2000);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 500) };
+  }
   const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
     const collection = ({
@@ -486,6 +503,106 @@ async function handleAdmin(request, env, url, admin) {
       if(!thread){const e=new Error("Support conversation not found");e.status=404;throw e;}
       await patchDocument(env,"supportThreads",id,{unreadByAdmin:false});
       return {success:true,read:true};
+    }
+    if (path === "/admin/wallet-credit") {
+      const uid = String(body.uid || "").trim();
+      const asset = String(body.asset || "").trim().toUpperCase();
+      const note = String(body.note || "").trim().slice(0, 500);
+      const requestId = String(body.requestId || "").trim();
+      const amount = Number(body.amount);
+      if (!uid || uid.length > 128) throw new Error("Choose a registered customer");
+      if (!SUPPORTED_WALLET_ASSETS.includes(asset)) throw new Error("Choose a supported wallet asset");
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000) throw new Error("Enter an amount greater than zero and no more than 1,000,000,000");
+      const roundedAmount = Math.round(amount * 1e8) / 1e8;
+      if (Math.abs(amount - roundedAmount) > 1e-10) throw new Error("Amounts may have up to 8 decimal places");
+      if (note.length < 3) throw new Error("Enter an administrator note explaining this internal credit");
+      if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) throw new Error("A valid unique request ID is required");
+
+      const authUsers = await listAuthUsers(env);
+      const target = authUsers.find(user => user.uid === uid);
+      if (!target || target.disabled) throw new Error("The selected customer account is unavailable");
+
+      const walletRecords = await listDocuments(env, "wallets", 10000);
+      const matches = walletRecords.filter(item =>
+        item.uid === uid && String(item.asset || item.coin || "").toUpperCase() === asset
+      );
+      if (matches.length > 1) {
+        const e = new Error("Multiple wallet records exist for this customer and asset. Resolve the duplicate records before crediting.");
+        e.status = 409;
+        throw e;
+      }
+
+      const existing = matches[0] || null;
+      const walletId = existing ? existing.id : uid + "_" + asset;
+      const wallet = existing ? await getDocument(env, "wallets", walletId) : null;
+      if (existing && (!wallet || !wallet.updateTime)) {
+        const e = new Error("The existing wallet record could not be safely read. No credit was applied.");
+        e.status = 409;
+        throw e;
+      }
+
+      const balanceBefore = Number(wallet?.balance ?? wallet?.available ?? wallet?.total ?? 0);
+      const reserved = Number(wallet?.reserved ?? 0);
+      if (!Number.isFinite(balanceBefore) || balanceBefore < 0 || !Number.isFinite(reserved) || reserved < 0) {
+        throw new Error("The existing wallet balance is invalid. No credit was applied.");
+      }
+      const balanceAfter = Math.round((balanceBefore + roundedAmount) * 1e8) / 1e8;
+      if (!Number.isFinite(balanceAfter) || balanceAfter > 1000000000000) throw new Error("The resulting wallet balance exceeds the permitted limit");
+
+      const requestKey = requestId.replace(/[^A-Za-z0-9_-]/g, "_");
+      const ledgerId = "admin_credit_" + requestKey;
+      const auditId = "wallet_credit_" + requestKey;
+      const now = new Date().toISOString();
+      const walletFields = {
+        uid, asset, balance: balanceAfter, reserved,
+        updatedAt: now, updatedBy: admin.uid
+      };
+      const walletWrite = {
+        update: {
+          name: FIRESTORE_ROOT + "/wallets/" + encodeURIComponent(walletId),
+          fields: toFsFields(walletFields)
+        },
+        updateMask: { fieldPaths: ["uid", "asset", "balance", "reserved", "updatedAt", "updatedBy"] },
+        currentDocument: wallet ? { updateTime: wallet.updateTime } : { exists: false }
+      };
+      const ledgerFields = {
+        uid, asset, amount: roundedAmount, balanceBefore, balanceAfter,
+        entryType: "admin_credit", note, adminUid: admin.uid,
+        requestId, walletId, createdAt: now, source: "admin_dashboard"
+      };
+      const auditFields = {
+        actorUid: admin.uid, action: "wallet.internal_credit",
+        targetId: uid, details: { uid, asset, amount: roundedAmount, note, requestId, ledgerId },
+        createdAt: now
+      };
+      const writes = [
+        walletWrite,
+        {
+          update: {
+            name: FIRESTORE_ROOT + "/walletLedger/" + encodeURIComponent(ledgerId),
+            fields: toFsFields(ledgerFields)
+          },
+          currentDocument: { exists: false }
+        },
+        {
+          update: {
+            name: FIRESTORE_ROOT + "/adminAuditLogs/" + encodeURIComponent(auditId),
+            fields: toFsFields(auditFields)
+          },
+          currentDocument: { exists: false }
+        }
+      ];
+      try {
+        await commitFirestoreWrites(env, writes);
+      } catch (error) {
+        if (error.status === 409 || /already exists|precondition|aborted/i.test(error.message || "")) {
+          const e = new Error("This credit request was already processed or the wallet changed at the same time. Refresh wallet history before trying again.");
+          e.status = 409;
+          throw e;
+        }
+        throw error;
+      }
+      return { success: true, uid, asset, amount: roundedAmount, balance: balanceAfter, ledgerId, requestId, status: "posted" };
     }
     if (path === "/admin/notifications") {
       const title = String(body.title || "").trim().slice(0,120);
@@ -613,6 +730,32 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname === "/wallet/me" && request.method === "GET") {
+      try {
+        const claims = await requireUser(request);
+        const [wallets, ledger] = await Promise.all([
+          listDocuments(env, "wallets", 10000),
+          listDocuments(env, "walletLedger", 10000)
+        ]);
+        const holdings = wallets.filter(item => item.uid === claims.sub).map(item => ({
+          asset: String(item.asset || item.coin || "").toUpperCase(),
+          balance: Number(item.balance ?? item.available ?? item.total ?? 0),
+          reserved: Number(item.reserved ?? 0),
+          updatedAt: item.updatedAt || null
+        })).filter(item => item.asset && Number.isFinite(item.balance) && Number.isFinite(item.reserved));
+        const transactions = ledger.filter(item => item.uid === claims.sub)
+          .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+          .slice(0, 50).map(item => ({
+            id: item.id, entryType: item.entryType || "wallet_adjustment",
+            asset: item.asset, amount: item.amount, status: "posted",
+            createdAt: item.createdAt
+          }));
+        return json({ success: true, holdings, transactions }, 200, origin);
+      } catch (error) {
+        const status = error.status || 400;
+        return json({ success: false, error: error.message || "Wallet could not be loaded" }, status, origin);
+      }
     }
     if (url.pathname.startsWith("/support/")) {
       try {
