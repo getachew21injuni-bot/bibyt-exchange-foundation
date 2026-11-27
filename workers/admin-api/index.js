@@ -384,11 +384,29 @@ async function handleAdmin(request, env, url, admin) {
       trades: "trades", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
     })[listMatch[1]];
     if (collection === "users") {
-      const [authUsers, profiles] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000)]);
+      const [authUsers, profiles, wallets] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000), listDocuments(env, "wallets", 1000)]);
       const byUid = new Map(profiles.map(profile => [profile.id, profile]));
+      const walletsByUid = new Map();
+      for (const wallet of wallets) {
+        if (!wallet.uid) continue;
+        if (!walletsByUid.has(wallet.uid)) walletsByUid.set(wallet.uid, []);
+        walletsByUid.get(wallet.uid).push(wallet);
+      }
       return { success: true, items: authUsers.map(user => {
         const profile = byUid.get(user.uid) || {};
-        return { ...profile, ...user, accountStatus: user.disabled ? "suspended" : (profile.accountStatus || "active") };
+        const holdings = walletsByUid.get(user.uid) || [];
+        return { ...profile, ...user, accountStatus: user.disabled ? "suspended" : (profile.accountStatus || "active"), walletRecordCount:holdings.length, walletHoldings:holdings };
+      }) };
+    }
+    if (collection === "supportThreads") {
+      const [threads, authUsers, profiles] = await Promise.all([
+        listDocuments(env, collection, 500), listAuthUsers(env), listDocuments(env, "users", 1000)
+      ]);
+      const authByUid = new Map(authUsers.map(user => [user.uid,user]));
+      const profileByUid = new Map(profiles.map(profile => [profile.id,profile]));
+      return { success:true, items:threads.map(thread => {
+        const authUser=authByUid.get(thread.uid)||{}, profile=profileByUid.get(thread.uid)||{};
+        return {...thread, customerName:profile.displayName||authUser.displayName||authUser.email||"Customer", email:authUser.email||profile.email||""};
       }) };
     }
     return { success: true, items: await listDocuments(env, collection, 100) };
