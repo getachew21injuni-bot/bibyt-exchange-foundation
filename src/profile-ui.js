@@ -64,10 +64,30 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       </form>
     </section>
     <section class="account-panel">
-      <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>KYC verification</h2></div><span class="account-status status-pending">Not submitted</span></div>
-      <p class="account-note">Complete your personal details first. Identity document submission will be enabled after BIBYT's private document storage and access controls have been verified.</p>
-      <div class="metric-line"><span>Verification status</span><strong>Not submitted</strong></div>
-      <div class="metric-line"><span>Accepted document types</span><strong>Passport · National ID · Driving licence</strong></div>
+      <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>Identity verification</h2></div><span class="account-status status-pending">Not submitted</span></div>
+      <p class="account-note">Your identity verification status</p>
+      <form id="identityVerificationForm" class="account-form">
+        <p>Enter your details exactly as shown on your identity document. You can choose an image or drag it into each box to check the selected file.</p>
+        <div class="metric-line"><span>Verification status</span><strong id="kycCurrentStatus">Not submitted</strong></div>
+        <p id="kycAdminFeedback" class="account-feedback" role="status" hidden></p>
+        <label>Full legal name<input class="trade-input" name="legalFullName" maxlength="140" autocomplete="name" required placeholder="As shown on your identity document"></label>
+        <label>Country of issue<input class="trade-input" name="countryOfIssue" maxlength="80" autocomplete="country-name" required placeholder="Enter country that issued your document"></label>
+        <label>Document type<select class="trade-input" name="documentType" required><option value="">Select document type</option><option value="national_id">National ID</option><option value="passport">Passport</option><option value="driving_licence">Driving licence</option><option value="residence_permit">Residence permit</option></select></label>
+        <label>Document number<input class="trade-input" name="documentNumber" maxlength="80" autocomplete="off" required placeholder="Enter document number"></label>
+        <label class="kyc-upload-field">Front of ID
+          <span class="kyc-upload-drop" data-kyc-drop="front"><strong>Drag image here or tap to choose</strong><small id="kycFrontName">No image selected</small><img id="kycFrontPreview" alt="Front of identity document preview" hidden></span>
+          <input id="kycFrontFile" name="frontDocument" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" class="button button-outline" data-kyc-choose="front">Choose front image</button>
+        </label>
+        <label class="kyc-upload-field">Back of ID
+          <span class="kyc-upload-drop" data-kyc-drop="back"><strong>Drag image here or tap to choose</strong><small id="kycBackName">No image selected</small><img id="kycBackPreview" alt="Back of identity document preview" hidden></span>
+          <input id="kycBackFile" name="backDocument" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" class="button button-outline" data-kyc-choose="back">Choose back image</button>
+        </label>
+        <p class="account-note">Both ID images will be uploaded privately and can only be opened by authorized administrators. Do not submit identity documents until secure document storage is activated.</p>
+        <button class="button button-primary" type="submit" disabled>Submit identity details</button>
+        <p id="kycSubmissionFeedback" class="account-feedback" role="status">Secure document submission is not active yet. Your selected files remain on this device and are not uploaded or saved.</p>
+      </form>
     </section>
     <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">PRIVACY</span><h2>Privacy & visibility</h2></div></div>
@@ -145,6 +165,45 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       })
     })
   }
+  // KYC file selection is local-only until private document storage and admin-only access are deployed.
+  const kycFiles = { front: null, back: null }
+  const showKycFile = (side, file) => {
+    const feedback = document.querySelector('#kycSubmissionFeedback')
+    if (!file) return
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      feedback.textContent = 'Choose a JPG, PNG or WebP image no larger than 8 MB.'
+      return
+    }
+    kycFiles[side] = file
+    const name = document.querySelector(side === 'front' ? '#kycFrontName' : '#kycBackName')
+    const preview = document.querySelector(side === 'front' ? '#kycFrontPreview' : '#kycBackPreview')
+    if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl)
+    const objectUrl = URL.createObjectURL(file)
+    preview.dataset.objectUrl = objectUrl
+    preview.src = objectUrl
+    preview.hidden = false
+    name.textContent = file.name
+    feedback.textContent = 'Files selected on this device only. Secure submission is not active, so nothing has been uploaded.'
+  }
+  for (const side of ['front','back']) {
+    const input = document.querySelector(side === 'front' ? '#kycFrontFile' : '#kycBackFile')
+    document.querySelector(`[data-kyc-choose="${side}"]`)?.addEventListener('click', () => input?.click())
+    input?.addEventListener('change', event => showKycFile(side, event.target.files?.[0]))
+    const drop = document.querySelector(`[data-kyc-drop="${side}"]`)
+    drop?.addEventListener('click', () => input?.click())
+    drop?.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('is-dragging') })
+    drop?.addEventListener('dragleave', () => drop.classList.remove('is-dragging'))
+    drop?.addEventListener('drop', event => {
+      event.preventDefault()
+      drop.classList.remove('is-dragging')
+      showKycFile(side, event.dataTransfer?.files?.[0])
+    })
+  }
+  document.querySelector('#identityVerificationForm')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const feedback = document.querySelector('#kycSubmissionFeedback')
+    feedback.textContent = 'Identity submission is not available yet. Your documents have not been uploaded or submitted.'
+  })
   document.querySelector('#profilePhotoFile')?.addEventListener('change', async event => {
     const file = event.target.files?.[0]
     if (!file) return
