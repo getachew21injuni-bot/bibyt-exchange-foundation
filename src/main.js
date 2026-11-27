@@ -361,7 +361,7 @@ function bindEvents(){
  bindBrowserWatchlist(app.querySelector('#browserCoinRows'));
 
  app.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.chart)))
- app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.action==='logout')performLogout();else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action);else if(b.dataset.action==='notifications'){state.notificationsOpen=!state.notificationsOpen;render()}}))
+ app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{if(b.dataset.action==='logout')performLogout();else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action);else if(b.dataset.action==='notifications'){state.notificationsOpen=!state.notificationsOpen;if(state.notificationsOpen&&state.user){try{state.notifications=await loadMyNotifications()}catch(error){showToast(error.message||'Notifications could not be refreshed.')}}render()}}))
  app.querySelectorAll('[data-mark-notification]').forEach(b=>b.addEventListener('click',async()=>{try{await markMyNotificationRead(b.dataset.markNotification);state.notifications=await loadMyNotifications();render()}catch(error){showToast(error.message||'Could not update notification.')}}))
  app.querySelectorAll('[data-home-action]').forEach(b=>b.addEventListener('click',()=>{state.homeAction=b.dataset.homeAction;render();document.querySelector('#homeActionWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'})}))
  app.querySelector('[data-home-action-close]')?.addEventListener('click',()=>{state.homeAction='';render()})
