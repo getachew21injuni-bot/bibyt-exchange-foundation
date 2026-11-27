@@ -95,7 +95,10 @@ export function renderAdminView(user, active = 'overview') {
 
 export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   if (!root) return;
-  root.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click', () => onTab(button.dataset.adminTab)));
+  root.addEventListener('click', event => {
+    const tabButton = event.target.closest('[data-admin-tab]');
+    if (tabButton && root.contains(tabButton)) onTab(tabButton.dataset.adminTab);
+  });
   const panel = root.querySelector('#adminDataPanel');
   const refresh = root.querySelector('#adminRefresh');
   const section = sections.find(s => s.id === (root.querySelector('.admin-nav-item.active')?.dataset.adminTab || 'overview')) || sections[0];
