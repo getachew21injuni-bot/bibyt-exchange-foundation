@@ -242,7 +242,6 @@ async function handleSupportUser(request, env, url, claims) {
       threadId: thread.id, uid: claims.sub, senderUid: claims.sub,
       senderRole: "user", message, createdAt: now, edited: false
     });
-    await createAudit(env, claims.sub, "support.thread_created", thread.id, {});
     return { success: true, thread };
   }
   const match = path.match(/^\\/support\\/threads\\/([^/]+)(?:\\/messages)?$/);
@@ -263,7 +262,6 @@ async function handleSupportUser(request, env, url, claims) {
     const now = new Date().toISOString();
     const saved = await createDocument(env, "supportMessages", { threadId:id, uid:claims.sub, senderUid:claims.sub, senderRole:"user", message, createdAt:now, edited:false });
     await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"user", status:"open" });
-    await createAudit(env, claims.sub, "support.message_sent", id, {});
     return { success:true, message:saved };
   }
   const e = new Error("Support endpoint not found"); e.status = 404; throw e;
