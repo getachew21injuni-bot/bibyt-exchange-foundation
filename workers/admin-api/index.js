@@ -388,9 +388,42 @@ async function handleAdmin(request, env, url, admin) {
     }
     return { success: true, items: await listDocuments(env, collection, 100) };
   }
+  const supportMessagesMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/messages$/);
+  if (supportMessagesMatch && request.method === "GET") {
+    const id = decodeURIComponent(supportMessagesMatch[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+    const messages = (await listDocuments(env, "supportMessages", 500)).filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
+    return { success:true, thread, messages };
+  }
   if (request.method === "POST") {
     const body = await readBody(request);
     let match;
+    const supportReplyMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/messages$/);
+    if (supportReplyMatch) {
+      const id = decodeURIComponent(supportReplyMatch[1]);
+      const thread = await getDocument(env, "supportThreads", id);
+      if (!thread) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+      const message = String(body.message || "").trim().slice(0,4000);
+      if (!message) throw new Error("Enter a reply");
+      const now = new Date().toISOString();
+      const saved = await createDocument(env, "supportMessages", { threadId:id, uid:thread.uid, senderUid:admin.uid, senderRole:"admin", message, createdAt:now, edited:false });
+      await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"admin", status:"pending" });
+      await createUserNotification(env, thread.uid, "BIBYT Support replied", message.slice(0,240), id);
+      await createAudit(env, admin.uid, "support.reply_sent", id, {});
+      return { success:true, message:saved };
+    }
+    const supportEditMatch = path.match(/^\/admin\/support-messages\/([^/]+)\/edit$/);
+    if (supportEditMatch) {
+      const id = decodeURIComponent(supportEditMatch[1]);
+      const current = await getDocument(env, "supportMessages", id);
+      if (!current) { const e = new Error("Message not found"); e.status = 404; throw e; }
+      const message = String(body.message || "").trim().slice(0,4000);
+      if (!message) throw new Error("Message cannot be empty");
+      await patchDocument(env, "supportMessages", id, { message, edited:true, editedAt:new Date().toISOString(), editedBy:admin.uid });
+      await createAudit(env, admin.uid, "support.message_edited", id, { threadId:current.threadId });
+      return { success:true, id, edited:true };
+    }
     if ((match = path.match(/^\/admin\/users\/([^/]+)\/status$/))) {
       const uid = decodeURIComponent(match[1]);
       if (!["active", "suspended"].includes(body.status)) throw new Error("Status must be active or suspended");
