@@ -1,4 +1,4 @@
-const API = 'https://bibyt-admin-api.getachew21inj-uni.workers.dev';
+const API = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
 
 const sections = [
   { id: 'overview', label: 'Dashboard', icon: '◉', title: 'Dashboard Overview', endpoint: '/admin/overview', description: 'Live platform summary and quick access to administration tools.' },
