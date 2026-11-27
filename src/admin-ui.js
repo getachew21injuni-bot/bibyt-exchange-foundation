@@ -51,7 +51,7 @@ function rowsMarkup(section, items = []) {
     if (section === 'users') return `<tr><td><strong>${esc(item.displayName || item.email || 'User')}</strong><small>${esc(item.id)}</small></td><td>${esc(item.email || 'Email not stored in profile')}</td><td>${esc(item.accountStatus || 'active')}</td><td><button class="admin-action-button" data-admin-action="user-status" data-uid="${esc(item.id)}" data-status="${item.accountStatus === 'suspended' ? 'active' : 'suspended'}">${item.accountStatus === 'suspended' ? 'Reactivate' : 'Suspend'}</button></td></tr>`;
     if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small></td><td>${esc(item.status)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
     if (section === 'kyc') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
-    if (section === 'support') return `<tr><td>${esc(item.subject || 'Support request')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
+    if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
     if (section === 'assets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${fmt(item.balance)} USDT</td><td>${fmt(item.reserved)} USDT</td><td>${date(item.updatedAt)}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
     if (section === 'ledger') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td>${esc(item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
@@ -71,6 +71,11 @@ function rowsMarkup(section, items = []) {
   return `<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${items.map(row).join('')}</tbody></table></div>`;
 }
 
+
+function supportConversationMarkup(thread, messages = []) {
+  const items = messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : 'Customer'}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('');
+  return `<section class="admin-support-conversation" data-support-thread="${esc(thread.id)}"><div class="admin-support-conversation-head"><div><span class="eyebrow">CUSTOMER CONVERSATION</span><h3>${esc(thread.subject || 'Support request')}</h3><small>User: ${esc(thread.uid)} · ${esc(thread.status)}</small></div><button class="admin-action-button" data-admin-action="support-back">Back to requests</button></div><div class="admin-support-messages">${items || '<p class="wallet-helper">No messages yet.</p>'}</div><form class="admin-support-reply" data-support-reply="${esc(thread.id)}"><label>Reply to customer<textarea name="message" maxlength="4000" required placeholder="Write a clear response…"></textarea></label><button class="admin-action-button" type="submit">Send reply</button></form></section>`;
+}
 function placeholderMarkup(section) {
   return `<section class="bibyt-admin-placeholder"><span class="bibyt-admin-placeholder-icon">${section.icon}</span><span class="eyebrow">SECTION ADDED</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Navigation is ready · Data connection is next</div><p class="bibyt-admin-placeholder-note">This section is intentionally not connected to customer records or account-changing actions yet. We will connect and test it against the correct BIBYT data source before enabling changes.</p></section>`;
 }
@@ -129,10 +134,62 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-support-reply]');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    const message = String(new FormData(form).get('message') || '').trim();
+    if (!message) return;
+    button.disabled = true;
+    try {
+      const token = await getToken();
+      const id = form.dataset.supportReply;
+      const response = await fetch(API + `/admin/support-threads/${encodeURIComponent(id)}/messages`, {
+        method:'POST', headers:{ Authorization:'Bearer '+token, 'Content-Type':'application/json' },
+        body:JSON.stringify({message}), cache:'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not send support reply');
+      const refreshed = await fetch(API + `/admin/support-threads/${encodeURIComponent(id)}/messages`, { headers:{Authorization:'Bearer '+token}, cache:'no-store' });
+      const data = await refreshed.json();
+      panel.innerHTML = supportConversationMarkup(data.thread, data.messages || []);
+      notify('Reply sent to the customer.');
+    } catch (error) { notify(error.message || 'Could not send reply.'); button.disabled = false; }
+  });
+
   panel?.addEventListener('click', async event => {
     const button = event.target.closest('[data-admin-action]');
     if (!button) return;
     const action = button.dataset.adminAction;
+      if (action === 'support-open') {
+        const token = await getToken();
+        const response = await fetch(API + `/admin/support-threads/${encodeURIComponent(button.dataset.id)}/messages`, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not open support conversation');
+        panel.innerHTML = supportConversationMarkup(result.thread, result.messages || []);
+        return;
+      }
+      if (action === 'support-back') { await load(); return; }
+      if (action === 'support-edit') {
+        const token = await getToken();
+        const response = await fetch(API + '/admin/support-threads/' + encodeURIComponent(panel.querySelector('[data-support-thread]')?.dataset.supportThread) + '/messages', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+        const result = await response.json();
+        const item = (result.messages || []).find(message => message.id === button.dataset.id);
+        if (!item) throw new Error('Message not found');
+        const revised = window.prompt('Edit the support message:', item.message);
+        if (revised === null || !revised.trim()) return;
+        const save = await fetch(API + '/admin/support-messages/' + encodeURIComponent(item.id) + '/edit', { method:'POST', headers:{ Authorization:'Bearer '+token, 'Content-Type':'application/json' }, body:JSON.stringify({message:revised}), cache:'no-store' });
+        const saved = await save.json();
+        if (!save.ok || saved.success !== true) throw new Error(saved.error || 'Could not edit message');
+        notify('Support message updated.'); 
+        const refreshed = await fetch(API + '/admin/support-threads/' + encodeURIComponent(item.threadId) + '/messages', { headers:{ Authorization:'Bearer '+token }, cache:'no-store' });
+        const data = await refreshed.json(); panel.innerHTML = supportConversationMarkup(data.thread, data.messages || []);
+        return;
+      }
+    if (action === 'support-status') {
+      // Status updates do not need a confirmation dialog.
+    }
     const confirmText = action === 'user-status'
       ? `Confirm ${button.dataset.status} for this user?`
       : action === 'wallet-reject' ? 'Reject this wallet request? No balance will be changed.'
