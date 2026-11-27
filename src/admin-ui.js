@@ -3,9 +3,9 @@ const API = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
 const sections = [
   { id: 'overview', label: 'Dashboard', icon: '◉', title: 'Dashboard Overview', endpoint: '/admin/overview', description: 'Live platform summary and quick access to administration tools.' },
   { id: 'users', label: 'Users', icon: '♟', title: 'User Accounts', endpoint: '/admin/users', description: 'Review registered accounts and manage account status.' },
-  { id: 'login-history', label: 'Login History', icon: '◴', title: 'Login History', description: 'A dedicated login-event history connection is not enabled yet.' },
-  { id: 'activity', label: 'User Activity', icon: '◷', title: 'User Activity', description: 'A dedicated user-activity event feed is not enabled yet.' },
-  { id: 'notifications', label: 'Notifications', icon: '♧', title: 'Notifications', description: 'Notification delivery and audience controls will be connected here.' },
+  { id: 'login-history', label: 'Login History', icon: '◴', title: 'Login History', endpoint: '/admin/login-history', description: 'Firebase Authentication last-sign-in records for registered accounts.' },
+  { id: 'activity', label: 'User Activity', icon: '◷', title: 'User Activity', endpoint: '/admin/activity', description: 'Recorded account, wallet, trade, KYC, support and administrator events.' },
+  { id: 'notifications', label: 'Notifications', icon: '♧', title: 'Notifications', endpoint: '/admin/notifications', description: 'Send a private notification to one customer or an announcement to all active customers.' },
   { id: 'kyc', label: 'KYC', icon: '▣', title: 'KYC Submissions', endpoint: '/admin/kyc-requests', description: 'Review identity-verification submissions.' },
   { id: 'email', label: 'Email', icon: '✉', title: 'Email Center', description: 'Email templates, drafts and delivery controls will be connected here.' },
   { id: 'analytics', label: 'Analytics', icon: '◔', title: 'Platform Analytics', description: 'Platform analytics and reporting will be connected here.' },
@@ -48,10 +48,13 @@ function overviewMarkup(counts = {}) {
 function rowsMarkup(section, items = []) {
   if (!items.length) return '<p class="wallet-helper">No records found in this collection.</p>';
   const row = item => {
-    if (section === 'users') return `<tr><td><strong>${esc(item.displayName || item.email || 'User')}</strong><small>${esc(item.id)}</small></td><td>${esc(item.email || 'Email not stored in profile')}</td><td>${esc(item.accountStatus || 'active')}</td><td><button class="admin-action-button" data-admin-action="user-status" data-uid="${esc(item.id)}" data-status="${item.accountStatus === 'suspended' ? 'active' : 'suspended'}">${item.accountStatus === 'suspended' ? 'Reactivate' : 'Suspend'}</button></td></tr>`;
+    if (section === 'users') return `<tr><td><strong>${esc(item.displayName || item.email || 'User')}</strong><small>${esc(item.id)}</small></td><td>${esc(item.email || 'Email not stored in profile')}</td><td>${esc(item.accountStatus || 'active')}</td><td><button class="admin-action-button" data-admin-action="user-detail" data-uid="${esc(item.id)}">View details</button><button class="admin-action-button" data-admin-action="user-status" data-uid="${esc(item.id)}" data-status="${item.accountStatus === 'suspended' ? 'active' : 'suspended'}">${item.accountStatus === 'suspended' ? 'Reactivate' : 'Suspend'}</button></td></tr>`;
+    if (section === 'login-history') return `<tr><td><strong>${esc(item.displayName || 'Customer')}</strong><small>${esc(item.uid)}</small></td><td>${esc(item.email || '—')}</td><td>${date(item.lastLoginAt)}</td><td>${item.disabled ? 'Suspended' : 'Active'}</td><td>${item.emailVerified ? 'Verified' : 'Unverified'}</td></tr>`;
+    if (section === 'activity') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.eventType || item.type || 'Activity')}</td><td><small>${esc(item.uid || '—')}</small></td><td>${esc(item.summary || item.description || 'Recorded event')}</td></tr>`;
+    if (section === 'notifications') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.title || 'Notification')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.body || item.message || '')}</td><td>${item.read ? 'Read' : 'Unread'}</td></tr>`;
     if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small></td><td>${esc(item.status)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
     if (section === 'kyc') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
-    if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
+    if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
     if (section === 'assets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${fmt(item.balance)} USDT</td><td>${fmt(item.reserved)} USDT</td><td>${date(item.updatedAt)}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
     if (section === 'ledger') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td>${esc(item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
@@ -59,6 +62,9 @@ function rowsMarkup(section, items = []) {
   };
   const heads = {
     users: ['User','Email','Account status','Actions'],
+    'login-history': ['Customer','Email','Last sign-in','Status','Email verification'],
+    activity: ['Time','Event','Customer UID','Details'],
+    notifications: ['Time','Title','Customer UID','Message','Read status'],
     deposits: ['Type','Amount','User / network','Status','Review'],
     withdrawals: ['Type','Amount','User / network','Status','Review'],
     kyc: ['User','Status','Submitted','Review'],
@@ -75,6 +81,15 @@ function rowsMarkup(section, items = []) {
 function supportConversationMarkup(thread, messages = []) {
   const items = messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : 'Customer'}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('');
   return `<section class="admin-support-conversation" data-support-thread="${esc(thread.id)}"><div class="admin-support-conversation-head"><div><span class="eyebrow">CUSTOMER CONVERSATION</span><h3>${esc(thread.subject || 'Support request')}</h3><small>User: ${esc(thread.uid)} · ${esc(thread.status)}</small></div><button class="admin-action-button" data-admin-action="support-back">Back to requests</button></div><div class="admin-support-messages">${items || '<p class="wallet-helper">No messages yet.</p>'}</div><form class="admin-support-reply" data-support-reply="${esc(thread.id)}"><label>Reply to customer<textarea name="message" maxlength="4000" required placeholder="Write a clear response…"></textarea></label><button class="admin-action-button" type="submit">Send reply</button></form></section>`;
+}
+function notificationComposerMarkup(items = []) {
+  return `<section class="admin-notification-composer"><h3>Send a BIBYT notification</h3><form data-admin-notification><label>Audience<select name="audience"><option value="user">One customer</option><option value="all">All active customers</option></select></label><label>Customer UID<input name="uid" placeholder="Paste the registered customer UID"></label><label>Title<input name="title" maxlength="120" required placeholder="Notification title"></label><label>Message<textarea name="message" maxlength="4000" required placeholder="Write the notification for the customer inbox"></textarea></label><button class="admin-action-button" type="submit">Send notification</button><small>Broadcast sends one inbox notification to each active account. This does not send email.</small></form></section><h3>Recent notifications</h3>${rowsMarkup('notifications',items)}`;
+}
+function userDetailMarkup(data) {
+  const u=data.user||{};
+  const wallet=(data.wallets||[]).map(w=>`<tr><td>${esc(w.asset||w.coin||'—')}</td><td>${fmt(w.balance ?? w.available ?? w.total)}</td><td>${fmt(w.reserved ?? 0)}</td><td>${date(w.updatedAt)}</td></tr>`).join('');
+  const rows=(label,items)=>`<section><h4>${label} (${items.length})</h4><p>${items.length?items.slice(0,20).map(x=>`<span class="admin-detail-chip">${esc(x.status||x.type||x.subject||x.id)} · ${date(x.createdAt)}</span>`).join(''):'No records found.'}</p></section>`;
+  return `<section class="admin-user-detail"><button class="admin-action-button" data-admin-action="users-back">← Back to users</button><h3>${esc(u.displayName||u.email||'Customer')}</h3><p>${esc(u.email||'')} · ${esc(u.uid||u.id)}</p><p>Status: <strong>${esc(u.accountStatus||'active')}</strong> · Email: ${u.emailVerified?'Verified':'Unverified'} · Last sign-in: ${date(u.lastLoginAt)}</p><h4>Recorded wallet holdings</h4><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Updated</th></tr></thead><tbody>${wallet||'<tr><td colspan="4">No wallet records are stored for this account.</td></tr>'}</tbody></table></div>${rows('Deposits and withdrawals',data.walletRequests||[])}${rows('Trades',data.trades||[])}${rows('KYC submissions',data.kycRequests||[])}${rows('Support conversations',data.supportThreads||[])}</section>`;
 }
 function placeholderMarkup(section) {
   return `<section class="bibyt-admin-placeholder"><span class="bibyt-admin-placeholder-icon">${section.icon}</span><span class="eyebrow">SECTION ADDED</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Navigation is ready · Data connection is next</div><p class="bibyt-admin-placeholder-note">This section is intentionally not connected to customer records or account-changing actions yet. We will connect and test it against the correct BIBYT data source before enabling changes.</p></section>`;
@@ -135,6 +150,23 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   };
   refresh?.addEventListener('click', load);
   panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-admin-notification]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form), audience = String(data.get('audience') || 'user');
+    const payload = { audience, uid:String(data.get('uid')||'').trim(), title:String(data.get('title')||'').trim(), message:String(data.get('message')||'').trim() };
+    if (audience === 'all' && !window.confirm('Send this notification to every active customer?')) return;
+    const button=form.querySelector('button[type="submit"]'); button.disabled=true;
+    try {
+      const token=await getToken();
+      const response=await fetch(API+'/admin/notifications',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+      const result=await response.json();
+      if(!response.ok||result.success!==true) throw new Error(result.error||'Notification could not be sent');
+      notify('Notification delivered to '+result.recipientCount+' customer account(s).');
+      await load();
+    } catch(error){notify(error.message||'Notification could not be sent.');button.disabled=false;}
+  });
+  panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-support-reply]');
     if (!form) return;
     event.preventDefault();
@@ -162,6 +194,14 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const button = event.target.closest('[data-admin-action]');
     if (!button) return;
     const action = button.dataset.adminAction;
+      if (action === 'user-detail') {
+        const token=await getToken();
+        const response=await fetch(API+'/admin/users/'+encodeURIComponent(button.dataset.uid),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+        const result=await response.json();
+        if(!response.ok||result.success!==true) throw new Error(result.error||'Could not load customer details');
+        panel.innerHTML=userDetailMarkup(result); return;
+      }
+      if (action === 'users-back') { await load(); return; }
       if (action === 'support-open') {
         const token = await getToken();
         const response = await fetch(API + `/admin/support-threads/${encodeURIComponent(button.dataset.id)}/messages`, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
