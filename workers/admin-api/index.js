@@ -376,6 +376,48 @@ async function handleAdmin(request, env, url, admin) {
       activeTrades: trades.filter(x => ["active", "awaiting_admin_result"].includes(x.status)).length
     } };
   }
+  if (path === "/admin/login-history" && request.method === "GET") {
+    const users = await listAuthUsers(env);
+    return { success:true, items:users.map(user => ({
+      uid:user.uid, email:user.email, displayName:user.displayName, lastLoginAt:user.lastLoginAt,
+      createdAt:user.createdAt, disabled:user.disabled, emailVerified:user.emailVerified
+    })).sort((a,b)=>String(b.lastLoginAt||"").localeCompare(String(a.lastLoginAt||""))) };
+  }
+  if (path === "/admin/activity" && request.method === "GET") {
+    const uid = url.searchParams.get("uid") || "";
+    const names = ["userActivity","walletRequests","trades","kycRequests","supportThreads","adminAuditLogs"];
+    const groups = await Promise.all(names.map(name => listDocuments(env,name,500)));
+    const [activity,walletRequests,trades,kycRequests,supportThreads,audit] = groups;
+    const items = [
+      ...activity.map(x=>({...x,eventType:x.type||"account",summary:x.description||"Account activity"})),
+      ...walletRequests.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:x.type||"wallet",summary:(x.type||"Wallet")+" request · "+(x.status||"unknown"),details:{amount:x.amount,asset:x.asset,status:x.status}})),
+      ...trades.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:"trade",summary:"Trade · "+(x.status||"recorded"),details:{asset:x.asset,side:x.side,amount:x.amount,result:x.result}})),
+      ...kycRequests.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:"kyc",summary:"KYC submission · "+(x.status||"pending"),details:{status:x.status}})),
+      ...supportThreads.map(x=>({id:x.id,uid:x.uid,createdAt:x.updatedAt||x.createdAt,eventType:"support",summary:"Support conversation · "+(x.status||"open"),details:{subject:x.subject,status:x.status}})),
+      ...audit.map(x=>({id:x.id,uid:x.details?.uid||x.targetId,createdAt:x.createdAt,eventType:"admin",summary:"Admin action · "+(x.action||"updated"),details:{actorUid:x.actorUid,targetId:x.targetId}}))
+    ].filter(x=>!uid||x.uid===uid).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+    return {success:true,items:items.slice(0,500)};
+  }
+  if (path === "/admin/notifications" && request.method === "GET") {
+    const items=await listDocuments(env,"notifications",500);
+    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))};
+  }
+  const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
+  if(userDetailMatch&&request.method==="GET"){
+    const uid=decodeURIComponent(userDetailMatch[1]);
+    const [authUsers,profiles,wallets,walletRequests,trades,kycRequests,supportThreads]=await Promise.all([
+      listAuthUsers(env),listDocuments(env,"users",1000),listDocuments(env,"wallets",1000),
+      listDocuments(env,"walletRequests",1000),listDocuments(env,"trades",1000),
+      listDocuments(env,"kycRequests",1000),listDocuments(env,"supportThreads",1000)
+    ]);
+    const account=authUsers.find(x=>x.uid===uid);
+    if(!account){const e=new Error("User account not found");e.status=404;throw e;}
+    const profile=profiles.find(x=>x.id===uid)||{};
+    return {success:true,user:{...profile,...account,accountStatus:account.disabled?"suspended":(profile.accountStatus||"active")},
+      wallets:wallets.filter(x=>x.uid===uid),walletRequests:walletRequests.filter(x=>x.uid===uid),
+      trades:trades.filter(x=>x.uid===uid),kycRequests:kycRequests.filter(x=>x.uid===uid),
+      supportThreads:supportThreads.filter(x=>x.uid===uid)};
+  }
   const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
     const collection = ({
@@ -416,8 +458,14 @@ async function handleAdmin(request, env, url, admin) {
     const id = decodeURIComponent(supportMessagesMatch[1]);
     const thread = await getDocument(env, "supportThreads", id);
     if (!thread) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
-    const messages = (await listDocuments(env, "supportMessages", 500)).filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
-    return { success:true, thread, messages };
+    const [messages, authUsers, profiles] = await Promise.all([
+      listDocuments(env, "supportMessages", 500), listAuthUsers(env), listDocuments(env, "users", 1000)
+    ]);
+    const authUser = authUsers.find(user => user.uid === thread.uid) || {};
+    const profile = profiles.find(user => user.id === thread.uid) || {};
+    const customerName = profile.displayName || authUser.displayName || authUser.email || "Customer";
+    const enrichedThread = { ...thread, customerName, email: authUser.email || profile.email || "" };
+    return { success:true, thread:enrichedThread, messages:messages.filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||""))) };
   }
   if (request.method === "POST") {
     const body = await readBody(request);
