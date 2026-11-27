@@ -199,6 +199,75 @@ async function patchDocument(env, collection, id, data) {
     method: "PATCH", body: JSON.stringify({ fields: toFsFields(data) })
   });
 }
+async function createDocument(env, collection, data) {
+  const token = await getGoogleAccessToken(env);
+  const response = await fetch(FIRESTORE_ROOT + "/" + encodeURIComponent(collection), {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: toFsFields(data) })
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error?.message || "Could not create record");
+  return { id: body.name.split("/").pop(), ...fsFields(body.fields) };
+}
+async function requireUser(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) { const e = new Error("Please sign in to contact support"); e.status = 401; throw e; }
+  return verifyFirebaseToken(match[1]);
+}
+async function createUserNotification(env, uid, title, message, relatedId) {
+  return createDocument(env, "notifications", {
+    uid, title, message, type: "support", read: false,
+    relatedId: relatedId || "", createdAt: new Date().toISOString()
+  });
+}
+async function handleSupportUser(request, env, url, claims) {
+  const path = url.pathname.replace(/\\/+$/, "");
+  if (path === "/support/threads" && request.method === "GET") {
+    const items = await listDocuments(env, "supportThreads", 200);
+    return { success: true, items: items.filter(item => item.uid === claims.sub).sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
+  }
+  if (path === "/support/threads" && request.method === "POST") {
+    const body = await readBody(request);
+    const subject = String(body.subject || "Customer support").trim().slice(0,120);
+    const message = String(body.message || "").trim().slice(0,4000);
+    if (!message) throw new Error("Enter a message for BIBYT Support");
+    const now = new Date().toISOString();
+    const thread = await createDocument(env, "supportThreads", {
+      uid: claims.sub, subject, status: "open", createdAt: now, updatedAt: now,
+      lastMessage: message.slice(0,240), lastSender: "user"
+    });
+    await createDocument(env, "supportMessages", {
+      threadId: thread.id, uid: claims.sub, senderUid: claims.sub,
+      senderRole: "user", message, createdAt: now, edited: false
+    });
+    await createAudit(env, claims.sub, "support.thread_created", thread.id, {});
+    return { success: true, thread };
+  }
+  const match = path.match(/^\\/support\\/threads\\/([^/]+)(?:\\/messages)?$/);
+  if (match && request.method === "GET") {
+    const id = decodeURIComponent(match[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread || thread.uid !== claims.sub) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+    const messages = (await listDocuments(env, "supportMessages", 500)).filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
+    return { success: true, thread, messages };
+  }
+  const messageMatch = path.match(/^\\/support\\/threads\\/([^/]+)\\/messages$/);
+  if (messageMatch && request.method === "POST") {
+    const id = decodeURIComponent(messageMatch[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread || thread.uid !== claims.sub || thread.status === "closed") { const e = new Error("This support conversation is unavailable or closed"); e.status = 403; throw e; }
+    const body = await readBody(request), message = String(body.message || "").trim().slice(0,4000);
+    if (!message) throw new Error("Enter a message");
+    const now = new Date().toISOString();
+    const saved = await createDocument(env, "supportMessages", { threadId:id, uid:claims.sub, senderUid:claims.sub, senderRole:"user", message, createdAt:now, edited:false });
+    await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"user", status:"open" });
+    await createAudit(env, claims.sub, "support.message_sent", id, {});
+    return { success:true, message:saved };
+  }
+  const e = new Error("Support endpoint not found"); e.status = 404; throw e;
+}
 async function listAuthUsers(env) {
   const token = await getGoogleAccessToken(env);
   const response = await fetch(IDENTITY_ROOT + "/accounts:batchGet?maxResults=1000", {
@@ -282,7 +351,7 @@ async function readBody(request) {
   if (text.length > 12000) throw new Error("Request body is too large");
   return text ? JSON.parse(text) : {};
 }
-const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "trades", "tradeLedger", "adminAuditLogs"]);
+const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
@@ -395,6 +464,11 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname.startsWith("/support/")) {
+      const claims = await requireUser(request);
+      const result = await handleSupportUser(request, env, url, claims);
+      return json(result, 200, origin);
     }
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
