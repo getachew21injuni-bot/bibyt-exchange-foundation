@@ -54,7 +54,7 @@ function rowsMarkup(section, items = []) {
     if (section === 'login-history') return `<tr><td><strong>${esc(item.displayName || 'Customer')}</strong><small>${esc(item.uid)}</small></td><td>${esc(item.email || '—')}</td><td>${date(item.lastLoginAt)}</td><td>${item.disabled ? 'Suspended' : 'Active'}</td><td>${item.emailVerified ? 'Verified' : 'Unverified'}</td></tr>`;
     if (section === 'activity') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.eventType || item.type || 'Activity')}</td><td><small>${esc(item.uid || '—')}</small></td><td>${esc(item.summary || item.description || 'Recorded event')}</td></tr>`;
     if (section === 'notifications') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.title || 'Notification')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.body || item.message || '')}</td><td>${item.read ? 'Read' : 'Unread'}</td></tr>`;
-    if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small></td><td>${esc(item.status)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
+    if (section === 'deposits' || section === 'withdrawals') return `<tr data-wallet-status="${esc(String(item.status || 'unknown').toLowerCase())}"><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>Network: ${esc(item.network || '—')}</small><small>Reference: ${esc(item.txHash || item.transactionHash || item.txid || '—')}</small><small>Destination: ${esc(item.address || item.destinationAddress || item.walletAddress || '—')}</small></td><td>${esc(item.status)}<small>${date(item.createdAt)}</small></td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
     if (section === 'kyc') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)} ${item.unreadByAdmin ? '<span class="admin-unread-tag">NEW</span>' : ''} </td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
     if (section === 'assets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${esc(item.asset || item.coin || '—')}</td><td>${fmt(item.balance ?? item.available ?? item.total)}</td><td>${fmt(item.reserved ?? 0)}</td><td>${date(item.updatedAt)}</td></tr>`;
@@ -82,6 +82,14 @@ function rowsMarkup(section, items = []) {
 }
 
 
+function walletRequestsMarkup(section, items = []) {
+  const statuses = ['all', 'pending', 'approved', 'rejected', 'processing', 'completed', 'paid', 'successful'];
+  const filters = statuses.map(status => {
+    const count = status === 'all' ? items.length : items.filter(item => String(item.status || '').toLowerCase() === status).length;
+    return `<button type="button" class="admin-action-button ${status === 'all' ? 'active' : ''}" data-wallet-filter="${status}">${status === 'all' ? 'All' : status[0].toUpperCase() + status.slice(1)} · ${count}</button>`;
+  }).join('');
+  return `<div class="admin-wallet-status-filters" aria-label="Filter wallet requests">${filters}</div>${rowsMarkup(section, items)}`;
+}
 function supportConversationMarkup(thread, messages = []) {
   const items = messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : esc(thread.customerName || 'Customer')}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('');
   return `<section class="admin-support-conversation" data-support-thread="${esc(thread.id)}"><div class="admin-support-conversation-head"><div><span class="eyebrow">CUSTOMER CONVERSATION</span><h3>Dear ${esc(thread.customerName || 'Customer')}</h3><small>${esc(thread.email || thread.uid)} · ${esc(thread.subject || 'Support request')} · ${esc(thread.status)}</small></div><button class="admin-action-button" data-admin-action="support-back">Back to requests</button></div><div class="admin-support-messages">${items || '<p class="wallet-helper">No messages yet.</p>'}</div><form class="admin-support-reply" data-support-reply="${esc(thread.id)}"><label>Reply to customer<textarea name="message" maxlength="4000" required placeholder="Write a clear response…"></textarea></label><button class="admin-action-button" type="submit">Send reply</button></form></section>`;
@@ -153,13 +161,22 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       else {
         let items = result.items || [];
         if (section.requestType) items = items.filter(item => item.type === section.requestType);
-        panel.innerHTML = rowsMarkup(section.id, items);
+        panel.innerHTML = section.requestType ? walletRequestsMarkup(section.id, items) : rowsMarkup(section.id, items);
       }
     } catch (error) {
       panel.innerHTML = `<p class="auth-error">${esc(error.message || 'Could not load administrator data.')}</p>`;
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  panel?.addEventListener('click', event => {
+    const filter = event.target.closest('[data-wallet-filter]');
+    if (!filter) return;
+    const status = filter.dataset.walletFilter;
+    panel.querySelectorAll('[data-wallet-filter]').forEach(button => button.classList.toggle('active', button === filter));
+    panel.querySelectorAll('tbody tr[data-wallet-status]').forEach(row => {
+      row.hidden = status !== 'all' && row.dataset.walletStatus !== status;
+    });
+  });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-admin-wallet-credit]');
     if (!form) return;
