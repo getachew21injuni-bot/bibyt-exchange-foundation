@@ -17,6 +17,8 @@ const sections = [
   { id: 'brokerage', label: 'Brokerage', icon: '▤', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
   { id: 'trade-controls', label: 'Trade Controls', icon: '⚖', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
   { id: 'assets', label: 'Assets', icon: '◈', title: 'Coin Assets & Wallets', endpoint: '/admin/wallets', description: 'View recorded internal wallet balances and reserved amounts.' },
+  { id: 'wallet-credit', label: 'Admin Credits', icon: '+', title: 'Credit a Customer Wallet', endpoint: '/admin/wallet-credit-options', description: 'Post a documented internal balance adjustment to one registered customer and one asset.' },
+  { id: 'wallet-history', label: 'Wallet History', icon: '▤', title: 'Wallet Transaction History', endpoint: '/admin/wallet-ledger', description: 'Review the permanent history of internal wallet credits and adjustments.' },
   { id: 'support', label: 'Support', icon: '☏', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Review and update customer support threads.' },
   { id: 'settings', label: 'Settings', icon: '⚙', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
   { id: 'ledger', label: 'Trade Ledger', icon: '▣', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
@@ -55,7 +57,8 @@ function rowsMarkup(section, items = []) {
     if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small></td><td>${esc(item.status)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
     if (section === 'kyc') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)} ${item.unreadByAdmin ? '<span class="admin-unread-tag">NEW</span>' : ''} </td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
-    if (section === 'assets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${fmt(item.balance)} USDT</td><td>${fmt(item.reserved)} USDT</td><td>${date(item.updatedAt)}</td></tr>`;
+    if (section === 'assets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${esc(item.asset || item.coin || '—')}</td><td>${fmt(item.balance ?? item.available ?? item.total)}</td><td>${fmt(item.reserved ?? 0)}</td><td>${date(item.updatedAt)}</td></tr>`;
+    if (section === 'wallet-history') return `<tr><td>${date(item.createdAt)}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)}</td><td>${fmt(item.amount)}</td><td>${fmt(item.balanceAfter)}</td><td><small>${esc(item.adminUid)}</small></td><td>${esc(item.note || '')}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
     if (section === 'ledger') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td>${esc(item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
     return `<tr><td>${esc(item.action)}</td><td><small>${esc(item.actorUid)}</small></td><td>${esc(item.targetId)}</td><td>${date(item.createdAt)}</td></tr>`;
@@ -69,7 +72,8 @@ function rowsMarkup(section, items = []) {
     withdrawals: ['Type','Amount','User / network','Status','Review'],
     kyc: ['User','Status','Submitted','Review'],
     support: ['Subject','User','Status','Actions'],
-    assets: ['User UID','Balance','Reserved','Updated'],
+    assets: ['User UID','Asset','Balance','Reserved','Updated'],
+    'wallet-history': ['Created','Customer UID','Asset','Credit','Balance after','Administrator UID','Admin note'],
     trades: ['User UID','Asset / side','Amount','Status','Result'],
     ledger: ['User UID','Entry type','Amount','Reference','Created'],
     audit: ['Action','Administrator','Target','Created']
@@ -84,6 +88,9 @@ function supportConversationMarkup(thread, messages = []) {
 }
 function notificationComposerMarkup(items = [], users = []) {
   return `<section class="admin-notification-composer"><h3>Send a BIBYT notification</h3><form data-admin-notification><label>Audience<select name="audience"><option value="user">One customer</option><option value="all">All active customers</option></select></label><label>Choose customer<select name="uid"><option value="">Select a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Title<input name="title" maxlength="120" required placeholder="Notification title"></label><label>Message<textarea name="message" maxlength="4000" required placeholder="Write the notification for the customer inbox"></textarea></label><button class="admin-action-button" type="submit">Send notification</button><small>Broadcast sends one inbox notification to each active account. This does not send email.</small></form></section><h3>Recent notifications</h3>${rowsMarkup('notifications',items)}`;
+}
+function walletCreditComposerMarkup(users = [], assets = []) {
+  return `<section class="admin-notification-composer"><h3>Make an internal wallet credit</h3><p class="wallet-helper">This posts an internal account balance adjustment. It is not a blockchain deposit, does not represent received crypto, and does not send funds.</p><form data-admin-wallet-credit><label>Registered customer<select name="uid" required><option value="">Select a customer</option>${users.map(user => `<option value="${esc(user.uid)}">${esc(user.displayName || user.email || user.uid)} · ${esc(user.email || user.uid)}</option>`).join('')}</select></label><label>Asset<select name="asset" required><option value="">Select an asset</option>${assets.map(asset => `<option value="${esc(asset)}">${esc(asset)}</option>`).join('')}</select></label><label>Amount<input name="amount" type="number" min="0.00000001" max="1000000000" step="0.00000001" required placeholder="0.00"></label><label>Administrator note<textarea name="note" maxlength="500" required placeholder="Explain why this internal balance adjustment is being made"></textarea></label><button class="admin-action-button" type="submit">Post internal credit</button><small>Each credit is written atomically with a permanent wallet ledger entry and administrator audit record. One customer and one asset per credit.</small></form></section>`;
 }
 function userDetailMarkup(data) {
   const u=data.user||{};
@@ -142,6 +149,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Admin data request failed');
       if (section.id === 'overview') panel.innerHTML = overviewMarkup(result.counts);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
+      else if (section.id === 'wallet-credit') panel.innerHTML = walletCreditComposerMarkup(result.users || [], result.assets || []);
       else {
         let items = result.items || [];
         if (section.requestType) items = items.filter(item => item.type === section.requestType);
@@ -152,6 +160,41 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-admin-wallet-credit]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const payload = {
+      uid: String(data.get('uid') || '').trim(),
+      asset: String(data.get('asset') || '').trim(),
+      amount: Number(data.get('amount')),
+      note: String(data.get('note') || '').trim(),
+      requestId: crypto.randomUUID()
+    };
+    if (!payload.uid || !payload.asset || !Number.isFinite(payload.amount) || payload.amount <= 0 || payload.note.length < 3) {
+      notify('Choose a customer and asset, enter a valid amount, and explain the adjustment.');
+      return;
+    }
+    if (!window.confirm('Post ' + payload.amount + ' ' + payload.asset + ' as an INTERNAL balance adjustment for this customer? This is not a blockchain deposit or payout.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/wallet-credit', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), cache: 'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Internal wallet credit could not be posted');
+      notify('Internal credit recorded: ' + result.amount + ' ' + result.asset + '.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Internal wallet credit could not be posted.');
+      button.disabled = false;
+    }
+  });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-admin-notification]');
     if (!form) return;
