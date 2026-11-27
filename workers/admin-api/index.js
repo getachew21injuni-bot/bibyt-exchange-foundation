@@ -497,9 +497,14 @@ export default {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
     }
     if (url.pathname.startsWith("/support/")) {
-      const claims = await requireUser(request);
-      const result = await handleSupportUser(request, env, url, claims);
-      return json(result, 200, origin);
+      try {
+        const claims = await requireUser(request);
+        const result = await handleSupportUser(request, env, url, claims);
+        return json(result, 200, origin);
+      } catch (error) {
+        const status = error.status || (error.message?.includes("not found") ? 404 : 400);
+        return json({ success:false, error:error.message || "Support request failed" }, status, origin);
+      }
     }
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
