@@ -1064,3 +1064,5 @@ html,body{background:#0b0e11;color:#eaecef}
 .admin-user-detail h3{margin:14px 0 6px}.admin-user-detail h4{margin:18px 0 8px}
 .admin-detail-chip{display:inline-block;margin:3px;padding:6px 9px;border-radius:7px;background:var(--surface-2);font-size:11px}
 @media(max-width:620px){.admin-notification-composer form{grid-template-columns:1fr}.admin-notification-composer label:nth-last-of-type(1){grid-column:auto}}
+
+.admin-unread-tag{display:inline-block;margin-left:6px;padding:3px 6px;border-radius:5px;background:#b54747;color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em}
