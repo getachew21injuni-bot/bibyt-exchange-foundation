@@ -212,7 +212,7 @@ async function createDocument(env, collection, data) {
 }
 async function requireUser(request) {
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) { const e = new Error("Please sign in to contact support"); e.status = 401; throw e; }
   return verifyFirebaseToken(match[1]);
 }
@@ -223,7 +223,7 @@ async function createUserNotification(env, uid, title, message, relatedId) {
   });
 }
 async function handleSupportUser(request, env, url, claims) {
-  const path = url.pathname.replace(/\\/+$/, "");
+  const path = url.pathname.replace(/\/+$/, "");
   if (path === "/support/threads" && request.method === "GET") {
     const items = await listDocuments(env, "supportThreads", 200);
     return { success: true, items: items.filter(item => item.uid === claims.sub).sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
@@ -244,7 +244,7 @@ async function handleSupportUser(request, env, url, claims) {
     });
     return { success: true, thread };
   }
-  const match = path.match(/^\\/support\\/threads\\/([^/]+)(?:\\/messages)?$/);
+  const match = path.match(/^\/support\/threads\/([^/]+)(?:\/messages)?$/);
   if (match && request.method === "GET") {
     const id = decodeURIComponent(match[1]);
     const thread = await getDocument(env, "supportThreads", id);
@@ -252,7 +252,7 @@ async function handleSupportUser(request, env, url, claims) {
     const messages = (await listDocuments(env, "supportMessages", 500)).filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
     return { success: true, thread, messages };
   }
-  const messageMatch = path.match(/^\\/support\\/threads\\/([^/]+)\\/messages$/);
+  const messageMatch = path.match(/^\/support\/threads\/([^/]+)\/messages$/);
   if (messageMatch && request.method === "POST") {
     const id = decodeURIComponent(messageMatch[1]);
     const thread = await getDocument(env, "supportThreads", id);
