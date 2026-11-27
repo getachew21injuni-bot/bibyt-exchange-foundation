@@ -992,3 +992,18 @@ html,body{background:#0b0e11;color:#eaecef}
 .auth-switch{font-size:13px;margin:16px auto 0}
 .auth-privacy{font-size:12px!important;line-height:1.6!important}
 @media(max-width:480px){.auth-card{padding:25px 19px;max-height:94vh}.auth-name-grid{gap:9px}.auth-name-grid .auth-input{padding:11px 9px}}
+
+
+/* Identity verification document picker */
+.kyc-upload-field { display: grid; gap: 0.65rem; }
+.kyc-upload-drop {
+  display: grid; justify-items: center; gap: 0.55rem; padding: 1.35rem;
+  border: 1px dashed var(--border-color, rgba(190,160,90,.55)); border-radius: 12px;
+  background: rgba(190,160,90,.045); text-align: center; cursor: pointer;
+  transition: border-color .18s ease, background .18s ease;
+}
+.kyc-upload-drop:hover, .kyc-upload-drop.is-dragging {
+  border-color: var(--accent, #c6a45b); background: rgba(190,160,90,.10);
+}
+.kyc-upload-drop small { color: var(--muted, #929292); overflow-wrap: anywhere; }
+.kyc-upload-drop img { display: block; max-width: min(100%, 420px); max-height: 240px; object-fit: contain; border-radius: 8px; }

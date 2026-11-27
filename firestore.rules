@@ -24,11 +24,20 @@ service cloud.firestore {
         && (!('referralCode' in request.resource.data) || (request.resource.data.referralCode is string && request.resource.data.referralCode.size() <= 40))
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 254))
         && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 1000))
-        && (!('preferences' in request.resource.data) || request.resource.data.preferences is map);
+        && (!('preferences' in request.resource.data) || request.resource.data.preferences is map)
+        && (!('legalFirstName' in request.resource.data) || (request.resource.data.legalFirstName is string && request.resource.data.legalFirstName.size() <= 60))
+        && (!('legalLastName' in request.resource.data) || (request.resource.data.legalLastName is string && request.resource.data.legalLastName.size() <= 60))
+        && (!('dateOfBirth' in request.resource.data) || (request.resource.data.dateOfBirth is string && request.resource.data.dateOfBirth.size() <= 10))
+        && (!('countryOfResidence' in request.resource.data) || (request.resource.data.countryOfResidence is string && request.resource.data.countryOfResidence.size() <= 80))
+        && (!('addressLine1' in request.resource.data) || (request.resource.data.addressLine1 is string && request.resource.data.addressLine1.size() <= 120))
+        && (!('addressLine2' in request.resource.data) || (request.resource.data.addressLine2 is string && request.resource.data.addressLine2.size() <= 120))
+        && (!('city' in request.resource.data) || (request.resource.data.city is string && request.resource.data.city.size() <= 80))
+        && (!('region' in request.resource.data) || (request.resource.data.region is string && request.resource.data.region.size() <= 80))
+        && (!('postalCode' in request.resource.data) || (request.resource.data.postalCode is string && request.resource.data.postalCode.size() <= 20));
 
       allow update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'preferences'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'preferences', 'legalFirstName', 'legalLastName', 'dateOfBirth', 'countryOfResidence', 'addressLine1', 'addressLine2', 'city', 'region', 'postalCode'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
         && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 1000))

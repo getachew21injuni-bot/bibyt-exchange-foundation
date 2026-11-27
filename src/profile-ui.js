@@ -48,6 +48,48 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       </form>
     </section>
     <section class="account-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">ADDITIONAL INFORMATION</span><h2>Personal details</h2></div></div>
+      <form id="profileAdditionalForm" class="account-form">
+        <label>Legal first name<input class="trade-input" name="legalFirstName" maxlength="60" autocomplete="given-name" value="${esc(profile.legalFirstName || '')}" placeholder="As shown on your identity document"></label>
+        <label>Legal last name<input class="trade-input" name="legalLastName" maxlength="60" autocomplete="family-name" value="${esc(profile.legalLastName || '')}" placeholder="As shown on your identity document"></label>
+        <label>Date of birth<input class="trade-input" name="dateOfBirth" type="date" value="${esc(profile.dateOfBirth || '')}" max="${new Date().toISOString().slice(0,10)}"></label>
+        <label>Country of residence<input class="trade-input" name="countryOfResidence" maxlength="80" autocomplete="country-name" value="${esc(profile.countryOfResidence || '')}" placeholder="Enter your country"></label>
+        <label>Residential address<input class="trade-input" name="addressLine1" maxlength="120" autocomplete="address-line1" value="${esc(profile.addressLine1 || '')}" placeholder="Street address"></label>
+        <label>Apartment, suite or unit (optional)<input class="trade-input" name="addressLine2" maxlength="120" autocomplete="address-line2" value="${esc(profile.addressLine2 || '')}"></label>
+        <label>City / town<input class="trade-input" name="city" maxlength="80" autocomplete="address-level2" value="${esc(profile.city || '')}"></label>
+        <label>State / province / region<input class="trade-input" name="region" maxlength="80" autocomplete="address-level1" value="${esc(profile.region || '')}"></label>
+        <label>Postal / ZIP code<input class="trade-input" name="postalCode" maxlength="20" autocomplete="postal-code" value="${esc(profile.postalCode || '')}"></label>
+        <button class="button button-primary" type="submit">Save additional information</button>
+        <p id="profileAdditionalFeedback" class="account-feedback" role="status"></p>
+      </form>
+    </section>
+    <section class="account-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>Identity verification</h2></div><span class="account-status status-pending">Not submitted</span></div>
+      <p class="account-note">Your identity verification status</p>
+      <form id="identityVerificationForm" class="account-form">
+        <p>Enter your details exactly as shown on your identity document. You can choose an image or drag it into each box to check the selected file.</p>
+        <div class="metric-line"><span>Verification status</span><strong id="kycCurrentStatus">Not submitted</strong></div>
+        <p id="kycAdminFeedback" class="account-feedback" role="status" hidden></p>
+        <label>Full legal name<input class="trade-input" name="legalFullName" maxlength="140" autocomplete="name" required placeholder="As shown on your identity document"></label>
+        <label>Country of issue<input class="trade-input" name="countryOfIssue" maxlength="80" autocomplete="country-name" required placeholder="Enter country that issued your document"></label>
+        <label>Document type<select class="trade-input" name="documentType" required><option value="">Select document type</option><option value="national_id">National ID</option><option value="passport">Passport</option><option value="driving_licence">Driving licence</option><option value="residence_permit">Residence permit</option></select></label>
+        <label>Document number<input class="trade-input" name="documentNumber" maxlength="80" autocomplete="off" required placeholder="Enter document number"></label>
+        <label class="kyc-upload-field">Front of ID
+          <span class="kyc-upload-drop" data-kyc-drop="front"><strong>Drag image here or tap to choose</strong><small id="kycFrontName">No image selected</small><img id="kycFrontPreview" alt="Front of identity document preview" hidden></span>
+          <input id="kycFrontFile" name="frontDocument" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" class="button button-outline" data-kyc-choose="front">Choose front image</button>
+        </label>
+        <label class="kyc-upload-field">Back of ID
+          <span class="kyc-upload-drop" data-kyc-drop="back"><strong>Drag image here or tap to choose</strong><small id="kycBackName">No image selected</small><img id="kycBackPreview" alt="Back of identity document preview" hidden></span>
+          <input id="kycBackFile" name="backDocument" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" class="button button-outline" data-kyc-choose="back">Choose back image</button>
+        </label>
+        <p class="account-note">Both ID images will be uploaded privately and can only be opened by authorized administrators. Do not submit identity documents until secure document storage is activated.</p>
+        <button class="button button-primary" type="submit" disabled>Submit identity details</button>
+        <p id="kycSubmissionFeedback" class="account-feedback" role="status">Secure document submission is not active yet. Your selected files remain on this device and are not uploaded or saved.</p>
+      </form>
+    </section>
+    <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">PRIVACY</span><h2>Privacy & visibility</h2></div></div>
       <form id="profilePreferencesForm" class="account-form">
         ${toggle('showProfile','Public profile visibility','Keep disabled to keep your profile private.',pref.privacy.showProfile)}
@@ -123,6 +165,45 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       })
     })
   }
+  // KYC file selection is local-only until private document storage and admin-only access are deployed.
+  const kycFiles = { front: null, back: null }
+  const showKycFile = (side, file) => {
+    const feedback = document.querySelector('#kycSubmissionFeedback')
+    if (!file) return
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      feedback.textContent = 'Choose a JPG, PNG or WebP image no larger than 8 MB.'
+      return
+    }
+    kycFiles[side] = file
+    const name = document.querySelector(side === 'front' ? '#kycFrontName' : '#kycBackName')
+    const preview = document.querySelector(side === 'front' ? '#kycFrontPreview' : '#kycBackPreview')
+    if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl)
+    const objectUrl = URL.createObjectURL(file)
+    preview.dataset.objectUrl = objectUrl
+    preview.src = objectUrl
+    preview.hidden = false
+    name.textContent = file.name
+    feedback.textContent = 'Files selected on this device only. Secure submission is not active, so nothing has been uploaded.'
+  }
+  for (const side of ['front','back']) {
+    const input = document.querySelector(side === 'front' ? '#kycFrontFile' : '#kycBackFile')
+    document.querySelector(`[data-kyc-choose="${side}"]`)?.addEventListener('click', () => input?.click())
+    input?.addEventListener('change', event => showKycFile(side, event.target.files?.[0]))
+    const drop = document.querySelector(`[data-kyc-drop="${side}"]`)
+    drop?.addEventListener('click', () => input?.click())
+    drop?.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('is-dragging') })
+    drop?.addEventListener('dragleave', () => drop.classList.remove('is-dragging'))
+    drop?.addEventListener('drop', event => {
+      event.preventDefault()
+      drop.classList.remove('is-dragging')
+      showKycFile(side, event.dataTransfer?.files?.[0])
+    })
+  }
+  document.querySelector('#identityVerificationForm')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const feedback = document.querySelector('#kycSubmissionFeedback')
+    feedback.textContent = 'Identity submission is not available yet. Your documents have not been uploaded or submitted.'
+  })
   document.querySelector('#profilePhotoFile')?.addEventListener('change', async event => {
     const file = event.target.files?.[0]
     if (!file) return
@@ -158,6 +239,22 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       await updateDoc(userRef(), { displayName: name, phone })
       feedback.textContent = 'Profile details saved.'; await onSaved()
     } catch (error) { feedback.textContent = error.message || 'Could not save profile.' }
+    finally { button.disabled = false }
+  })
+  document.querySelector('#profileAdditionalForm')?.addEventListener('submit', async event => {
+    event.preventDefault()
+    const form = event.currentTarget, data = new FormData(form), feedback = document.querySelector('#profileAdditionalFeedback'), button = form.querySelector('button[type="submit"]')
+    button.disabled = true
+    try {
+      const fields = ['legalFirstName','legalLastName','dateOfBirth','countryOfResidence','addressLine1','addressLine2','city','region','postalCode']
+      const details = Object.fromEntries(fields.map(key => [key, String(data.get(key) || '').trim()]))
+      const limits = { legalFirstName:60, legalLastName:60, countryOfResidence:80, addressLine1:120, addressLine2:120, city:80, region:80, postalCode:20 }
+      for (const [key, max] of Object.entries(limits)) if (details[key].length > max) throw new Error('Please shorten one of the personal information fields.')
+      if (details.dateOfBirth && (Number.isNaN(Date.parse(details.dateOfBirth)) || details.dateOfBirth > new Date().toISOString().slice(0,10))) throw new Error('Enter a valid date of birth.')
+      await updateDoc(userRef(), details)
+      feedback.textContent = 'Additional personal information saved.'
+      await onSaved()
+    } catch (error) { feedback.textContent = error.message || 'Could not save additional information.' }
     finally { button.disabled = false }
   })
   document.querySelector('#profilePreferencesForm')?.addEventListener('submit', async event => {
