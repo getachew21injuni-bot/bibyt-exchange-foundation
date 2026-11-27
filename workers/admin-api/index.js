@@ -218,8 +218,15 @@ async function requireUser(request) {
 }
 async function createUserNotification(env, uid, title, message, relatedId) {
   return createDocument(env, "notifications", {
-    uid, title, message, type: "support", read: false,
+    uid, title, body: message, message, type: "support", read: false,
     relatedId: relatedId || "", createdAt: new Date().toISOString()
+  });
+}
+async function createUserActivity(env, uid, type, description, details = {}) {
+  if (!uid) return null;
+  return createDocument(env, "userActivity", {
+    uid, type, description: String(description || "").slice(0, 240),
+    details, createdAt: new Date().toISOString()
   });
 }
 async function handleSupportUser(request, env, url, claims) {
@@ -397,6 +404,30 @@ async function handleAdmin(request, env, url, admin) {
   if (request.method === "POST") {
     const body = await readBody(request);
     let match;
+    if (path === "/admin/notifications") {
+      const title = String(body.title || "").trim().slice(0,120);
+      const message = String(body.message || "").trim().slice(0,4000);
+      const uid = String(body.uid || "").trim();
+      const audience = body.audience === "all" ? "all" : "user";
+      if (!title || !message) throw new Error("Enter a notification title and message");
+      let recipients;
+      if (audience === "all") recipients = (await listAuthUsers(env)).filter(user => !user.disabled).map(user => user.uid);
+      else {
+        if (!uid) throw new Error("Choose a registered user");
+        const target = await getDocument(env,"users",uid);
+        const authUser = (await listAuthUsers(env)).find(user => user.uid === uid);
+        if (!authUser || authUser.disabled) throw new Error("The selected customer account is unavailable");
+        recipients = [uid];
+      }
+      if (!recipients.length) throw new Error("No eligible recipients were found");
+      if (recipients.length > 1000) throw new Error("Audience is too large for one notification batch");
+      const createdAt = new Date().toISOString();
+      for (const recipient of recipients) {
+        await createDocument(env,"notifications",{uid:recipient,title,body:message,message,type:"admin",read:false,createdAt,createdBy:admin.uid});
+      }
+      await createAudit(env,admin.uid,"notification.sent",audience === "all" ? "all-users" : uid,{recipientCount:recipients.length,title});
+      return {success:true,recipientCount:recipients.length};
+    }
     const supportReplyMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/messages$/);
     if (supportReplyMatch) {
       const id = decodeURIComponent(supportReplyMatch[1]);
@@ -408,7 +439,8 @@ async function handleAdmin(request, env, url, admin) {
       const saved = await createDocument(env, "supportMessages", { threadId:id, uid:thread.uid, senderUid:admin.uid, senderRole:"admin", message, createdAt:now, edited:false });
       await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"admin", status:"pending" });
       await createUserNotification(env, thread.uid, "BIBYT Support replied", message.slice(0,240), id);
-      await createAudit(env, admin.uid, "support.reply_sent", id, {});
+      await createAudit(env, admin.uid, "support.reply_sent", id, { uid:thread.uid });
+      await createUserActivity(env, thread.uid, "support_reply", "BIBYT Support replied to your conversation", { threadId:id });
       return { success:true, message:saved };
     }
     const supportEditMatch = path.match(/^\/admin\/support-messages\/([^/]+)\/edit$/);
@@ -439,6 +471,7 @@ async function handleAdmin(request, env, url, admin) {
         accountStatus: body.status, adminUpdatedAt: new Date().toISOString(), adminUpdatedBy: admin.uid
       });
       await createAudit(env, admin.uid, "user.status_changed", uid, { status: body.status });
+      await createUserActivity(env, uid, "account_status", "Account status changed to " + body.status, { status:body.status, actorUid:admin.uid });
       return { success: true, uid, status: body.status };
     }
     if ((match = path.match(/^\/admin\/wallet-requests\/([^/]+)\/review$/))) {
@@ -455,6 +488,7 @@ async function handleAdmin(request, env, url, admin) {
         adminNote: String(body.adminNote || "").slice(0, 500)
       });
       await createAudit(env, admin.uid, "wallet_request.rejected", id, { uid: current.uid, type: current.type });
+      await createUserActivity(env, current.uid, "wallet_request", (current.type || "Wallet") + " request rejected", { requestId:id, type:current.type });
       return { success: true, id, status: "rejected" };
     }
     if ((match = path.match(/^\/admin\/kyc-requests\/([^/]+)\/review$/))) {
@@ -467,6 +501,7 @@ async function handleAdmin(request, env, url, admin) {
         adminNote: String(body.adminNote || "").slice(0, 500)
       });
       await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
+      await createUserActivity(env, current.uid, "kyc_review", "KYC status changed to " + body.status, { requestId:id, status:body.status });
       return { success: true, id, status: body.status };
     }
     if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/status$/))) {
