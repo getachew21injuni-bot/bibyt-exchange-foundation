@@ -1,38 +1,58 @@
+const API = 'https://bibyt-admin-api.getachew21inj-uni.workers.dev';
+
 const sections = [
-  { id: 'overview', label: 'Overview', icon: '◫', title: 'Admin overview', endpoint: '/admin/overview' },
-  { id: 'users', label: 'Users', icon: '♙', title: 'User accounts', endpoint: '/admin/users' },
-  { id: 'wallets', label: 'Wallets', icon: '▣', title: 'Wallet balances', endpoint: '/admin/wallets' },
-  { id: 'deposits', label: 'Deposits & withdrawals', icon: '↓', title: 'Wallet requests', endpoint: '/admin/wallet-requests' },
-  { id: 'kyc', label: 'KYC approvals', icon: '◇', title: 'KYC requests', endpoint: '/admin/kyc-requests' },
-  { id: 'support', label: 'Support', icon: '✉', title: 'Support threads', endpoint: '/admin/support-threads' },
-  { id: 'trades', label: 'Trades', icon: '⌁', title: 'Trade activity', endpoint: '/admin/trades' },
-  { id: 'ledger', label: 'Trade ledger', icon: '▤', title: 'Trade ledger', endpoint: '/admin/trade-ledger' },
-  { id: 'audit', label: 'Audit log', icon: '◷', title: 'Admin audit log', endpoint: '/admin/audit-logs' }
+  { id: 'overview', label: 'Dashboard', icon: '◉', title: 'Dashboard Overview', endpoint: '/admin/overview', description: 'Live platform summary and quick access to administration tools.' },
+  { id: 'users', label: 'Users', icon: '♟', title: 'User Accounts', endpoint: '/admin/users', description: 'Review registered accounts and manage account status.' },
+  { id: 'login-history', label: 'Login History', icon: '◴', title: 'Login History', description: 'A dedicated login-event history connection is not enabled yet.' },
+  { id: 'activity', label: 'User Activity', icon: '◷', title: 'User Activity', description: 'A dedicated user-activity event feed is not enabled yet.' },
+  { id: 'notifications', label: 'Notifications', icon: '♧', title: 'Notifications', description: 'Notification delivery and audience controls will be connected here.' },
+  { id: 'kyc', label: 'KYC', icon: '▣', title: 'KYC Submissions', endpoint: '/admin/kyc-requests', description: 'Review identity-verification submissions.' },
+  { id: 'email', label: 'Email', icon: '✉', title: 'Email Center', description: 'Email templates, drafts and delivery controls will be connected here.' },
+  { id: 'analytics', label: 'Analytics', icon: '◔', title: 'Platform Analytics', description: 'Platform analytics and reporting will be connected here.' },
+  { id: 'deposits', label: 'Deposits', icon: '↓', title: 'Deposit Requests', endpoint: '/admin/wallet-requests', requestType: 'deposit', description: 'Review incoming deposit requests and their verification status.' },
+  { id: 'withdrawals', label: 'Withdrawals', icon: '↑', title: 'Withdrawal Requests', endpoint: '/admin/wallet-requests', requestType: 'withdrawal', description: 'Review withdrawal requests and payout status.' },
+  { id: 'transfers', label: 'Internal Transfers', icon: '⇄', title: 'Internal Transfers', description: 'Internal transfer history and controls will be connected here.' },
+  { id: 'addresses', label: 'Addresses', icon: '▰', title: 'Wallet Addresses', description: 'Deposit-address management and network settings will be connected here.' },
+  { id: 'trades', label: 'Trades', icon: '⌁', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review user trade records and their current status.' },
+  { id: 'brokerage', label: 'Brokerage', icon: '▤', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '⚖', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
+  { id: 'assets', label: 'Assets', icon: '◈', title: 'Coin Assets & Wallets', endpoint: '/admin/wallets', description: 'View recorded internal wallet balances and reserved amounts.' },
+  { id: 'support', label: 'Support', icon: '☏', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Review and update customer support threads.' },
+  { id: 'settings', label: 'Settings', icon: '⚙', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
+  { id: 'ledger', label: 'Trade Ledger', icon: '▣', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
+  { id: 'audit', label: 'Audit Log', icon: '◷', title: 'Administrator Audit Log', endpoint: '/admin/audit-logs', description: 'Review recorded administrator actions.' }
 ];
+
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-US',{maximumFractionDigits:8}) : '—';
 const date = value => value ? esc(String(value).replace('T',' ').replace('Z',' UTC')) : '—';
 
 function overviewMarkup(counts = {}) {
   const cards = [
-    ['Registered users', counts.users],
-    ['Pending deposits', counts.pendingDeposits],
-    ['Pending withdrawals', counts.pendingWithdrawals],
+    ['Saved User Profiles', counts.users],
+    ['Pending Deposits', counts.pendingDeposits],
+    ['Pending Withdrawals', counts.pendingWithdrawals],
     ['Pending KYC', counts.pendingKyc],
-    ['Open support threads', counts.openSupport],
-    ['Active trades', counts.activeTrades]
+    ['Open Support', counts.openSupport],
+    ['Active Trades', counts.activeTrades]
   ];
-  return `<div class="admin-metric-grid">${cards.map(([label,value]) => `<article class="admin-metric"><span>${label}</span><strong>${value ?? '—'}</strong><small>Live Firestore records (first 100 per collection)</small></article>`).join('')}</div>
-    <div class="admin-safe-note"><strong>Protected administrator workspace</strong><span>All requests are authenticated by Firebase and re-authorized by the Cloudflare server against the enabled admins/{uid} document. Sensitive wallet approvals remain locked until verification and settlement services are connected.</span></div>`;
+  const quick = [
+    ['users','♟','Users'],['activity','◷','User Activity'],['assets','◈','Manage Assets'],
+    ['withdrawals','↑','Withdrawals'],['transfers','⇄','Transfers'],['audit','◴','History']
+  ];
+  return `<section class="bibyt-admin-quick"><div class="bibyt-admin-block-title"><div><span class="eyebrow">QUICK ACTIONS</span><h3>Open a section with one click</h3></div></div><div class="bibyt-admin-quick-grid">${quick.map(([id,icon,label])=>`<button type="button" class="bibyt-admin-quick-button" data-admin-tab="${id}"><span>${icon}</span><strong>${label}</strong></button>`).join('')}</div></section>
+    <div class="admin-metric-grid">${cards.map(([label,value]) => `<article class="admin-metric"><span>${label}</span><strong>${value ?? '—'}</strong><small>Live records returned by BIBYT services</small></article>`).join('')}</div>
+    <div class="admin-safe-note"><strong>Live administration connection</strong><span>Counts are read from BIBYT services. Wallet requests and balances are internal records; a displayed request or balance is not proof of on-chain funds or completed payout.</span></div>`;
 }
+
 function rowsMarkup(section, items = []) {
   if (!items.length) return '<p class="wallet-helper">No records found in this collection.</p>';
   const row = item => {
     if (section === 'users') return `<tr><td><strong>${esc(item.displayName || item.email || 'User')}</strong><small>${esc(item.id)}</small></td><td>${esc(item.email || 'Email not stored in profile')}</td><td>${esc(item.accountStatus || 'active')}</td><td><button class="admin-action-button" data-admin-action="user-status" data-uid="${esc(item.id)}" data-status="${item.accountStatus === 'suspended' ? 'active' : 'suspended'}">${item.accountStatus === 'suspended' ? 'Reactivate' : 'Suspend'}</button></td></tr>`;
-    if (section === 'deposits') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small></td><td>${esc(item.status)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
+    if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small></td><td>${esc(item.status)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
     if (section === 'kyc') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td>${esc(item.subject || 'Support request')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
-    if (section === 'wallets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${fmt(item.balance)} USDT</td><td>${fmt(item.reserved)} USDT</td><td>${date(item.updatedAt)}</td></tr>`;
+    if (section === 'assets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${fmt(item.balance)} USDT</td><td>${fmt(item.reserved)} USDT</td><td>${date(item.updatedAt)}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
     if (section === 'ledger') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td>${esc(item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
     return `<tr><td>${esc(item.action)}</td><td><small>${esc(item.actorUid)}</small></td><td>${esc(item.targetId)}</td><td>${date(item.createdAt)}</td></tr>`;
@@ -40,9 +60,10 @@ function rowsMarkup(section, items = []) {
   const heads = {
     users: ['User','Email','Account status','Actions'],
     deposits: ['Type','Amount','User / network','Status','Review'],
+    withdrawals: ['Type','Amount','User / network','Status','Review'],
     kyc: ['User','Status','Submitted','Review'],
     support: ['Subject','User','Status','Actions'],
-    wallets: ['User UID','Balance','Reserved','Updated'],
+    assets: ['User UID','Balance','Reserved','Updated'],
     trades: ['User UID','Asset / side','Amount','Status','Result'],
     ledger: ['User UID','Entry type','Amount','Reference','Created'],
     audit: ['Action','Administrator','Target','Created']
@@ -50,21 +71,25 @@ function rowsMarkup(section, items = []) {
   return `<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${items.map(row).join('')}</tbody></table></div>`;
 }
 
+function placeholderMarkup(section) {
+  return `<section class="bibyt-admin-placeholder"><span class="bibyt-admin-placeholder-icon">${section.icon}</span><span class="eyebrow">SECTION ADDED</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Navigation is ready · Data connection is next</div><p class="bibyt-admin-placeholder-note">This section is intentionally not connected to customer records or account-changing actions yet. We will connect and test it against the correct BIBYT data source before enabling changes.</p></section>`;
+}
+
 export function renderAdminView(user, active = 'overview') {
   const selected = sections.find(s => s.id === active) || sections[0];
   const email = esc(user?.email || 'Authorized administrator');
-  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}"><span>${s.icon}</span>${s.label}</button>`).join('');
+  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}"><span>${s.icon}</span>${s.label}</button>`).join('');
   const initial = selected.id === 'overview'
     ? '<div id="adminDataPanel"><p class="wallet-helper">Loading live administrator summary…</p></div>'
     : '<div id="adminDataPanel"><p class="wallet-helper">Loading protected records…</p></div>';
   return `
-    <section class="admin-console">
-      <header class="admin-header"><div><span class="eyebrow">BIBYT CONTROL CENTER</span><h1>Administration</h1><p>Manage platform operations from one protected workspace.</p></div><div class="admin-identity"><span class="admin-avatar">A</span><span><strong>Administrator</strong><small>${email}</small></span><span class="admin-access-pill">AUTHORIZED</span></div></header>
-      <div class="admin-layout">
-        <aside class="admin-sidebar"><div class="admin-sidebar-label">WORKSPACE</div>${nav}<div class="admin-sidebar-foot"><span class="admin-secure-dot"></span> Server-verified admin session</div></aside>
-        <div class="admin-main"><div class="admin-section-heading"><div><span class="eyebrow">CONTROL PANEL</span><h2>${selected.title}</h2><p>Live protected data from BIBYT Firebase.</p></div><button type="button" class="admin-action-button" id="adminRefresh">Refresh</button></div>${initial}</div>
+    <section class="admin-console bibyt-admin-console">
+      <header class="admin-header"><div><span class="eyebrow">BIBYT ADMIN CONTROL CENTER</span><h1>Dashboard</h1><p>Manage BIBYT platform operations from one protected workspace.</p></div><div class="admin-identity"><span class="admin-avatar">B</span><span><strong>Administrator</strong><small>${email}</small></span><span class="admin-access-pill">AUTHORIZED</span></div></header>
+      <div class="admin-layout bibyt-admin-layout">
+        <aside class="admin-sidebar bibyt-admin-sidebar"><div class="admin-sidebar-label">ADMINISTRATION</div>${nav}<div class="admin-sidebar-foot"><span class="admin-secure-dot"></span> Server-verified admin session</div></aside>
+        <div class="admin-main"><div class="admin-section-heading"><div><span class="eyebrow">CONTROL PANEL</span><h2>${selected.title}</h2><p>${esc(selected.description || 'Live protected data from BIBYT services.')}</p></div><button type="button" class="admin-action-button" id="adminRefresh">↻ Refresh</button></div>${initial}</div>
       </div>
-      <p class="admin-footer-note">Every administrative operation is authenticated and recorded. Deposit approval and withdrawal payout remain disabled until chain verification and secure signing are connected.</p>
+      <p class="admin-footer-note">Administrative actions are server-authorized. Deposit approval and withdrawal payout remain locked until their verification and settlement services are connected.</p>
     </section>`;
 }
 
@@ -73,19 +98,29 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   root.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click', () => onTab(button.dataset.adminTab)));
   const panel = root.querySelector('#adminDataPanel');
   const refresh = root.querySelector('#adminRefresh');
-  const section = sections.find(s => s.id === (root.querySelector('[data-admin-tab].active')?.dataset.adminTab || 'overview')) || sections[0];
+  const section = sections.find(s => s.id === (root.querySelector('.admin-nav-item.active')?.dataset.adminTab || 'overview')) || sections[0];
   const load = async () => {
     if (!panel) return;
+    if (!section.endpoint) {
+      panel.innerHTML = placeholderMarkup(section);
+      if (refresh) refresh.disabled = true;
+      return;
+    }
     refresh && (refresh.disabled = true);
     panel.innerHTML = '<p class="wallet-helper">Loading protected Firebase records…</p>';
     try {
       const token = await getToken();
-      const response = await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev' + section.endpoint, {
+      const response = await fetch(API + section.endpoint, {
         headers: { Authorization: 'Bearer ' + token }, cache: 'no-store'
       });
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Admin data request failed');
-      panel.innerHTML = section.id === 'overview' ? overviewMarkup(result.counts) : rowsMarkup(section.id, result.items || []);
+      if (section.id === 'overview') panel.innerHTML = overviewMarkup(result.counts);
+      else {
+        let items = result.items || [];
+        if (section.requestType) items = items.filter(item => item.type === section.requestType);
+        panel.innerHTML = rowsMarkup(section.id, items);
+      }
     } catch (error) {
       panel.innerHTML = `<p class="auth-error">${esc(error.message || 'Could not load administrator data.')}</p>`;
     } finally { refresh && (refresh.disabled = false); }
@@ -109,7 +144,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       else if (action === 'wallet-reject') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'rejected' }; }
       else if (action === 'kyc-review') { endpoint = `/admin/kyc-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: button.dataset.status }; }
       else { endpoint = `/admin/support-threads/${encodeURIComponent(button.dataset.id)}/status`; body = { status: button.dataset.status }; }
-      const response = await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev' + endpoint, {
+      const response = await fetch(API + endpoint, {
         method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify(body), cache: 'no-store'
       });
