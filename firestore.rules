@@ -5,9 +5,9 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow list: if false;
 
-      // Registration writes the user's basic profile immediately after Firebase
-      // Authentication creates the account. Accept both the Timestamp used by
-      // auth.js and the ISO string used by loadMyProfile() for legacy profiles.
+      // Email, Google and phone registration all create this profile after
+      // Firebase Authentication creates the account. Older profiles may use
+      // an ISO string; new registration writes a Firestore Timestamp.
       allow create: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly([
@@ -16,16 +16,8 @@ service cloud.firestore {
         ])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
-        && request.resource.data.createdAt is timestamp
-          || request.auth != null
-          && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly([
-            'firstName', 'lastName', 'displayName', 'phone',
-            'referralCode', 'email', 'photoURL', 'createdAt', 'preferences'
-          ])
-          && request.resource.data.displayName is string
-          && request.resource.data.displayName.size() <= 80
-          && request.resource.data.createdAt is string
+        && (request.resource.data.createdAt is timestamp
+          || request.resource.data.createdAt is string)
         && (!('firstName' in request.resource.data) || (request.resource.data.firstName is string && request.resource.data.firstName.size() <= 60))
         && (!('lastName' in request.resource.data) || (request.resource.data.lastName is string && request.resource.data.lastName.size() <= 60))
         && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
