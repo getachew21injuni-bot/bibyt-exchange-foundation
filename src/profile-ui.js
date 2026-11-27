@@ -48,6 +48,28 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       </form>
     </section>
     <section class="account-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">ADDITIONAL INFORMATION</span><h2>Personal details</h2></div></div>
+      <form id="profileAdditionalForm" class="account-form">
+        <label>Legal first name<input class="trade-input" name="legalFirstName" maxlength="60" autocomplete="given-name" value="${esc(profile.legalFirstName || '')}" placeholder="As shown on your identity document"></label>
+        <label>Legal last name<input class="trade-input" name="legalLastName" maxlength="60" autocomplete="family-name" value="${esc(profile.legalLastName || '')}" placeholder="As shown on your identity document"></label>
+        <label>Date of birth<input class="trade-input" name="dateOfBirth" type="date" value="${esc(profile.dateOfBirth || '')}" max="${new Date().toISOString().slice(0,10)}"></label>
+        <label>Country of residence<input class="trade-input" name="countryOfResidence" maxlength="80" autocomplete="country-name" value="${esc(profile.countryOfResidence || '')}" placeholder="Enter your country"></label>
+        <label>Residential address<input class="trade-input" name="addressLine1" maxlength="120" autocomplete="address-line1" value="${esc(profile.addressLine1 || '')}" placeholder="Street address"></label>
+        <label>Apartment, suite or unit (optional)<input class="trade-input" name="addressLine2" maxlength="120" autocomplete="address-line2" value="${esc(profile.addressLine2 || '')}"></label>
+        <label>City / town<input class="trade-input" name="city" maxlength="80" autocomplete="address-level2" value="${esc(profile.city || '')}"></label>
+        <label>State / province / region<input class="trade-input" name="region" maxlength="80" autocomplete="address-level1" value="${esc(profile.region || '')}"></label>
+        <label>Postal / ZIP code<input class="trade-input" name="postalCode" maxlength="20" autocomplete="postal-code" value="${esc(profile.postalCode || '')}"></label>
+        <button class="button button-primary" type="submit">Save additional information</button>
+        <p id="profileAdditionalFeedback" class="account-feedback" role="status"></p>
+      </form>
+    </section>
+    <section class="account-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>KYC verification</h2></div><span class="account-status status-pending">Not submitted</span></div>
+      <p class="account-note">Complete your personal details first. Identity document submission will be enabled after BIBYT's private document storage and access controls have been verified.</p>
+      <div class="metric-line"><span>Verification status</span><strong>Not submitted</strong></div>
+      <div class="metric-line"><span>Accepted document types</span><strong>Passport · National ID · Driving licence</strong></div>
+    </section>
+    <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">PRIVACY</span><h2>Privacy & visibility</h2></div></div>
       <form id="profilePreferencesForm" class="account-form">
         ${toggle('showProfile','Public profile visibility','Keep disabled to keep your profile private.',pref.privacy.showProfile)}
@@ -158,6 +180,22 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       await updateDoc(userRef(), { displayName: name, phone })
       feedback.textContent = 'Profile details saved.'; await onSaved()
     } catch (error) { feedback.textContent = error.message || 'Could not save profile.' }
+    finally { button.disabled = false }
+  })
+  document.querySelector('#profileAdditionalForm')?.addEventListener('submit', async event => {
+    event.preventDefault()
+    const form = event.currentTarget, data = new FormData(form), feedback = document.querySelector('#profileAdditionalFeedback'), button = form.querySelector('button[type="submit"]')
+    button.disabled = true
+    try {
+      const fields = ['legalFirstName','legalLastName','dateOfBirth','countryOfResidence','addressLine1','addressLine2','city','region','postalCode']
+      const details = Object.fromEntries(fields.map(key => [key, String(data.get(key) || '').trim()]))
+      const limits = { legalFirstName:60, legalLastName:60, countryOfResidence:80, addressLine1:120, addressLine2:120, city:80, region:80, postalCode:20 }
+      for (const [key, max] of Object.entries(limits)) if (details[key].length > max) throw new Error('Please shorten one of the personal information fields.')
+      if (details.dateOfBirth && (Number.isNaN(Date.parse(details.dateOfBirth)) || details.dateOfBirth > new Date().toISOString().slice(0,10))) throw new Error('Enter a valid date of birth.')
+      await updateDoc(userRef(), details)
+      feedback.textContent = 'Additional personal information saved.'
+      await onSaved()
+    } catch (error) { feedback.textContent = error.message || 'Could not save additional information.' }
     finally { button.disabled = false }
   })
   document.querySelector('#profilePreferencesForm')?.addEventListener('submit', async event => {
