@@ -399,8 +399,8 @@ async function handleAdmin(request, env, url, admin) {
     return {success:true,items:items.slice(0,500)};
   }
   if (path === "/admin/notifications" && request.method === "GET") {
-    const items=await listDocuments(env,"notifications",500);
-    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))};
+    const [items, users]=await Promise.all([listDocuments(env,"notifications",500),listAuthUsers(env)]);
+    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))),users:users.filter(user=>!user.disabled).map(user=>({uid:user.uid,email:user.email,displayName:user.displayName}))};
   }
   const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
   if(userDetailMatch&&request.method==="GET"){
