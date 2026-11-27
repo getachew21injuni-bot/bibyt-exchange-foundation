@@ -243,13 +243,21 @@ async function handleSupportUser(request, env, url, claims) {
     const now = new Date().toISOString();
     const thread = await createDocument(env, "supportThreads", {
       uid: claims.sub, subject, status: "open", createdAt: now, updatedAt: now,
-      lastMessage: message.slice(0,240), lastSender: "user"
+      lastMessage: message.slice(0,240), lastSender: "user", unreadByAdmin: true, unreadByUser: false
     });
     await createDocument(env, "supportMessages", {
       threadId: thread.id, uid: claims.sub, senderUid: claims.sub,
       senderRole: "user", message, createdAt: now, edited: false
     });
+    await createUserActivity(env, claims.sub, "support_message", "You opened a support conversation", { threadId:thread.id });
     return { success: true, thread };
+  }
+  const readMatch = path.match(/^\/support\/threads\/([^/]+)\/read$/);
+  if (readMatch && request.method === "POST") {
+    const id=decodeURIComponent(readMatch[1]), thread=await getDocument(env,"supportThreads",decodeURIComponent(readMatch[1]));
+    if(!thread||thread.uid!==claims.sub){const e=new Error("Support conversation not found");e.status=404;throw e;}
+    await patchDocument(env,"supportThreads",id,{unreadByUser:false});
+    return {success:true,read:true};
   }
   const match = path.match(/^\/support\/threads\/([^/]+)(?:\/messages)?$/);
   if (match && request.method === "GET") {
@@ -268,7 +276,8 @@ async function handleSupportUser(request, env, url, claims) {
     if (!message) throw new Error("Enter a message");
     const now = new Date().toISOString();
     const saved = await createDocument(env, "supportMessages", { threadId:id, uid:claims.sub, senderUid:claims.sub, senderRole:"user", message, createdAt:now, edited:false });
-    await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"user", status:"open" });
+    await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"user", status:"open", unreadByAdmin:true, unreadByUser:false });
+    await createUserActivity(env, claims.sub, "support_message", "You sent a support message", { threadId:id });
     return { success:true, message:saved };
   }
   const e = new Error("Support endpoint not found"); e.status = 404; throw e;
@@ -470,6 +479,14 @@ async function handleAdmin(request, env, url, admin) {
   if (request.method === "POST") {
     const body = await readBody(request);
     let match;
+    const supportReadMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/read$/);
+    if (supportReadMatch) {
+      const id=decodeURIComponent(supportReadMatch[1]);
+      const thread=await getDocument(env,"supportThreads",id);
+      if(!thread){const e=new Error("Support conversation not found");e.status=404;throw e;}
+      await patchDocument(env,"supportThreads",id,{unreadByAdmin:false});
+      return {success:true,read:true};
+    }
     if (path === "/admin/notifications") {
       const title = String(body.title || "").trim().slice(0,120);
       const message = String(body.message || "").trim().slice(0,4000);
@@ -503,7 +520,7 @@ async function handleAdmin(request, env, url, admin) {
       if (!message) throw new Error("Enter a reply");
       const now = new Date().toISOString();
       const saved = await createDocument(env, "supportMessages", { threadId:id, uid:thread.uid, senderUid:admin.uid, senderRole:"admin", message, createdAt:now, edited:false });
-      await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"admin", status:"pending" });
+      await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"admin", status:"pending", unreadByAdmin:false, unreadByUser:true });
       await createUserNotification(env, thread.uid, "BIBYT Support replied", message.slice(0,240), id);
       await createAudit(env, admin.uid, "support.reply_sent", id, { uid:thread.uid });
       await createUserActivity(env, thread.uid, "support_reply", "BIBYT Support replied to your conversation", { threadId:id });
