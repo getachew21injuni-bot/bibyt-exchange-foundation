@@ -731,6 +731,32 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
     }
+    if (url.pathname === "/wallet/me" && request.method === "GET") {
+      try {
+        const claims = await requireUser(request);
+        const [wallets, ledger] = await Promise.all([
+          listDocuments(env, "wallets", 10000),
+          listDocuments(env, "walletLedger", 10000)
+        ]);
+        const holdings = wallets.filter(item => item.uid === claims.sub).map(item => ({
+          asset: String(item.asset || item.coin || "").toUpperCase(),
+          balance: Number(item.balance ?? item.available ?? item.total ?? 0),
+          reserved: Number(item.reserved ?? 0),
+          updatedAt: item.updatedAt || null
+        })).filter(item => item.asset && Number.isFinite(item.balance) && Number.isFinite(item.reserved));
+        const transactions = ledger.filter(item => item.uid === claims.sub)
+          .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+          .slice(0, 50).map(item => ({
+            id: item.id, entryType: item.entryType || "wallet_adjustment",
+            asset: item.asset, amount: item.amount, status: "posted",
+            createdAt: item.createdAt
+          }));
+        return json({ success: true, holdings, transactions }, 200, origin);
+      } catch (error) {
+        const status = error.status || 400;
+        return json({ success: false, error: error.message || "Wallet could not be loaded" }, status, origin);
+      }
+    }
     if (url.pathname.startsWith("/support/")) {
       try {
         const claims = await requireUser(request);
