@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, updateProfile, GoogleAuthProvider, signInWithPopup, RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth'
 import { getFirestore, doc, setDoc, serverTimestamp } from 'firebase/firestore'
 const firebaseConfig = {
-  apiKey: "AIzaSyDYbrWOmGVJr0FogbD3oNWR4t34AZwETw",
+  apiKey: "AIzaSyDYbrWOmGVJr0FogBdo3nWR4U4t34AZwETw",
   authDomain: "bibyt-exchange.firebaseapp.com",
   projectId: "bibyt-exchange",
   storageBucket: "bibyt-exchange.firebasestorage.app",
