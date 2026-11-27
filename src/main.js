@@ -398,7 +398,7 @@ async function supportApi(path, options = {}) {
 }
 function renderAgentMessages(messages=[]){
  const chat=document.querySelector('#supportChat');if(!chat)return;
- chat.innerHTML=messages.map(item=>'<p class="'+(item.senderRole==='user'?'user-message':'bot-message')+'">'+escapeHtml(item.message)+(item.edited?' <small>(edited)</small>':'')+'</p>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
+ chat.innerHTML=messages.map(item=>'<p class="'+(item.senderRole==='user'?'user-message':'bot-message')+'"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.edited?' <small>(edited)</small>':'')+'</p>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
  chat.scrollTop=chat.scrollHeight;
 }
 async function loadAgentConversation(){
