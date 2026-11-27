@@ -411,6 +411,7 @@ async function loadAgentConversation(){
   if(!thread){supportThreadId=null;renderAgentMessages([]);return}
   supportThreadId=thread.id;
   const detail=await supportApi('/support/threads/'+encodeURIComponent(thread.id)+'/messages');
+  await supportApi('/support/threads/'+encodeURIComponent(thread.id)+'/read',{method:'POST',body:'{}'});
   renderAgentMessages(detail.messages||[]);
   if(detail.thread?.status==='closed'){chat.insertAdjacentHTML('beforeend','<p class="bot-message">This conversation is closed. Send a new message to open a new support request.</p>');supportThreadId=null}
  }catch(error){chat.innerHTML='<p class="bot-message">'+escapeHtml(error.message)+'</p>'}
