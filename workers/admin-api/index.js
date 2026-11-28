@@ -200,9 +200,10 @@ async function patchDocument(env, collection, id, data) {
     method: "PATCH", body: JSON.stringify({ fields: toFsFields(data) })
   });
 }
-async function createDocument(env, collection, data) {
+async function createDocument(env, collection, data, documentId) {
   const token = await getGoogleAccessToken(env);
-  const response = await fetch(FIRESTORE_ROOT + "/" + encodeURIComponent(collection), {
+  const query = documentId ? "?documentId=" + encodeURIComponent(documentId) : "";
+  const response = await fetch(FIRESTORE_ROOT + "/" + encodeURIComponent(collection) + query, {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({ fields: toFsFields(data) })
@@ -608,7 +609,7 @@ async function handleAdmin(request, env, url, admin) {
       const record = { symbol, name, networks, enabled: body.enabled === true,
         createdAt: current?.createdAt || now, updatedAt: now, updatedBy: admin.uid };
       if (current) await patchDocument(env, "assets", id, record);
-      else await createDocument(env, "assets", { ...record, id });
+      else await createDocument(env, "assets", record, id);
       await createAudit(env, admin.uid, "asset.configuration_updated", id, { symbol, enabled: record.enabled, networks });
       return { success: true, asset: { id, ...record } };
     }
