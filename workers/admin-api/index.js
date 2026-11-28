@@ -365,6 +365,53 @@ async function readBody(request) {
   if (text.length > 12000) throw new Error("Request body is too large");
   return text ? JSON.parse(text) : {};
 }
+function supabaseConfig(env) {
+  const base = String(env.SUPABASE_URL || '').replace(/\/$/, '');
+  const key = env.SUPABASE_SECRET_KEY;
+  if (!base || !key) throw new Error('Supabase KYC service is not configured.');
+  return { base, key };
+}
+async function supabaseRequest(env, path, options = {}) {
+  const { base, key } = supabaseConfig(env);
+  const response = await fetch(base + path, {...options, headers:{apikey:key,Authorization:'Bearer '+key,...(options.headers||{})}});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) { const e = new Error(data.message || data.error || data.msg || 'Supabase request failed'); e.status = response.status >= 500 ? 502 : response.status; throw e; }
+  return data;
+}
+function kycExt(file) { return ({'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'})[file.type] || ''; }
+async function uploadKycFile(env, uid, file) {
+  if (!file || typeof file.arrayBuffer !== 'function' || !file.size) throw new Error('Upload your identity document.');
+  if (file.size > 10*1024*1024) throw new Error('Each identity document must be 10 MB or smaller.');
+  const ext=kycExt(file); if (!ext) throw new Error('Use a JPG, PNG or PDF identity document.');
+  const path=uid+'/'+crypto.randomUUID()+'.'+ext, {base,key}=supabaseConfig(env);
+  const r=await fetch(base+'/storage/v1/object/kyc-documents/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':file.type,'x-upsert':'false'},body:await file.arrayBuffer()});
+  if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.message||d.error||'Identity document upload failed.');}
+  return path;
+}
+async function deleteKycFiles(env, paths) { if(paths.length) await supabaseRequest(env,'/storage/v1/object/kyc-documents',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:paths})}).catch(()=>{}); }
+async function listSupabaseKyc(env) { return supabaseRequest(env,'/rest/v1/kyc_submissions?select=id,firebase_uid,email,legal_name,country,document_type,document_front_path,document_back_path,status,admin_note,submitted_at,reviewed_at,reviewed_by&order=submitted_at.desc&limit=100'); }
+async function handleKycUser(request, env, url, claims) {
+  const path=url.pathname.replace(/\/+$/,'');
+  if(path==='/kyc/me' && request.method==='GET') { const items=await supabaseRequest(env,'/rest/v1/kyc_submissions?firebase_uid=eq.'+encodeURIComponent(claims.sub)+'&select=id,status,submitted_at,reviewed_at&order=submitted_at.desc'); return {success:true,items}; }
+  if(path==='/kyc/submit' && request.method==='POST') {
+    const form=await request.formData(), legalName=String(form.get('legal_name')||'').trim().slice(0,160), country=String(form.get('country')||'').trim().slice(0,100), documentType=String(form.get('document_type')||'').trim().slice(0,60), front=form.get('document_front'), back=form.get('document_back');
+    if(!legalName||!country||!documentType) throw new Error('Complete your legal name, country and document type.');
+    if(!front||typeof front.arrayBuffer!=='function') throw new Error('Choose the front of your identity document.');
+    const paths=[]; try {
+      paths.push(await uploadKycFile(env,claims.sub,front));
+      if(back&&typeof back.arrayBuffer==='function'&&back.size) paths.push(await uploadKycFile(env,claims.sub,back));
+      const rows=await supabaseRequest(env,'/rest/v1/kyc_submissions',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({firebase_uid:claims.sub,email:claims.email||null,legal_name:legalName,country,document_type:documentType,document_front_path:paths[0],document_back_path:paths[1]||null,status:'pending'})});
+      await createUserActivity(env,claims.sub,'kyc_submitted','Identity verification submitted',{requestId:rows[0]?.id||''}).catch(()=>{});
+      return {success:true,submission:{id:rows[0]?.id,status:rows[0]?.status,submitted_at:rows[0]?.submitted_at}};
+    } catch(e) { await deleteKycFiles(env,paths); throw e; }
+  }
+  const e=new Error('KYC endpoint not found'); e.status=404; throw e;
+}
+async function signedKycUrl(env,path) {
+  if(!path) return null;
+  const r=await supabaseRequest(env,'/storage/v1/object/sign/kyc-documents/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:300})});
+  const u=r.signedURL||r.signedUrl; if(!u) return null; const {base}=supabaseConfig(env); return u.startsWith('http')?u:base+u;
+}
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
@@ -613,6 +660,10 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname.startsWith('/kyc/')) {
+      try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
+      catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
     if (url.pathname.startsWith("/support/")) {
       try {
