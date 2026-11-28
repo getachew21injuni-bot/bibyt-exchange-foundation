@@ -414,6 +414,33 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
+  if (url.pathname.replace(/\/+$/, "") === "/admin/deposit-addresses") {
+    if (request.method === "GET") {
+      const items = await listDocuments(env, "depositAddresses", 100);
+      return { success: true, items: items.sort((a,b) => String(a.asset).localeCompare(String(b.asset)) || String(a.network).localeCompare(String(b.network))) };
+    }
+    if (request.method === "POST") {
+      const body = await readBody(request);
+      const asset = String(body.asset || "").trim().toUpperCase();
+      const network = String(body.network || "").trim();
+      const address = String(body.address || "").trim();
+      const supported = {
+        "USDT": ["TRON (TRC20)", "Ethereum (ERC20)", "BNB Smart Chain (BEP20)"],
+        "BTC": ["Bitcoin"],
+        "ETH": ["Ethereum (ERC20)"]
+      };
+      if (!supported[asset]?.includes(network)) throw new Error("Choose a supported asset and network.");
+      if (address.length < 12 || address.length > 200 || /\s/.test(address)) throw new Error("Enter a valid wallet address without spaces.");
+      const id = asset + "_" + network.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+      const now = new Date().toISOString();
+      await patchDocument(env, "depositAddresses", id, {
+        asset, network, address, enabled: body.enabled !== false,
+        updatedAt: now, updatedBy: admin.uid
+      });
+      await createAudit(env, admin.uid, "deposit_address.updated", id, { asset, network, enabled: body.enabled !== false });
+      return { success: true, id, asset, network, enabled: body.enabled !== false };
+    }
+  }
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
@@ -688,6 +715,14 @@ export default {
       } catch (error) {
         const status = error.status || (error.message?.includes("not found") ? 404 : 400);
         return json({ success:false, error:error.message || "Support request failed" }, status, origin);
+      }
+    }
+    if (url.pathname.replace(/\/+$/, "") === "/wallet/deposit-addresses" && request.method === "GET") {
+      try {
+        const items = await listDocuments(env, "depositAddresses", 100);
+        return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({id,asset,network,address})) }, 200, origin);
+      } catch (error) {
+        return json({ success: false, error: error.message || "Could not load deposit addresses" }, 500, origin);
       }
     }
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
