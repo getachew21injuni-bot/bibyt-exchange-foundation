@@ -10,11 +10,11 @@ const transferLog = {
   topics: ["ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", "0000000000000000000000000000000000000000000000000000000000000000", destinationTopic],
   data: "00000000000000000000000000000000000000000000000000000000000f4240"
 };
-function mockFetch(headHeight = 119, logs = [transferLog]) {
+function mockFetch(headHeight = 119, logs = [transferLog], returnedTxid = txid) {
   return async (url) => {
     if (String(url).endsWith("/wallet/gettransactioninfobyid")) {
       return new Response(JSON.stringify({
-        id: txid,
+        id: returnedTxid,
         blockNumber: 100,
         receipt: { result: "SUCCESS" },
         log: logs
@@ -60,4 +60,13 @@ test("rejects more than six USDT decimal places", async () => {
     txid, expectedAddress: address, expectedAmount: "1.0000001",
     tokenContract: address, minConfirmations: 20, fetchImpl: mockFetch()
   }), /too many decimal places/);
+});
+
+
+test("rejects a provider response for a different transaction ID", async () => {
+  await assert.rejects(() => verifyUsdtTrc20Deposit({
+    txid, expectedAddress: address, expectedAmount: "1",
+    tokenContract: address, minConfirmations: 20,
+    fetchImpl: mockFetch(119, [transferLog], "b".repeat(64))
+  }), /different transaction ID/);
 });
