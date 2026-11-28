@@ -1066,3 +1066,94 @@ html,body{background:#0b0e11;color:#eaecef}
 @media(max-width:620px){.admin-notification-composer form{grid-template-columns:1fr}.admin-notification-composer label:nth-last-of-type(1){grid-column:auto}}
 
 .admin-unread-tag{display:inline-block;margin-left:6px;padding:3px 6px;border-radius:5px;background:#b54747;color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em}
+
+
+/* BIBYT admin responsive usability: keep every admin section reachable without a sideways nav strip. */
+.bibyt-admin-sidebar{
+  position:relative;
+  top:auto;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-start;
+  overflow:visible;
+  overflow-x:visible;
+  overflow-y:visible;
+  height:auto;
+}
+.bibyt-admin-sidebar .admin-nav-item{
+  flex:0 0 auto;
+  min-width:max-content;
+}
+.bibyt-admin-sidebar-foot{margin-left:auto}
+.bibyt-admin-console .admin-main,
+.bibyt-admin-console #adminDataPanel,
+.bibyt-admin-console .admin-table-wrap{min-width:0;max-width:100%}
+.bibyt-admin-console .admin-table-wrap{
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.bibyt-admin-console .admin-data-table td:last-child .admin-action-button{
+  min-height:36px;
+  white-space:nowrap;
+}
+.bibyt-admin-console .admin-action-button{
+  min-height:36px;
+  max-width:100%;
+  white-space:normal;
+  line-height:1.25;
+}
+.bibyt-admin-console .admin-section-heading{
+  flex-wrap:wrap;
+}
+.bibyt-admin-console .admin-section-heading>div{min-width:0}
+.bibyt-admin-console .admin-identity{min-width:0;max-width:100%}
+.bibyt-admin-console .admin-identity small{overflow-wrap:anywhere}
+@media(max-width:700px){
+  .bibyt-admin-console{padding:12px 10px 24px}
+  .bibyt-admin-sidebar{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:7px;
+    padding:9px;
+    overflow:visible;
+  }
+  .bibyt-admin-sidebar .admin-nav-item{
+    width:100%;
+    min-width:0;
+    min-height:44px;
+    justify-content:flex-start;
+    padding:10px 9px;
+    white-space:normal;
+    text-align:left;
+    font-size:11px;
+    overflow-wrap:anywhere;
+  }
+  .bibyt-admin-sidebar .admin-nav-item span{flex:0 0 18px}
+  .bibyt-admin-sidebar-label,
+  .bibyt-admin-sidebar-foot{display:none}
+  .bibyt-admin-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bibyt-admin-quick-button{min-width:0;min-height:60px;padding:10px}
+  .bibyt-admin-quick-button strong{overflow-wrap:anywhere}
+  .bibyt-admin-console .admin-section-heading{align-items:flex-start}
+  .bibyt-admin-console .admin-section-heading .admin-action-button{min-height:40px}
+  .bibyt-admin-console .admin-main{padding:12px}
+  .bibyt-admin-console .admin-notification-composer,
+  .bibyt-admin-console .admin-user-detail,
+  .bibyt-admin-console .admin-support-conversation{padding:12px}
+  .bibyt-admin-console .admin-notification-composer form{grid-template-columns:1fr}
+  .bibyt-admin-console .admin-notification-composer label{min-width:0}
+  .bibyt-admin-console .admin-notification-composer input,
+  .bibyt-admin-console .admin-notification-composer select,
+  .bibyt-admin-console .admin-notification-composer textarea{box-sizing:border-box;min-width:0}
+}
+@media(max-width:380px){
+  .bibyt-admin-console{padding-left:7px;padding-right:7px}
+  .bibyt-admin-sidebar{gap:5px;padding:7px}
+  .bibyt-admin-sidebar .admin-nav-item{font-size:10px;padding:9px 7px}
+  .bibyt-admin-quick-button{gap:7px;padding:8px}
+  .bibyt-admin-quick-button span{width:26px;height:26px;flex:0 0 26px}
+  .bibyt-admin-metric-grid{grid-template-columns:1fr 1fr}
+  .bibyt-admin-console .admin-main{padding:9px}
+}
