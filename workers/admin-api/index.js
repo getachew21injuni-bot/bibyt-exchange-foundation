@@ -211,14 +211,16 @@ async function createDocument(env, collection, data) {
   if (!response.ok) throw new Error(body.error?.message || "Could not create record");
   return { id: body.name.split("/").pop(), ...fsFields(body.fields) };
 }
-async function queryDocuments(env, collection, field, value, limit = 100) {
+async function queryDocuments(env, collection, field, value, limit = 100, orderByField = null) {
+  const structuredQuery = {
+    from: [{ collectionId: collection }],
+    where: { fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: toFsValue(value) } },
+    limit: Math.min(Math.max(1, limit), 100)
+  };
+  if (orderByField) structuredQuery.orderBy = [{ field: { fieldPath: orderByField }, direction: "DESCENDING" }];
   const result = await firestoreRequest(env, ":runQuery", {
     method: "POST",
-    body: JSON.stringify({ structuredQuery: {
-      from: [{ collectionId: collection }],
-      where: { fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: toFsValue(value) } },
-      limit: Math.min(Math.max(1, limit), 100)
-    } })
+    body: JSON.stringify({ structuredQuery })
   });
   return (Array.isArray(result) ? result : []).filter(row => row.document).map(row => ({
     name: row.document.name,
@@ -296,17 +298,17 @@ async function handleWalletUser(request, env, url, claims) {
   if (path === "/wallet/account" && request.method === "GET") {
     const [profile, wallets, walletRequests, walletLedger] = await Promise.all([
       getDocument(env, "users", claims.sub),
-      queryDocuments(env, "wallets", "uid", claims.sub, 100),
-      queryDocuments(env, "walletRequests", "uid", claims.sub, 100),
-      queryDocuments(env, "walletLedger", "uid", claims.sub, 100)
+      queryDocuments(env, "wallets", "uid", claims.sub, 100, "updatedAt"),
+      queryDocuments(env, "walletRequests", "uid", claims.sub, 100, "createdAt"),
+      queryDocuments(env, "walletLedger", "uid", claims.sub, 100, "createdAt")
     ]);
     return {
       success: true,
       user: {
+        ...(profile || {}),
         uid: claims.sub,
         email: claims.email || profile?.email || null,
-        displayName: claims.name || profile?.displayName || null,
-        ...(profile || {})
+        displayName: claims.name || profile?.displayName || null
       },
       wallets,
       requests: walletRequests.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
@@ -314,7 +316,7 @@ async function handleWalletUser(request, env, url, claims) {
     };
   }
   if (path === "/wallet/deposit-requests" && request.method === "GET") {
-    const items = await queryDocuments(env, "walletRequests", "uid", claims.sub, 100);
+    const items = await queryDocuments(env, "walletRequests", "uid", claims.sub, 100, "createdAt");
     return { success: true, items: items.filter(item => item.type === "deposit")
       .sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
   }
@@ -840,11 +842,20 @@ async function handleAdmin(request, env, url, admin) {
           waiting.status = 409;
           throw waiting;
         }
-        const walletId = current.uid + "_" + String(current.asset).toUpperCase();
-        const wallet = await getDocument(env, "wallets", walletId);
+        const asset = String(current.asset).toUpperCase();
+        const existingWallets = (await queryDocuments(env, "wallets", "uid", current.uid, 100))
+          .filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
+        if (existingWallets.length > 1) {
+          const conflict = new Error("More than one wallet record exists for this user and asset. Reconcile the existing records before crediting this deposit.");
+          conflict.status = 409;
+          throw conflict;
+        }
+        const wallet = existingWallets[0] || null;
+        const walletId = wallet?.id || (current.uid + "_" + asset);
         const decimals = 6;
         const amountUnits = decimalAmountToUnits(current.amount, decimals);
-        const oldUnits = decimalAmountToUnits(String(wallet?.balance ?? "0"), decimals);
+        const oldBalance = wallet?.balance ?? wallet?.available ?? wallet?.total ?? "0";
+        const oldUnits = decimalAmountToUnits(String(oldBalance), decimals);
         const newUnits = oldUnits + amountUnits;
         if (newUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
         const balanceAfter = Number(newUnits) / (10 ** decimals);
