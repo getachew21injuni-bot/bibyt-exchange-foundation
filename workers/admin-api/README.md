@@ -7,6 +7,9 @@ This Worker connects the BIBYT admin dashboard to Firebase Authentication and Cl
 The existing Worker must have this encrypted secret:
 
 - `FIREBASE_SERVICE_ACCOUNT`: the complete Firebase service-account JSON.
+- `USDT_TRC20_CONTRACT`: the trusted USDT TRC20 token contract address on TRON. This must be set by the operator, never supplied by a customer.
+- `TRON_MIN_CONFIRMATIONS`: optional confirmation threshold (defaults to 20).
+- `TRON_PRO_API_KEY`: optional TRON Grid API key for higher rate limits.
 
 Never commit this JSON, paste it into GitHub, or expose its private key in browser code.
 
@@ -45,15 +48,23 @@ All `/admin/*` routes require a Firebase ID token and an enabled Firestore docum
 - `GET /admin/trade-ledger`
 - `GET /admin/audit-logs`
 - `POST /admin/users/{uid}/status`
-- `POST /admin/wallet-requests/{id}/review` (rejection only)
+- `POST /admin/wallet-requests/{id}/review` (verified deposits only; withdrawals remain blocked)
+- `GET /wallet/deposit-addresses` (enabled shared addresses)
+- `GET /wallet/account` (authenticated server-side account, wallet, request and ledger data)
+- `GET /wallet/deposit-requests` (authenticated customer deposit history)
+- `POST /wallet/deposit-requests` (authenticated USDT TRC20 transaction submission)
 - `POST /admin/kyc-requests/{id}/review`
 - `POST /admin/support-threads/{id}/status`
 
 The Worker synchronizes the Firebase `admin: true` custom claim only after it has verified the corresponding enabled `admins/{uid}` document. This supports the existing server-side trade functions that also require the custom claim.
 
-## Safety limitations
+## Deposit processing and safety
 
-Wallet-request approval is deliberately blocked. Deposit approval must be backed by on-chain transaction verification; withdrawal approval must be connected to a secure payout/signing service. Changing a request status alone must never be represented as moving funds.
+Customer deposit submissions are bound to the Firebase UID from the verified ID token. The server resolves the enabled shared address, verifies the transaction against the configured USDT TRC20 contract, destination, exact amount, successful receipt and confirmation depth, and prevents duplicate transaction IDs. A request remains pending until an administrator approves it.
+
+Approval re-verifies the transaction and uses one Firestore atomic commit with update-time preconditions to update the request, credit the user's canonical `wallets/{uid}_USDT` balance, create the `walletLedger/{requestId}` record, and write the audit/activity/notification records. Repeated approval calls cannot credit the same request twice.
+
+**Only USDT on TRON (TRC20) has an automatic verifier in this change.** Other configured shared addresses can be stored and displayed, but customer deposit submission for other asset/network pairs is rejected until a matching chain verifier is added. Do not accept real deposits for unsupported pairs as if they were verified. Withdrawal approval remains blocked until a secure payout/signing service exists.
 
 Trade settlement is not exposed by this Worker. The separate draft PR for server-backed plan trades must be reviewed and its billing requirements considered before any deployment.
 
