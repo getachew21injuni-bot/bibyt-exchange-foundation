@@ -48,6 +48,19 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       </form>
     </section>
     <section class="account-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>Verify your identity</h2></div><span id="kycStatusBadge" class="account-status status-pending">Not submitted</span></div>
+      <p class="account-note">Submit a clear image or PDF of your identity document. Your documents are stored privately and are visible only to authorized BIBYT administrators during review.</p>
+      <form id="kycSubmissionForm" class="account-form">
+        <label>Legal name<input class="trade-input" name="legal_name" maxlength="160" required autocomplete="name" placeholder="Name as shown on your document"></label>
+        <label>Country<input class="trade-input" name="country" maxlength="100" required autocomplete="country-name" placeholder="Country of issue"></label>
+        <label>Document type<select class="trade-input" name="document_type" required><option value="">Choose document type</option><option value="Passport">Passport</option><option value="National ID">National ID</option><option value="Driving licence">Driving licence</option></select></label>
+        <label>Document front (JPG, PNG or PDF · max 10 MB)<input class="trade-input" name="document_front" type="file" accept="image/jpeg,image/png,application/pdf" required></label>
+        <label>Document back (optional · max 10 MB)<input class="trade-input" name="document_back" type="file" accept="image/jpeg,image/png,application/pdf"></label>
+        <button class="button button-primary" type="submit">Submit for verification</button>
+        <p id="kycSubmissionFeedback" class="account-feedback" role="status"></p>
+      </form>
+    </section>
+    <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">PRIVACY</span><h2>Privacy & visibility</h2></div></div>
       <form id="profilePreferencesForm" class="account-form">
         ${toggle('showProfile','Public profile visibility','Keep disabled to keep your profile private.',pref.privacy.showProfile)}
@@ -123,6 +136,46 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       })
     })
   }
+  const kycForm=document.querySelector('#kycSubmissionForm');
+  const kycFeedback=document.querySelector('#kycSubmissionFeedback');
+  const kycBadge=document.querySelector('#kycStatusBadge');
+  const loadKycStatus=async()=>{
+    if(!auth.currentUser)return;
+    try{
+      const token=await auth.currentUser.getIdToken();
+      const response=await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      const result=await response.json();
+      if(!response.ok||result.success!==true)throw new Error(result.error||'Could not load verification status.');
+      const latest=(result.items||[])[0];
+      if(latest){
+        const status=String(latest.status||'pending');
+        kycBadge.textContent=status.charAt(0).toUpperCase()+status.slice(1);
+        kycBadge.className='account-status '+(status==='approved'?'status-success':status==='rejected'?'status-rejected':'status-pending');
+        kycFeedback.textContent=status==='approved'?'Your identity verification is approved.':status==='rejected'?'Your previous submission was rejected. You may submit updated documents.':'Your documents are awaiting administrator review.';
+        if(status!=='rejected')kycForm.querySelector('button[type="submit"]').disabled=true;
+      }
+    }catch(error){kycFeedback.textContent=error.message||'Verification status is temporarily unavailable.'}
+  };
+  loadKycStatus();
+  kycForm?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=kycForm.querySelector('button[type="submit"]');
+    button.disabled=true;kycFeedback.textContent='Uploading your documents securely…';
+    try{
+      const user=auth.currentUser;if(!user)throw new Error('Please sign in again.');
+      const data=new FormData(kycForm);
+      for(const name of ['document_front','document_back']){
+        const file=data.get(name);
+        if(file&&file.size>10*1024*1024)throw new Error('Each identity document must be 10 MB or smaller.');
+        if(file&&file.size&&!['image/jpeg','image/png','application/pdf'].includes(file.type))throw new Error('Use JPG, PNG or PDF files only.');
+      }
+      const response=await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/submit',{method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken()},body:data,cache:'no-store'});
+      const result=await response.json();
+      if(!response.ok||result.success!==true)throw new Error(result.error||'KYC submission failed.');
+      kycForm.reset();kycBadge.textContent='Pending';kycBadge.className='account-status status-pending';
+      kycFeedback.textContent='Your identity documents were submitted securely and are awaiting review.';
+    }catch(error){kycFeedback.textContent=error.message||'Could not submit identity documents.';button.disabled=false}
+  });
   document.querySelector('#profilePhotoFile')?.addEventListener('change', async event => {
     const file = event.target.files?.[0]
     if (!file) return
