@@ -101,6 +101,9 @@ export async function verifyUsdtTrc20Deposit({
 
   const info = await tronPost("/wallet/gettransactioninfobyid", { value: txid }, apiKey, fetchImpl);
   if (!info || !info.id) fail("Transaction was not found on the TRON network.");
+  if (String(info.id).toLowerCase() !== String(txid).toLowerCase()) {
+    fail("The TRON provider returned a different transaction ID.");
+  }
   if (info.receipt?.result !== "SUCCESS") fail("The TRON transaction has not completed successfully.");
   if (!Number.isInteger(info.blockNumber)) fail("The transaction is not yet included in a confirmed block.");
 
