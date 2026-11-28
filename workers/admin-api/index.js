@@ -410,7 +410,7 @@ async function handleKycUser(request, env, url, claims) {
 async function signedKycUrl(env,path) {
   if(!path) return null;
   const r=await supabaseRequest(env,'/storage/v1/object/sign/kyc-documents/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:300})});
-  const u=r.signedURL||r.signedUrl; if(!u) return null; const {base}=supabaseConfig(env); return u.startsWith('http')?u:base+u;
+  const u=r.signedURL||r.signedUrl; if(!u) return null; const {base}=supabaseConfig(env); return u.startsWith('http')?u:base+'/storage/v1'+(u.startsWith('/')?u:'/'+u);
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
