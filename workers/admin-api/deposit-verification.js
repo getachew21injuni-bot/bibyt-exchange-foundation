@@ -117,9 +117,13 @@ export async function verifyUsdtTrc20Deposit({
   });
   if (!matching.length) fail("No USDT transfer to the configured receiving address was found in this transaction.");
 
-  const amounts = matching.map(log => BigInt("0x" + String(log.data || "0")));
-  if (!amounts.some(value => value === requiredUnits)) {
-    fail("The verified on-chain USDT amount does not match the submitted amount.");
+  const receivedUnits = matching.reduce((total, log) => {
+    const data = String(log.data || "");
+    if (!/^[0-9a-f]{1,64}$/i.test(data)) fail("The TRON transfer amount is invalid.");
+    return total + BigInt("0x" + data);
+  }, 0n);
+  if (receivedUnits !== requiredUnits) {
+    fail("The total verified on-chain USDT transfer amount does not match the submitted amount.");
   }
 
   const head = await tronPost("/wallet/getnowblock", {}, apiKey, fetchImpl);
