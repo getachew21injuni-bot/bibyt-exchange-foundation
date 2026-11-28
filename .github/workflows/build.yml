@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "foundation/**", "redesign/kraken-inspired-full-platform", "feature/**"]
+    branches: [main, "foundation/**", "redesign/kraken-inspired-full-platform", "feature/**", "feat/**"]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,3 +15,5 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: node --check workers/admin-api/index.js
+      - run: node --check workers/admin-api/deposit-verification.js
+      - run: node --test workers/admin-api/deposit-verification.test.js

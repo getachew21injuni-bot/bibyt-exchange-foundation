@@ -1,3 +1,4 @@
+import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -172,7 +173,7 @@ async function firestoreRequest(env, path, options = {}) {
 async function getDocument(env, collection, id) {
   try {
     const doc = await firestoreRequest(env, "/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id));
-    return { name: doc.name, id: doc.name.split("/").pop(), ...fsFields(doc.fields) };
+    return { name: doc.name, id: doc.name.split("/").pop(), _updateTime: doc.updateTime, ...fsFields(doc.fields) };
   } catch (error) {
     if (error.status === 404) return null;
     throw error;
@@ -210,10 +211,180 @@ async function createDocument(env, collection, data) {
   if (!response.ok) throw new Error(body.error?.message || "Could not create record");
   return { id: body.name.split("/").pop(), ...fsFields(body.fields) };
 }
+async function queryDocuments(env, collection, field, value, limit = 100) {
+  const structuredQuery = {
+    from: [{ collectionId: collection }],
+    where: { fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: toFsValue(value) } },
+    limit: Math.min(Math.max(1, limit), 100)
+  };
+  const result = await firestoreRequest(env, ":runQuery", {
+    method: "POST",
+    body: JSON.stringify({ structuredQuery })
+  });
+  return (Array.isArray(result) ? result : []).filter(row => row.document).map(row => ({
+    name: row.document.name,
+    id: row.document.name.split("/").pop(),
+    _updateTime: row.document.updateTime,
+    ...fsFields(row.document.fields)
+  }));
+}
+async function commitFirestoreWrites(env, writes) {
+  if (!Array.isArray(writes) || !writes.length || writes.length > 20) throw new Error("Invalid atomic wallet transaction.");
+  return firestoreRequest(env, ":commit", {
+    method: "POST",
+    body: JSON.stringify({ writes })
+  });
+}
+const firestoreDocumentName = (collection, id) =>
+  FIRESTORE_ROOT + "/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id);
+const createFirestoreWrite = (collection, id, data) => ({
+  update: { name: firestoreDocumentName(collection, id), fields: toFsFields(data) },
+  currentDocument: { exists: false }
+});
+const updateFirestoreWrite = (collection, id, data, updateTime) => ({
+  update: { name: firestoreDocumentName(collection, id), fields: toFsFields(data) },
+  updateMask: { fieldPaths: Object.keys(data) },
+  currentDocument: updateTime ? { updateTime } : { exists: false }
+});
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function decimalAmountToUnits(amount, decimals) {
+  const value = String(amount ?? "").trim();
+  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) throw new Error("Invalid wallet amount.");
+  const [whole, fraction = ""] = value.split(".");
+  if (fraction.length > decimals) throw new Error("Wallet amount has too many decimal places.");
+  return BigInt(whole) * (10n ** BigInt(decimals)) +
+    BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
+}
+function normalizedNetwork(value) {
+  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+function requireTronUsdtConfiguration(env) {
+  const tokenContract = String(env.USDT_TRC20_CONTRACT || "").trim();
+  if (!tokenContract) {
+    const error = new Error("USDT TRC20 verification is not configured on the server.");
+    error.status = 503;
+    throw error;
+  }
+  const configuredConfirmations = Number(env.TRON_MIN_CONFIRMATIONS || 20);
+  const minConfirmations = Number.isInteger(configuredConfirmations) && configuredConfirmations >= 1
+    ? Math.min(1000, configuredConfirmations) : 20;
+  return { tokenContract, minConfirmations, apiKey: env.TRON_PRO_API_KEY || undefined };
+}
+async function verifyStoredDeposit(env, request) {
+  if (String(request.asset || "").toUpperCase() !== "USDT" ||
+      !normalizedNetwork(request.network).includes("TRON") ||
+      !normalizedNetwork(request.network).includes("TRC20")) {
+    const error = new Error("Automatic verification is not yet available for this asset and network.");
+    error.status = 409;
+    throw error;
+  }
+  const config = requireTronUsdtConfiguration(env);
+  return verifyUsdtTrc20Deposit({
+    txid: request.txid,
+    expectedAddress: request.depositAddress,
+    expectedAmount: request.amount,
+    tokenContract: config.tokenContract,
+    tokenDecimals: 6,
+    minConfirmations: config.minConfirmations,
+    apiKey: config.apiKey
+  });
+}
+async function handleWalletUser(request, env, url, claims) {
+  const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/wallet/account" && request.method === "GET") {
+    const [profile, wallets, walletRequests, walletLedger] = await Promise.all([
+      getDocument(env, "users", claims.sub),
+      queryDocuments(env, "wallets", "uid", claims.sub, 100),
+      queryDocuments(env, "walletRequests", "uid", claims.sub, 100),
+      queryDocuments(env, "walletLedger", "uid", claims.sub, 100)
+    ]);
+    return {
+      success: true,
+      user: {
+        ...(profile || {}),
+        uid: claims.sub,
+        email: claims.email || profile?.email || null,
+        displayName: claims.name || profile?.displayName || null
+      },
+      wallets,
+      requests: walletRequests.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
+      transactions: walletLedger.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+    };
+  }
+  if (path === "/wallet/deposit-requests" && request.method === "GET") {
+    const items = await queryDocuments(env, "walletRequests", "uid", claims.sub, 100, "createdAt");
+    return { success: true, items: items.filter(item => item.type === "deposit")
+      .sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
+  if (path === "/wallet/deposit-requests" && request.method === "POST") {
+    const body = await readBody(request);
+    const asset = String(body.asset || "").trim().toUpperCase();
+    const network = String(body.network || "").trim();
+    const amount = String(body.amount ?? "").trim();
+    const txid = String(body.txid || body.transactionId || "").trim().toLowerCase();
+    if (!asset || !network || !amount || !txid) throw new Error("Asset, network, amount and transaction ID are required.");
+    if (asset !== "USDT" || !normalizedNetwork(network).includes("TRON") || !normalizedNetwork(network).includes("TRC20")) {
+      const error = new Error("This asset and network do not yet have an active blockchain verification adapter. No deposit request was created.");
+      error.status = 409;
+      throw error;
+    }
+    const configured = (await listDocuments(env, "depositAddresses", 100)).find(item =>
+      item.enabled === true &&
+      String(item.asset || "").toUpperCase() === asset &&
+      String(item.network || "").trim().toLowerCase() === network.toLowerCase()
+    );
+    if (!configured?.address) {
+      const error = new Error("There is no active shared deposit address for this asset and network.");
+      error.status = 409;
+      throw error;
+    }
+    const verification = await verifyStoredDeposit(env, {
+      asset, network: configured.network, amount, txid, depositAddress: configured.address
+    });
+    const now = new Date().toISOString();
+    const txKey = await sha256Hex(normalizedNetwork(network) + ":" + txid);
+    const requestId = "dep_" + txKey.slice(0, 48);
+    const record = {
+      uid: claims.sub, type: "deposit", asset, network: configured.network,
+      amount, txid, depositAddress: configured.address,
+      status: "pending", chainStatus: verification.status,
+      confirmations: verification.confirmations,
+      requiredConfirmations: verification.requiredConfirmations,
+      blockNumber: verification.blockNumber,
+      createdAt: now, updatedAt: now
+    };
+    try {
+      await commitFirestoreWrites(env, [
+        createFirestoreWrite("walletRequests", requestId, record),
+        createFirestoreWrite("depositTxIndex", txKey, {
+          uid: claims.sub, requestId, txid, network: configured.network, createdAt: now
+        })
+      ]);
+    } catch (error) {
+      const duplicate = await getDocument(env, "depositTxIndex", txKey).catch(() => null);
+      if (duplicate) {
+        const conflict = new Error("This transaction ID has already been submitted.");
+        conflict.status = 409;
+        throw conflict;
+      }
+      throw error;
+    }
+    await createUserActivity(env, claims.sub, "deposit_submitted", "A deposit transaction was submitted for verification", {
+      requestId, asset, network: configured.network, amount
+    }).catch(() => null);
+    return { success: true, request: { id: requestId, ...record } };
+  }
+  const error = new Error("Wallet endpoint not found");
+  error.status = 404;
+  throw error;
+}
 async function requireUser(request) {
   const authorization = request.headers.get("Authorization") || "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
-  if (!match) { const e = new Error("Please sign in to contact support"); e.status = 401; throw e; }
+  if (!match) { const e = new Error("Please sign in to continue."); e.status = 401; throw e; }
   return verifyFirebaseToken(match[1]);
 }
 async function createUserNotification(env, uid, title, message, relatedId) {
@@ -643,13 +814,96 @@ async function handleAdmin(request, env, url, admin) {
     }
     if ((match = path.match(/^\/admin\/wallet-requests\/([^/]+)\/review$/))) {
       const id = decodeURIComponent(match[1]);
-      if (body.status === "approved") {
-        const e = new Error("Approval is disabled until deposit-chain verification and withdrawal payout settlement are connected. No balance or funds have been changed.");
-        e.status = 409; throw e;
-      }
-      if (body.status !== "rejected") throw new Error("Only rejection is currently available for wallet requests");
       const current = await getDocument(env, "walletRequests", id);
-      if (!current || current.status !== "pending") throw new Error("Only pending wallet requests can be reviewed");
+      if (!current) throw new Error("Wallet request not found");
+      if (body.status === "approved") {
+        if (current.status === "approved") {
+          const existingLedger = await getDocument(env, "walletLedger", id);
+          if (existingLedger) return { success: true, id, status: "approved", alreadyCredited: true };
+          const inconsistent = new Error("This request is marked approved but its wallet ledger entry is missing. Manual reconciliation is required.");
+          inconsistent.status = 409;
+          throw inconsistent;
+        }
+        if (current.status !== "pending" || current.type !== "deposit") {
+          const invalid = new Error("Only pending deposit requests can be credited through this approval endpoint. Withdrawals require a separate payout settlement.");
+          invalid.status = 409;
+          throw invalid;
+        }
+        const verification = await verifyStoredDeposit(env, current);
+        if (!verification.verified) {
+          await patchDocument(env, "walletRequests", id, {
+            chainStatus: verification.status,
+            confirmations: verification.confirmations,
+            requiredConfirmations: verification.requiredConfirmations,
+            updatedAt: new Date().toISOString()
+          });
+          const waiting = new Error("The transaction is still confirming on TRON. The wallet has not been credited.");
+          waiting.status = 409;
+          throw waiting;
+        }
+        const asset = String(current.asset).toUpperCase();
+        const existingWallets = (await queryDocuments(env, "wallets", "uid", current.uid, 100))
+          .filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
+        if (existingWallets.length > 1) {
+          const conflict = new Error("More than one wallet record exists for this user and asset. Reconcile the existing records before crediting this deposit.");
+          conflict.status = 409;
+          throw conflict;
+        }
+        const wallet = existingWallets[0] || null;
+        const walletId = wallet?.id || (current.uid + "_" + asset);
+        const decimals = 6;
+        const amountUnits = decimalAmountToUnits(current.amount, decimals);
+        const oldBalance = wallet?.balance ?? wallet?.available ?? wallet?.total ?? "0";
+        const oldUnits = decimalAmountToUnits(String(oldBalance), decimals);
+        const newUnits = oldUnits + amountUnits;
+        if (newUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
+        const balanceAfter = Number(newUnits) / (10 ** decimals);
+        const now = new Date().toISOString();
+        const requestUpdate = {
+          status: "approved", chainStatus: "verified",
+          confirmations: verification.confirmations,
+          requiredConfirmations: verification.requiredConfirmations,
+          reviewedAt: now, reviewedBy: admin.uid,
+          creditedAt: now, walletId, balanceAfter, updatedAt: now,
+          adminNote: String(body.adminNote || "").slice(0, 500)
+        };
+        const walletUpdate = {
+          uid: current.uid, asset: String(current.asset).toUpperCase(),
+          balance: balanceAfter, reserved: Number(wallet?.reserved || 0), updatedAt: now
+        };
+        const ledger = {
+          uid: current.uid, walletId, type: "deposit", asset: String(current.asset).toUpperCase(),
+          amount: Number(amountUnits) / (10 ** decimals), balanceAfter,
+          network: current.network, txid: current.txid, requestId: id,
+          status: "completed", createdAt: now, createdBy: admin.uid
+        };
+        const writes = [
+          updateFirestoreWrite("walletRequests", id, requestUpdate, current._updateTime),
+          updateFirestoreWrite("wallets", walletId, walletUpdate, wallet?._updateTime),
+          createFirestoreWrite("walletLedger", id, ledger),
+          createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+            actorUid: admin.uid, action: "wallet_request.deposit_approved",
+            targetId: id, details: { uid: current.uid, asset: current.asset, amount: current.amount, txid: current.txid },
+            createdAt: now
+          }),
+          createFirestoreWrite("userActivity", crypto.randomUUID(), {
+            uid: current.uid, type: "deposit_credited",
+            description: "Your verified deposit was credited to your wallet",
+            details: { requestId: id, asset: current.asset, amount: current.amount },
+            createdAt: now
+          }),
+          createFirestoreWrite("notifications", crypto.randomUUID(), {
+            uid: current.uid, title: "Deposit received",
+            body: "Your verified deposit has been credited to your wallet.",
+            message: "Your verified deposit has been credited to your wallet.",
+            type: "wallet", read: false, relatedId: id, createdAt: now
+          })
+        ];
+        await commitFirestoreWrites(env, writes);
+        return { success: true, id, status: "approved", asset: current.asset, amount: current.amount, balanceAfter };
+      }
+      if (body.status !== "rejected") throw new Error("Wallet request status must be approved or rejected");
+      if (current.status !== "pending") throw new Error("Only pending wallet requests can be reviewed");
       await patchDocument(env, "walletRequests", id, {
         status: "rejected", reviewedAt: new Date().toISOString(), reviewedBy: admin.uid,
         adminNote: String(body.adminNote || "").slice(0, 500)
@@ -705,6 +959,17 @@ export default {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
+    if (url.pathname.startsWith("/wallet/") &&
+        url.pathname.replace(/\/+$/, "") !== "/wallet/deposit-addresses") {
+      try {
+        const claims = await requireUser(request);
+        const result = await handleWalletUser(request, env, url, claims);
+        return json(result, 200, origin);
+      } catch (error) {
+        const status = error.status || (error.message?.includes("not found") ? 404 : 400);
+        return json({ success: false, error: error.message || "Wallet request failed" }, status, origin);
+      }
+    }
     if (url.pathname.startsWith("/support/")) {
       try {
         const claims = await requireUser(request);
@@ -718,7 +983,11 @@ export default {
     if (url.pathname.replace(/\/+$/, "") === "/wallet/deposit-addresses" && request.method === "GET") {
       try {
         const items = await listDocuments(env, "depositAddresses", 100);
-        return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({id,asset,network,address})) }, 200, origin);
+        return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({
+          id, asset, network, address,
+          verificationAvailable: String(asset || "").toUpperCase() === "USDT" &&
+            normalizedNetwork(network).includes("TRON") && normalizedNetwork(network).includes("TRC20")
+        })) }, 200, origin);
       } catch (error) {
         return json({ success: false, error: error.message || "Could not load deposit addresses" }, 500, origin);
       }
