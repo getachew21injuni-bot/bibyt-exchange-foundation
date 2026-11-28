@@ -15,15 +15,9 @@ export function renderWalletView() {
       </div>
       <div class="wallet-content-grid">
         <section class="wallet-panel wallet-action-panel">
-          <div class="wallet-panel-heading"><div><span class="eyebrow">WALLET SERVICES</span><h2 id="walletActionTitle">Deposit</h2></div><span class="wallet-preview-label">PREVIEW</span></div>
-          <div id="walletActionContent">
-            <p class="wallet-helper">Choose a supported asset and network. A real deposit address will only appear after secure wallet infrastructure is connected.</p>
-            <label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select>
-            <label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="TRON">TRON (TRC20)</option><option value="ETHEREUM">Ethereum (ERC20)</option><option value="BSC">BNB Smart Chain (BEP20)</option></select><label class="wallet-field-label" for="depositAmount">Expected amount</label><input class="wallet-field" id="depositAmount" type="number" min="0" step="any" placeholder="0.00">
-            <div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong>Not available yet</strong><small>Address generation is not connected. Do not send funds to this platform.</small></div>
-            <button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Deposit service unavailable</button>
-          </div>
-          <p class="wallet-security-note">For your safety, this preview does not generate addresses, accept deposits or initiate transfers.</p>
+          <div class="wallet-panel-heading"><div><span class="eyebrow">WALLET SERVICES</span><h2 id="walletActionTitle">Choose a service</h2></div><span class="wallet-preview-label">PREVIEW</span></div>
+          <div id="walletActionContent" class="wallet-service-empty"><p class="wallet-helper">Select Deposit, Withdraw, Convert or Send above to open its information and available options. Select the same action again to close it.</p></div>
+          <p class="wallet-security-note">Wallet actions are currently informational previews. No funds can be deposited, withdrawn, converted or sent.</p>
         </section>
         <section class="wallet-panel">
           <div class="wallet-panel-heading"><div><span class="eyebrow">ASSET HOLDINGS</span><h2>Your assets</h2></div><span class="wallet-asset-count">0 assets</span></div>
@@ -47,11 +41,27 @@ export function bindWalletEvents(root, notify) {
     convert: ['Convert', `<p class="wallet-helper">Review an asset conversion interface. Live conversion quotes and execution are not connected.</p><label class="wallet-field-label" for="convertFrom">From</label><select class="wallet-field" id="convertFrom"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="convertTo">To</label><select class="wallet-field" id="convertTo"><option>BTC</option><option>ETH</option><option>USDT</option></select><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Conversion service unavailable</button>`],
     send: ['Send', `<p class="wallet-helper">Sending requires an authenticated transfer service, available funds and destination verification.</p><label class="wallet-field-label" for="sendAsset">Asset</label><select class="wallet-field" id="sendAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="sendRecipient">Recipient BIBYT account or address</label><input class="wallet-field" id="sendRecipient" placeholder="Recipient"><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Send service unavailable</button>`]
   }
-  root.querySelectorAll('[data-wallet-action]').forEach(button => button.addEventListener('click', () => {
-    root.querySelectorAll('[data-wallet-action]').forEach(item => item.classList.toggle('active', item === button))
-    const [label, markup] = actions[button.dataset.walletAction]
-    title.textContent = label
-    content.innerHTML = markup
-  }))
+  root.querySelectorAll('[data-wallet-action]').forEach(button => {
+    button.setAttribute('aria-expanded', 'false')
+    button.addEventListener('click', () => {
+      const isOpen = button.classList.contains('active')
+      root.querySelectorAll('[data-wallet-action]').forEach(item => {
+        item.classList.remove('active')
+        item.setAttribute('aria-expanded', 'false')
+      })
+      if (isOpen) {
+        title.textContent = 'Choose a service'
+        content.className = 'wallet-service-empty'
+        content.innerHTML = '<p class="wallet-helper">Select Deposit, Withdraw, Convert or Send above to open its information and available options. Select the same action again to close it.</p>'
+        return
+      }
+      button.classList.add('active')
+      button.setAttribute('aria-expanded', 'true')
+      const [label, markup] = actions[button.dataset.walletAction]
+      title.textContent = label
+      content.className = ''
+      content.innerHTML = markup
+    })
+  })
   root.addEventListener('click', event => { if (event.target.closest('[data-wallet-disabled]')) notify('This wallet service is not active. No funds have been moved.') })
 }
