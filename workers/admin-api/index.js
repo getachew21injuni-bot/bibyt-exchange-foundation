@@ -267,11 +267,10 @@ function requireTronUsdtConfiguration(env) {
     error.status = 503;
     throw error;
   }
-  return {
-    tokenContract,
-    minConfirmations: Math.max(1, Math.min(1000, Number(env.TRON_MIN_CONFIRMATIONS || 20))),
-    apiKey: env.TRON_PRO_API_KEY || undefined
-  };
+  const configuredConfirmations = Number(env.TRON_MIN_CONFIRMATIONS || 20);
+  const minConfirmations = Number.isInteger(configuredConfirmations) && configuredConfirmations >= 1
+    ? Math.min(1000, configuredConfirmations) : 20;
+  return { tokenContract, minConfirmations, apiKey: env.TRON_PRO_API_KEY || undefined };
 }
 async function verifyStoredDeposit(env, request) {
   if (String(request.asset || "").toUpperCase() !== "USDT" ||
@@ -384,7 +383,7 @@ async function handleWalletUser(request, env, url, claims) {
 async function requireUser(request) {
   const authorization = request.headers.get("Authorization") || "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
-  if (!match) { const e = new Error("Please sign in to contact support"); e.status = 401; throw e; }
+  if (!match) { const e = new Error("Please sign in to continue."); e.status = 401; throw e; }
   return verifyFirebaseToken(match[1]);
 }
 async function createUserNotification(env, uid, title, message, relatedId) {
