@@ -717,7 +717,7 @@ export default {
         return json({ success:false, error:error.message || "Support request failed" }, status, origin);
       }
     }
-    if (url.pathname.replace(/\\/+$/, "") === "/wallet/deposit-addresses" && request.method === "GET") {
+    if (url.pathname.replace(/\/+$/, "") === "/wallet/deposit-addresses" && request.method === "GET") {
       try {
         const items = await listDocuments(env, "depositAddresses", 100);
         return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({id,asset,network,address})) }, 200, origin);
