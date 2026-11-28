@@ -17,7 +17,7 @@ const sections = [
   { id: 'brokerage', label: 'Brokerage', icon: '▤', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
   { id: 'trade-controls', label: 'Trade Controls', icon: '⚖', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
   { id: 'assets', label: 'Assets', icon: '◈', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
-  { id: 'wallets', label: 'Wallets', icon: '▣', title: 'Customer Wallets', endpoint: '/admin/wallets', description: 'View recorded customer wallet balances and reserved amounts.' }
+  { id: 'wallets', label: 'Wallets', icon: '▣', title: 'Customer Wallets', endpoint: '/admin/wallets', description: 'View recorded customer wallet balances and reserved amounts.' },
   { id: 'support', label: 'Support', icon: '☏', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Review and update customer support threads.' },
   { id: 'settings', label: 'Settings', icon: '⚙', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
   { id: 'ledger', label: 'Trade Ledger', icon: '▣', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
