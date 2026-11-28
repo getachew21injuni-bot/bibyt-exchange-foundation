@@ -203,7 +203,7 @@ async function listDocumentsByUid(env, collection, uid, pageSize = 100) {
         op: "EQUAL",
         value: { stringValue: uid }
       }},
-      limit: Math.min(pageSize - out.length, 100)
+      limit: Math.min(pageSize - out.length, 1000)
     };
     const result = await firestoreRequest(env, ":runQuery", {
       method: "POST",
