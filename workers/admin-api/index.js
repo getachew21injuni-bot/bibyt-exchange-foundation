@@ -430,7 +430,7 @@ async function handleAdmin(request, env, url, admin) {
         "ETH": ["Ethereum (ERC20)"]
       };
       if (!supported[asset]?.includes(network)) throw new Error("Choose a supported asset and network.");
-      if (address.length < 12 || address.length > 200 || /\\s/.test(address)) throw new Error("Enter a valid wallet address without spaces.");
+      if (address.length < 12 || address.length > 200 || /\s/.test(address)) throw new Error("Enter a valid wallet address without spaces.");
       const id = asset + "_" + network.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
       const now = new Date().toISOString();
       await patchDocument(env, "depositAddresses", id, {
