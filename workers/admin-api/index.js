@@ -200,9 +200,10 @@ async function patchDocument(env, collection, id, data) {
     method: "PATCH", body: JSON.stringify({ fields: toFsFields(data) })
   });
 }
-async function createDocument(env, collection, data) {
+async function createDocument(env, collection, data, documentId) {
   const token = await getGoogleAccessToken(env);
-  const response = await fetch(FIRESTORE_ROOT + "/" + encodeURIComponent(collection), {
+  const query = documentId ? "?documentId=" + encodeURIComponent(documentId) : "";
+  const response = await fetch(FIRESTORE_ROOT + "/" + encodeURIComponent(collection) + query, {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({ fields: toFsFields(data) })
@@ -585,6 +586,34 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
+  if (url.pathname.replace(/\/+$/, "") === "/admin/assets") {
+    if (request.method === "GET") {
+      const items = await listDocuments(env, "assets", 500);
+      return { success: true, items: items.sort((a,b) => String(a.symbol || "").localeCompare(String(b.symbol || ""))) };
+    }
+    if (request.method === "POST") {
+      const body = await readBody(request);
+      const symbol = String(body.symbol || "").trim().toUpperCase();
+      const name = String(body.name || "").trim().slice(0, 80);
+      const networks = Array.isArray(body.networks)
+        ? [...new Set(body.networks.map(value => String(value || "").trim()).filter(Boolean))]
+        : [];
+      if (!/^[A-Z0-9]{2,15}$/.test(symbol)) throw new Error("Enter a valid asset symbol (2–15 letters or numbers).");
+      if (!name) throw new Error("Enter the asset name.");
+      if (networks.length > 20 || networks.some(value => value.length > 40 || !/^[A-Za-z0-9][A-Za-z0-9 .()/_-]*$/.test(value))) {
+        throw new Error("Enter up to 20 valid network names.");
+      }
+      const id = symbol;
+      const current = await getDocument(env, "assets", id);
+      const now = new Date().toISOString();
+      const record = { symbol, name, networks, enabled: body.enabled === true,
+        createdAt: current?.createdAt || now, updatedAt: now, updatedBy: admin.uid };
+      if (current) await patchDocument(env, "assets", id, record);
+      else await createDocument(env, "assets", record, id);
+      await createAudit(env, admin.uid, "asset.configuration_updated", id, { symbol, enabled: record.enabled, networks });
+      return { success: true, asset: { id, ...record } };
+    }
+  }
   if (url.pathname.replace(/\/+$/, "") === "/admin/deposit-addresses") {
     if (request.method === "GET") {
       const items = await listDocuments(env, "depositAddresses", 100);
