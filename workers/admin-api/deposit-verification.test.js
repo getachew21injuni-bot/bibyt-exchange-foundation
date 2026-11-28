@@ -70,3 +70,23 @@ test("rejects a provider response for a different transaction ID", async () => {
     fetchImpl: mockFetch(119, [transferLog], "b".repeat(64))
   }), /different transaction ID/);
 });
+
+
+test("sums multiple USDT transfers to the shared address in one transaction", async () => {
+  const secondTransfer = { ...transferLog, data: "00000000000000000000000000000000000000000000000000000000000f4240" };
+  const result = await verifyUsdtTrc20Deposit({
+    txid, expectedAddress: address, expectedAmount: "2",
+    tokenContract: address, minConfirmations: 20,
+    fetchImpl: mockFetch(119, [transferLog, secondTransfer])
+  });
+  assert.equal(result.verified, true);
+});
+
+test("rejects a matching individual transfer when total transaction amount differs", async () => {
+  const secondTransfer = { ...transferLog, data: "00000000000000000000000000000000000000000000000000000000000f4240" };
+  await assert.rejects(() => verifyUsdtTrc20Deposit({
+    txid, expectedAddress: address, expectedAmount: "1",
+    tokenContract: address, minConfirmations: 20,
+    fetchImpl: mockFetch(119, [transferLog, secondTransfer])
+  }), /total verified on-chain USDT transfer amount/);
+});
