@@ -858,6 +858,14 @@ async function handleAdmin(request, env, url, admin) {
           invalid.status = 409;
           throw invalid;
         }
+        // Fail closed until the production wallet schema has been reconciled.
+        // Deposit submission and chain verification can continue, but no customer
+        // balance is credited unless an operator explicitly enables this flag.
+        if (env.ENABLE_VERIFIED_DEPOSIT_CREDITS !== "true") {
+          const disabled = new Error("Verified deposit credits are temporarily locked while wallet records are being reconciled. No balance was changed.");
+          disabled.status = 503;
+          throw disabled;
+        }
         const verification = await verifyStoredDeposit(env, current);
         if (!verification.verified) {
           await patchDocument(env, "walletRequests", id, {

@@ -22,6 +22,12 @@ Grant the service account only the permissions required by this Worker:
 
 The service account must belong to project `bibyt-exchange`.
 
+### Deposit-credit activation gate
+
+- `ENABLE_VERIFIED_DEPOSIT_CREDITS` is an optional Worker variable and must remain unset or not equal to `true` while existing wallet records are being reconciled.
+- With the gate closed, authenticated customers can submit supported USDT TRC20 deposit requests and the server can inspect their chain status, but admin approval returns HTTP 503 and **does not change any wallet balance**.
+- Set `ENABLE_VERIFIED_DEPOSIT_CREDITS=true` only after confirming the canonical wallet balance field and reconciling any legacy `available` / `total` records. Withdrawals remain disabled regardless of this flag.
+
 ## Deploying to the existing Worker
 
 From this directory, deploy to the existing Worker name:
