@@ -983,7 +983,11 @@ export default {
     if (url.pathname.replace(/\/+$/, "") === "/wallet/deposit-addresses" && request.method === "GET") {
       try {
         const items = await listDocuments(env, "depositAddresses", 100);
-        return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({id,asset,network,address})) }, 200, origin);
+        return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({
+          id, asset, network, address,
+          verificationAvailable: String(asset || "").toUpperCase() === "USDT" &&
+            normalizedNetwork(network).includes("TRON") && normalizedNetwork(network).includes("TRC20")
+        })) }, 200, origin);
       } catch (error) {
         return json({ success: false, error: error.message || "Could not load deposit addresses" }, 500, origin);
       }
