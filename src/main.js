@@ -383,7 +383,7 @@ function bindEvents(){
  document.querySelector('#tradeAsset')?.addEventListener('change',e=>{state.selectedAsset=e.target.value;render()})
  document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;updateTradePlanPreview()})
  document.querySelector('#marketSearch')?.addEventListener('input',e=>{state.search=e.target.value;const pos=e.target.selectionStart;const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);const input=document.querySelector('#marketSearch');input?.focus();input?.setSelectionRange(pos,pos)})
- bindWalletEvents(document.querySelector('#page-wallet'),showToast)
+ bindWalletEvents(document.querySelector('#page-wallet'),showToast,()=>state.user)
  bindAdminEvents(document.querySelector('#page-admin'),tab=>{state.adminTab=tab;render()},()=>state.user?.getIdToken(true),showToast)
 }
 
