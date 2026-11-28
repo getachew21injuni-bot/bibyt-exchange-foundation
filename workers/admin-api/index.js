@@ -462,11 +462,12 @@ async function handleAdmin(request, env, url, admin) {
   const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
   if(userDetailMatch&&request.method==="GET"){
     const uid=decodeURIComponent(userDetailMatch[1]);
-    const [authUsers,profiles,wallets,walletRequests,trades,kycRequests,supportThreads]=await Promise.all([
+    const [authUsers,profiles,wallets,walletRequests,trades,kycRows,supportThreads]=await Promise.all([
       listAuthUsers(env),listDocuments(env,"users",1000),listDocuments(env,"wallets",1000),
       listDocuments(env,"walletRequests",1000),listDocuments(env,"trades",1000),
-      listDocuments(env,"kycRequests",1000),listDocuments(env,"supportThreads",1000)
+      listSupabaseKyc(env),listDocuments(env,"supportThreads",1000)
     ]);
+    const kycRequests=kycRows.filter(x=>x.firebase_uid===uid).map(x=>({id:x.id,uid:x.firebase_uid,status:x.status,createdAt:x.submitted_at,reviewedAt:x.reviewed_at}));
     const account=authUsers.find(x=>x.uid===uid);
     if(!account){const e=new Error("User account not found");e.status=404;throw e;}
     const profile=profiles.find(x=>x.id===uid)||{};
