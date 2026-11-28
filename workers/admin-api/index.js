@@ -249,6 +249,14 @@ async function sha256Hex(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
+function decimalAmountToUnits(amount, decimals) {
+  const value = String(amount ?? "").trim();
+  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) throw new Error("Invalid wallet amount.");
+  const [whole, fraction = ""] = value.split(".");
+  if (fraction.length > decimals) throw new Error("Wallet amount has too many decimal places.");
+  return BigInt(whole) * (10n ** BigInt(decimals)) +
+    BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
+}
 function normalizedNetwork(value) {
   return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
@@ -836,8 +844,8 @@ async function handleAdmin(request, env, url, admin) {
         const walletId = current.uid + "_" + String(current.asset).toUpperCase();
         const wallet = await getDocument(env, "wallets", walletId);
         const decimals = 6;
-        const amountUnits = decimalToUnits(current.amount, decimals);
-        const oldUnits = decimalToUnits(String(wallet?.balance ?? "0"), decimals);
+        const amountUnits = decimalAmountToUnits(current.amount, decimals);
+        const oldUnits = decimalAmountToUnits(String(wallet?.balance ?? "0"), decimals);
         const newUnits = oldUnits + amountUnits;
         if (newUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
         const balanceAfter = Number(newUnits) / (10 ** decimals);
