@@ -1193,3 +1193,9 @@ html,body{background:#0b0e11;color:#eaecef}
   color:#fff;
   filter:brightness(1.12);
 }
+
+
+/* Consistent Wallet action colors across Home and Wallet service panels. */
+.wallet-submit-deposit{background:linear-gradient(125deg,#0da85d,#07834b)!important;border-color:#07834b!important;color:#fff!important}
+.wallet-submit-withdraw{background:linear-gradient(125deg,#e22e35,#bd1726)!important;border-color:#bd1726!important;color:#fff!important}
+.wallet-submit-deposit:hover,.wallet-submit-withdraw:hover{filter:brightness(1.1)}
