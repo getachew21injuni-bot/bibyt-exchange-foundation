@@ -105,13 +105,18 @@ async function loadSharedDepositAddress(content) {
     const response = await fetch(API_BASE + '/wallet/deposit-addresses', { cache:'no-store' });
     const result = await response.json();
     if (!response.ok || result.success !== true) throw new Error(result.error || 'Address service unavailable');
-    const addresses = (result.items || []).filter(item => item.enabled !== false && item.asset && item.network && item.address);
+    const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
     const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
     assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
       addressNode.textContent = match?.address || 'No address configured';
-      if (noteNode) noteNode.textContent = match ? 'Shared BIBYT address · Send only this asset on this network. Blockchain verification and administrator approval are required.' : 'No address is configured for this asset and network. Do not send funds.';
+      const submitButton = content.querySelector('#depositSubmitButton');
+      if (submitButton) {
+        submitButton.disabled = !match?.verificationAvailable;
+        submitButton.textContent = match?.verificationAvailable ? 'Submit deposit for verification' : 'Network verification unavailable';
+      }
+      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? 'Shared BIBYT address · Send only this asset on this network. Blockchain verification and administrator approval are required.' : 'This shared address is listed, but automatic blockchain verification is not connected yet. Do not send funds to it.') : 'No address is configured for this asset and network. Do not send funds.';
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
@@ -132,7 +137,7 @@ export function bindWalletEvents(root, notify, getUser) {
   const title = root.querySelector('#walletActionTitle');
   const content = root.querySelector('#walletActionContent');
   const actions = {
-    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network, send the funds to the shared address, then submit the transaction ID.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Only send the selected asset on the matching network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit">Submit deposit for verification</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
+    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network, send the funds to the shared address, then submit the transaction ID.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Only send the selected asset on the matching network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
     withdraw: ['Withdraw', '<p class="wallet-helper">Withdrawals are not enabled yet. A secure administrator-controlled payout service must be connected before funds can leave a wallet.</p><button class="button button-primary wallet-submit" type="button" disabled>Withdrawal unavailable</button>'],
     convert: ['Convert', '<p class="wallet-helper">Conversion is not enabled yet. It requires server-side quotes, balance checks and atomic ledger settlement.</p><button class="button button-primary wallet-submit" type="button" disabled>Conversion unavailable</button>'],
     send: ['Send', '<p class="wallet-helper">Transfers are not enabled yet. They require verified recipients, server-side balance checks and ledger settlement.</p><button class="button button-primary wallet-submit" type="button" disabled>Send unavailable</button>']
@@ -178,5 +183,5 @@ export function bindWalletEvents(root, notify, getUser) {
       button.disabled = false;
     }
   });
-  loadWalletAccount(root, getUser);
+  if (root.classList.contains('visible')) loadWalletAccount(root, getUser);
 }
