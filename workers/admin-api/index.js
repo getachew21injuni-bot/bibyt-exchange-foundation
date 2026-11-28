@@ -199,6 +199,89 @@ async function patchDocument(env, collection, id, data) {
     method: "PATCH", body: JSON.stringify({ fields: toFsFields(data) })
   });
 }
+async function createDocument(env, collection, data) {
+  const token = await getGoogleAccessToken(env);
+  const response = await fetch(FIRESTORE_ROOT + "/" + encodeURIComponent(collection), {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: toFsFields(data) })
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error?.message || "Could not create record");
+  return { id: body.name.split("/").pop(), ...fsFields(body.fields) };
+}
+async function requireUser(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) { const e = new Error("Please sign in to contact support"); e.status = 401; throw e; }
+  return verifyFirebaseToken(match[1]);
+}
+async function createUserNotification(env, uid, title, message, relatedId) {
+  return createDocument(env, "notifications", {
+    uid, title, body: message, message, type: "support", read: false,
+    relatedId: relatedId || "", createdAt: new Date().toISOString()
+  });
+}
+async function createUserActivity(env, uid, type, description, details = {}) {
+  if (!uid) return null;
+  return createDocument(env, "userActivity", {
+    uid, type, description: String(description || "").slice(0, 240),
+    details, createdAt: new Date().toISOString()
+  });
+}
+async function handleSupportUser(request, env, url, claims) {
+  const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/support/threads" && request.method === "GET") {
+    const items = await listDocuments(env, "supportThreads", 200);
+    return { success: true, items: items.filter(item => item.uid === claims.sub).sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
+  }
+  if (path === "/support/threads" && request.method === "POST") {
+    const body = await readBody(request);
+    const subject = String(body.subject || "Customer support").trim().slice(0,120);
+    const message = String(body.message || "").trim().slice(0,4000);
+    if (!message) throw new Error("Enter a message for BIBYT Support");
+    const now = new Date().toISOString();
+    const thread = await createDocument(env, "supportThreads", {
+      uid: claims.sub, subject, status: "open", createdAt: now, updatedAt: now,
+      lastMessage: message.slice(0,240), lastSender: "user", unreadByAdmin: true, unreadByUser: false
+    });
+    await createDocument(env, "supportMessages", {
+      threadId: thread.id, uid: claims.sub, senderUid: claims.sub,
+      senderRole: "user", message, createdAt: now, edited: false
+    });
+    await createUserActivity(env, claims.sub, "support_message", "You opened a support conversation", { threadId:thread.id });
+    return { success: true, thread };
+  }
+  const readMatch = path.match(/^\/support\/threads\/([^/]+)\/read$/);
+  if (readMatch && request.method === "POST") {
+    const id=decodeURIComponent(readMatch[1]), thread=await getDocument(env,"supportThreads",decodeURIComponent(readMatch[1]));
+    if(!thread||thread.uid!==claims.sub){const e=new Error("Support conversation not found");e.status=404;throw e;}
+    await patchDocument(env,"supportThreads",id,{unreadByUser:false});
+    return {success:true,read:true};
+  }
+  const match = path.match(/^\/support\/threads\/([^/]+)(?:\/messages)?$/);
+  if (match && request.method === "GET") {
+    const id = decodeURIComponent(match[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread || thread.uid !== claims.sub) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+    const messages = (await listDocuments(env, "supportMessages", 500)).filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
+    return { success: true, thread, messages };
+  }
+  const messageMatch = path.match(/^\/support\/threads\/([^/]+)\/messages$/);
+  if (messageMatch && request.method === "POST") {
+    const id = decodeURIComponent(messageMatch[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread || thread.uid !== claims.sub || thread.status === "closed") { const e = new Error("This support conversation is unavailable or closed"); e.status = 403; throw e; }
+    const body = await readBody(request), message = String(body.message || "").trim().slice(0,4000);
+    if (!message) throw new Error("Enter a message");
+    const now = new Date().toISOString();
+    const saved = await createDocument(env, "supportMessages", { threadId:id, uid:claims.sub, senderUid:claims.sub, senderRole:"user", message, createdAt:now, edited:false });
+    await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"user", status:"open", unreadByAdmin:true, unreadByUser:false });
+    await createUserActivity(env, claims.sub, "support_message", "You sent a support message", { threadId:id });
+    return { success:true, message:saved };
+  }
+  const e = new Error("Support endpoint not found"); e.status = 404; throw e;
+}
 async function listAuthUsers(env) {
   const token = await getGoogleAccessToken(env);
   const response = await fetch(IDENTITY_ROOT + "/accounts:batchGet?maxResults=1000", {
@@ -282,7 +365,7 @@ async function readBody(request) {
   if (text.length > 12000) throw new Error("Request body is too large");
   return text ? JSON.parse(text) : {};
 }
-const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "trades", "tradeLedger", "adminAuditLogs"]);
+const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
@@ -302,6 +385,48 @@ async function handleAdmin(request, env, url, admin) {
       activeTrades: trades.filter(x => ["active", "awaiting_admin_result"].includes(x.status)).length
     } };
   }
+  if (path === "/admin/login-history" && request.method === "GET") {
+    const users = await listAuthUsers(env);
+    return { success:true, items:users.map(user => ({
+      uid:user.uid, email:user.email, displayName:user.displayName, lastLoginAt:user.lastLoginAt,
+      createdAt:user.createdAt, disabled:user.disabled, emailVerified:user.emailVerified
+    })).sort((a,b)=>String(b.lastLoginAt||"").localeCompare(String(a.lastLoginAt||""))) };
+  }
+  if (path === "/admin/activity" && request.method === "GET") {
+    const uid = url.searchParams.get("uid") || "";
+    const names = ["userActivity","walletRequests","trades","kycRequests","supportThreads","adminAuditLogs"];
+    const groups = await Promise.all(names.map(name => listDocuments(env,name,500)));
+    const [activity,walletRequests,trades,kycRequests,supportThreads,audit] = groups;
+    const items = [
+      ...activity.map(x=>({...x,eventType:x.type||"account",summary:x.description||"Account activity"})),
+      ...walletRequests.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:x.type||"wallet",summary:(x.type||"Wallet")+" request · "+(x.status||"unknown"),details:{amount:x.amount,asset:x.asset,status:x.status}})),
+      ...trades.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:"trade",summary:"Trade · "+(x.status||"recorded"),details:{asset:x.asset,side:x.side,amount:x.amount,result:x.result}})),
+      ...kycRequests.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:"kyc",summary:"KYC submission · "+(x.status||"pending"),details:{status:x.status}})),
+      ...supportThreads.map(x=>({id:x.id,uid:x.uid,createdAt:x.updatedAt||x.createdAt,eventType:"support",summary:"Support conversation · "+(x.status||"open"),details:{subject:x.subject,status:x.status}})),
+      ...audit.map(x=>({id:x.id,uid:x.details?.uid||x.targetId,createdAt:x.createdAt,eventType:"admin",summary:"Admin action · "+(x.action||"updated"),details:{actorUid:x.actorUid,targetId:x.targetId}}))
+    ].filter(x=>!uid||x.uid===uid).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+    return {success:true,items:items.slice(0,500)};
+  }
+  if (path === "/admin/notifications" && request.method === "GET") {
+    const [items, users]=await Promise.all([listDocuments(env,"notifications",500),listAuthUsers(env)]);
+    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))),users:users.filter(user=>!user.disabled).map(user=>({uid:user.uid,email:user.email,displayName:user.displayName}))};
+  }
+  const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
+  if(userDetailMatch&&request.method==="GET"){
+    const uid=decodeURIComponent(userDetailMatch[1]);
+    const [authUsers,profiles,wallets,walletRequests,trades,kycRequests,supportThreads]=await Promise.all([
+      listAuthUsers(env),listDocuments(env,"users",1000),listDocuments(env,"wallets",1000),
+      listDocuments(env,"walletRequests",1000),listDocuments(env,"trades",1000),
+      listDocuments(env,"kycRequests",1000),listDocuments(env,"supportThreads",1000)
+    ]);
+    const account=authUsers.find(x=>x.uid===uid);
+    if(!account){const e=new Error("User account not found");e.status=404;throw e;}
+    const profile=profiles.find(x=>x.id===uid)||{};
+    return {success:true,user:{...profile,...account,accountStatus:account.disabled?"suspended":(profile.accountStatus||"active")},
+      wallets:wallets.filter(x=>x.uid===uid),walletRequests:walletRequests.filter(x=>x.uid===uid),
+      trades:trades.filter(x=>x.uid===uid),kycRequests:kycRequests.filter(x=>x.uid===uid),
+      supportThreads:supportThreads.filter(x=>x.uid===uid)};
+  }
   const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
     const collection = ({
@@ -310,18 +435,108 @@ async function handleAdmin(request, env, url, admin) {
       trades: "trades", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
     })[listMatch[1]];
     if (collection === "users") {
-      const [authUsers, profiles] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000)]);
+      const [authUsers, profiles, wallets] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000), listDocuments(env, "wallets", 1000)]);
       const byUid = new Map(profiles.map(profile => [profile.id, profile]));
+      const walletsByUid = new Map();
+      for (const wallet of wallets) {
+        if (!wallet.uid) continue;
+        if (!walletsByUid.has(wallet.uid)) walletsByUid.set(wallet.uid, []);
+        walletsByUid.get(wallet.uid).push(wallet);
+      }
       return { success: true, items: authUsers.map(user => {
         const profile = byUid.get(user.uid) || {};
-        return { ...profile, ...user, accountStatus: user.disabled ? "suspended" : (profile.accountStatus || "active") };
+        const holdings = walletsByUid.get(user.uid) || [];
+        return { ...profile, ...user, accountStatus: user.disabled ? "suspended" : (profile.accountStatus || "active"), walletRecordCount:holdings.length, walletHoldings:holdings };
+      }) };
+    }
+    if (collection === "supportThreads") {
+      const [threads, authUsers, profiles] = await Promise.all([
+        listDocuments(env, collection, 500), listAuthUsers(env), listDocuments(env, "users", 1000)
+      ]);
+      const authByUid = new Map(authUsers.map(user => [user.uid,user]));
+      const profileByUid = new Map(profiles.map(profile => [profile.id,profile]));
+      return { success:true, items:threads.map(thread => {
+        const authUser=authByUid.get(thread.uid)||{}, profile=profileByUid.get(thread.uid)||{};
+        return {...thread, customerName:profile.displayName||authUser.displayName||authUser.email||"Customer", email:authUser.email||profile.email||""};
       }) };
     }
     return { success: true, items: await listDocuments(env, collection, 100) };
   }
+  const supportMessagesMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/messages$/);
+  if (supportMessagesMatch && request.method === "GET") {
+    const id = decodeURIComponent(supportMessagesMatch[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+    const [messages, authUsers, profiles] = await Promise.all([
+      listDocuments(env, "supportMessages", 500), listAuthUsers(env), listDocuments(env, "users", 1000)
+    ]);
+    const authUser = authUsers.find(user => user.uid === thread.uid) || {};
+    const profile = profiles.find(user => user.id === thread.uid) || {};
+    const customerName = profile.displayName || authUser.displayName || authUser.email || "Customer";
+    const enrichedThread = { ...thread, customerName, email: authUser.email || profile.email || "" };
+    return { success:true, thread:enrichedThread, messages:messages.filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||""))) };
+  }
   if (request.method === "POST") {
     const body = await readBody(request);
     let match;
+    const supportReadMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/read$/);
+    if (supportReadMatch) {
+      const id=decodeURIComponent(supportReadMatch[1]);
+      const thread=await getDocument(env,"supportThreads",id);
+      if(!thread){const e=new Error("Support conversation not found");e.status=404;throw e;}
+      await patchDocument(env,"supportThreads",id,{unreadByAdmin:false});
+      return {success:true,read:true};
+    }
+    if (path === "/admin/notifications") {
+      const title = String(body.title || "").trim().slice(0,120);
+      const message = String(body.message || "").trim().slice(0,4000);
+      const uid = String(body.uid || "").trim();
+      const audience = body.audience === "all" ? "all" : "user";
+      if (!title || !message) throw new Error("Enter a notification title and message");
+      let recipients;
+      if (audience === "all") recipients = (await listAuthUsers(env)).filter(user => !user.disabled).map(user => user.uid);
+      else {
+        if (!uid) throw new Error("Choose a registered user");
+        const target = await getDocument(env,"users",uid);
+        const authUser = (await listAuthUsers(env)).find(user => user.uid === uid);
+        if (!authUser || authUser.disabled) throw new Error("The selected customer account is unavailable");
+        recipients = [uid];
+      }
+      if (!recipients.length) throw new Error("No eligible recipients were found");
+      if (recipients.length > 1000) throw new Error("Audience is too large for one notification batch");
+      const createdAt = new Date().toISOString();
+      for (const recipient of recipients) {
+        await createDocument(env,"notifications",{uid:recipient,title,body:message,message,type:"admin",read:false,createdAt,createdBy:admin.uid});
+      }
+      await createAudit(env,admin.uid,"notification.sent",audience === "all" ? "all-users" : uid,{recipientCount:recipients.length,title});
+      return {success:true,recipientCount:recipients.length};
+    }
+    const supportReplyMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/messages$/);
+    if (supportReplyMatch) {
+      const id = decodeURIComponent(supportReplyMatch[1]);
+      const thread = await getDocument(env, "supportThreads", id);
+      if (!thread) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+      const message = String(body.message || "").trim().slice(0,4000);
+      if (!message) throw new Error("Enter a reply");
+      const now = new Date().toISOString();
+      const saved = await createDocument(env, "supportMessages", { threadId:id, uid:thread.uid, senderUid:admin.uid, senderRole:"admin", message, createdAt:now, edited:false });
+      await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"admin", status:"pending", unreadByAdmin:false, unreadByUser:true });
+      await createUserNotification(env, thread.uid, "BIBYT Support replied", message.slice(0,240), id);
+      await createAudit(env, admin.uid, "support.reply_sent", id, { uid:thread.uid });
+      await createUserActivity(env, thread.uid, "support_reply", "BIBYT Support replied to your conversation", { threadId:id });
+      return { success:true, message:saved };
+    }
+    const supportEditMatch = path.match(/^\/admin\/support-messages\/([^/]+)\/edit$/);
+    if (supportEditMatch) {
+      const id = decodeURIComponent(supportEditMatch[1]);
+      const current = await getDocument(env, "supportMessages", id);
+      if (!current) { const e = new Error("Message not found"); e.status = 404; throw e; }
+      const message = String(body.message || "").trim().slice(0,4000);
+      if (!message) throw new Error("Message cannot be empty");
+      await patchDocument(env, "supportMessages", id, { message, edited:true, editedAt:new Date().toISOString(), editedBy:admin.uid });
+      await createAudit(env, admin.uid, "support.message_edited", id, { threadId:current.threadId });
+      return { success:true, id, edited:true };
+    }
     if ((match = path.match(/^\/admin\/users\/([^/]+)\/status$/))) {
       const uid = decodeURIComponent(match[1]);
       if (!["active", "suspended"].includes(body.status)) throw new Error("Status must be active or suspended");
@@ -339,6 +554,7 @@ async function handleAdmin(request, env, url, admin) {
         accountStatus: body.status, adminUpdatedAt: new Date().toISOString(), adminUpdatedBy: admin.uid
       });
       await createAudit(env, admin.uid, "user.status_changed", uid, { status: body.status });
+      await createUserActivity(env, uid, "account_status", "Account status changed to " + body.status, { status:body.status, actorUid:admin.uid });
       return { success: true, uid, status: body.status };
     }
     if ((match = path.match(/^\/admin\/wallet-requests\/([^/]+)\/review$/))) {
@@ -355,6 +571,7 @@ async function handleAdmin(request, env, url, admin) {
         adminNote: String(body.adminNote || "").slice(0, 500)
       });
       await createAudit(env, admin.uid, "wallet_request.rejected", id, { uid: current.uid, type: current.type });
+      await createUserActivity(env, current.uid, "wallet_request", (current.type || "Wallet") + " request rejected", { requestId:id, type:current.type });
       return { success: true, id, status: "rejected" };
     }
     if ((match = path.match(/^\/admin\/kyc-requests\/([^/]+)\/review$/))) {
@@ -367,6 +584,7 @@ async function handleAdmin(request, env, url, admin) {
         adminNote: String(body.adminNote || "").slice(0, 500)
       });
       await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
+      await createUserActivity(env, current.uid, "kyc_review", "KYC status changed to " + body.status, { requestId:id, status:body.status });
       return { success: true, id, status: body.status };
     }
     if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/status$/))) {
@@ -395,6 +613,16 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname.startsWith("/support/")) {
+      try {
+        const claims = await requireUser(request);
+        const result = await handleSupportUser(request, env, url, claims);
+        return json(result, 200, origin);
+      } catch (error) {
+        const status = error.status || (error.message?.includes("not found") ? 404 : 400);
+        return json({ success:false, error:error.message || "Support request failed" }, status, origin);
+      }
     }
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
