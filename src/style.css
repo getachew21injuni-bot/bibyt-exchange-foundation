@@ -1272,3 +1272,17 @@ html,body{background:#0b0e11;color:#eaecef}
 
 /* The member-only Home action grid must never render for visitors. */
 .visitor-quick-hidden{display:none!important}
+
+
+/* Browser asset chart details and visitor buy-coin action */
+.chart-market-snapshot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.chart-market-snapshot>div{display:grid;gap:5px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.chart-market-snapshot span{font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--muted)}
+.chart-market-snapshot strong{font-size:12px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}
+.chart-market-snapshot strong.positive{color:#20b985}
+.chart-market-snapshot strong.negative{color:#e16c75}
+.chart-market-snapshot strong.neutral{color:var(--muted)}
+.chart-action-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:12px}
+.chart-action-row .chart-note{flex:1;margin:0;line-height:1.5}
+.chart-action-row #chartBuyCoin{flex:0 0 auto;min-width:130px}
+@media(max-width:700px){.chart-market-snapshot{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.chart-market-snapshot>div{padding:9px}.chart-action-row{align-items:stretch;flex-direction:column;gap:12px}.chart-action-row #chartBuyCoin{width:100%}.chart-mount{height:52vh}}
