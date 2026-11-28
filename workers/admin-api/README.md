@@ -27,6 +27,7 @@ The service account must belong to project `bibyt-exchange`.
 - `ENABLE_VERIFIED_DEPOSIT_CREDITS` is an optional Worker variable and must remain unset or not equal to `true` while existing wallet records are being reconciled.
 - With the gate closed, authenticated customers can submit supported USDT TRC20 deposit requests and the server can inspect their chain status, but admin approval returns HTTP 503 and **does not change any wallet balance**.
 - Set `ENABLE_VERIFIED_DEPOSIT_CREDITS=true` only after confirming the canonical wallet balance field and reconciling any legacy `available` / `total` records. Withdrawals remain disabled regardless of this flag.
+- Deposit approval now fails closed with HTTP 409 if the target wallet document still contains legacy `available` or `total` fields. It reads only the canonical `balance` field; do not enable the credit flag until those legacy records are explicitly reconciled.
 
 ## Deploying to the existing Worker
 
