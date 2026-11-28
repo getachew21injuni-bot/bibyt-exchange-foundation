@@ -48,7 +48,7 @@ async function tronAddressPayload(address) {
 
 function decimalToUnits(amount, decimals) {
   const value = String(amount ?? "").trim();
-  if (!/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value)) fail("Enter a valid deposit amount.");
+  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) fail("Enter a valid deposit amount.");
   const [whole, fraction = ""] = value.split(".");
   if (fraction.length > decimals) fail("Deposit amount has too many decimal places.");
   return BigInt(whole) * (10n ** BigInt(decimals)) + BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
