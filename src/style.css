@@ -1268,3 +1268,7 @@ html,body{background:#0b0e11;color:#eaecef}
 .visitor-public-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
 .visitor-public-actions .button{min-width:132px}
 @media(max-width:640px){.visitor-public-panel{padding:18px;margin:20px 0 28px}.visitor-public-actions{display:grid;grid-template-columns:1fr 1fr}.visitor-public-actions .button{min-width:0;width:100%}}
+
+
+/* The member-only Home action grid must never render for visitors. */
+.visitor-quick-hidden{display:none!important}
