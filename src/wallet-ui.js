@@ -16,8 +16,8 @@ export function renderWalletView() {
       <div class="wallet-content-grid">
         <section class="wallet-panel wallet-action-panel">
           <div class="wallet-panel-heading"><div><span class="eyebrow">WALLET SERVICES</span><h2 id="walletActionTitle">Wallet services</h2></div></div>
-          <div id="walletActionContent" class="wallet-service-empty"><p class="wallet-helper">Select a wallet service.</p></div>
-          <p class="wallet-security-note">Wallet transactions are currently unavailable.</p>
+          <div id="walletActionContent" class="wallet-service-empty"><p class="wallet-helper">Wallet services are temporarily unavailable.</p></div>
+          <p class="wallet-security-note">Wallet services are temporarily unavailable.</p>
         </section>
         <section class="wallet-panel">
           <div class="wallet-panel-heading"><div><span class="eyebrow">ASSET HOLDINGS</span><h2>Your assets</h2></div><span class="wallet-asset-count">0 assets</span></div>
@@ -28,7 +28,7 @@ export function renderWalletView() {
         </section>
       </div>
       <section class="wallet-panel wallet-history-panel"><div class="wallet-panel-heading"><div><span class="eyebrow">ACCOUNT ACTIVITY</span><h2>Recent transactions</h2></div><span class="wallet-asset-count">0 records</span></div><div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div><div class="wallet-history-empty">No transaction records to display.</div></section>
-      <div class="wallet-notice"><strong>Wallet transactions are currently unavailable.</strong> Real-money operations require secure processing, identity checks and network verification.</div>
+      <div class="wallet-notice">Wallet services are temporarily unavailable.</div>
     </div>`
 }
 
@@ -77,8 +77,8 @@ export function bindWalletEvents(root, notify) {
   const title = root.querySelector('#walletActionTitle')
   const content = root.querySelector('#walletActionContent')
   const actions = {
-    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network. Deposit addresses are unavailable.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><label class="wallet-field-label" for="depositExpectedAmount">Expected amount</label><input class="wallet-field" id="depositExpectedAmount" type="number" min="0" step="any" placeholder="0.00"><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Select an asset and network. Only send the selected asset on the matching network.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Deposit unavailable</button>`],
-    withdraw: ['Withdraw', `<p class="wallet-helper">Withdraw to a verified wallet address.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><select class="wallet-field" id="withdrawAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="withdrawNetwork">Network</label><select class="wallet-field" id="withdrawNetwork"><option>TRON (TRC20)</option><option>Ethereum (ERC20)</option><option>BNB Smart Chain (BEP20)</option></select><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" placeholder="Enter destination address"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Withdrawal unavailable</button>`],
+    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><label class="wallet-field-label" for="depositExpectedAmount">Expected amount</label><input class="wallet-field" id="depositExpectedAmount" type="number" min="0" step="any" placeholder="0.00"><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Select an asset and network. Only send the selected asset on the matching network.</small></div><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-disabled>Deposit unavailable</button>`],
+    withdraw: ['Withdraw', `<p class="wallet-helper">Withdraw to a verified wallet address.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><select class="wallet-field" id="withdrawAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="withdrawNetwork">Network</label><select class="wallet-field" id="withdrawNetwork"><option>TRON (TRC20)</option><option>Ethereum (ERC20)</option><option>BNB Smart Chain (BEP20)</option></select><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" placeholder="Enter destination address"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit wallet-submit-withdraw" type="button" data-wallet-disabled>Withdrawal unavailable</button>`],
     convert: ['Convert', `<p class="wallet-helper">Convert between supported assets.</p><label class="wallet-field-label" for="convertFrom">From</label><select class="wallet-field" id="convertFrom"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="convertTo">To</label><select class="wallet-field" id="convertTo"><option>BTC</option><option>ETH</option><option>USDT</option></select><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Conversion unavailable</button>`],
     send: ['Send', `<p class="wallet-helper">Send assets to a verified destination.</p><label class="wallet-field-label" for="sendAsset">Asset</label><select class="wallet-field" id="sendAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="sendRecipient">Recipient BIBYT account or address</label><input class="wallet-field" id="sendRecipient" placeholder="Recipient"><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Send unavailable</button>`]
   }
@@ -91,9 +91,9 @@ export function bindWalletEvents(root, notify) {
         item.setAttribute('aria-expanded', 'false')
       })
       if (isOpen) {
-        title.textContent = 'Choose a service'
+        title.textContent = 'Wallet services'
         content.className = 'wallet-service-empty'
-        content.innerHTML = '<p class="wallet-helper">Select a wallet service.</p>'
+        content.innerHTML = '<p class="wallet-helper">Wallet services are temporarily unavailable.</p>'
         return
       }
       button.classList.add('active')
