@@ -1157,3 +1157,34 @@ html,body{background:#0b0e11;color:#eaecef}
   .bibyt-admin-metric-grid{grid-template-columns:1fr 1fr}
   .bibyt-admin-console .admin-main{padding:9px}
 }
+
+
+/* Match Home quick-action Deposit/Withdraw styling to the Wallet action buttons. */
+#page-home .home-quick-card[data-home-action="deposit"]{
+  border:1px solid #16834a;
+  background:var(--surface-2);
+}
+#page-home .home-quick-card[data-home-action="deposit"] .home-quick-icon{
+  background:transparent;
+  color:#16834a;
+}
+#page-home .home-quick-card[data-home-action="deposit"] b{color:#16834a}
+#page-home .home-quick-card[data-home-action="withdraw"]{
+  border:1px solid #c43d46;
+  background:var(--surface-2);
+}
+#page-home .home-quick-card[data-home-action="withdraw"] .home-quick-icon{
+  background:transparent;
+  color:#c43d46;
+}
+#page-home .home-quick-card[data-home-action="withdraw"] b{color:#c43d46}
+#page-home .home-quick-card[data-home-action="deposit"]:hover,
+#page-home .home-quick-card[data-home-action="deposit"]:focus-visible{
+  border-color:#16834a;
+  box-shadow:inset 0 -2px #16834a,0 6px 20px #16834a18;
+}
+#page-home .home-quick-card[data-home-action="withdraw"]:hover,
+#page-home .home-quick-card[data-home-action="withdraw"]:focus-visible{
+  border-color:#c43d46;
+  box-shadow:inset 0 -2px #c43d46,0 6px 20px #c43d4618;
+}
