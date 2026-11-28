@@ -1,10 +1,12 @@
-const money = (value) => new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value)
+const API_BASE = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
+const money = value => new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6}).format(Number(value)||0);
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 export function renderWalletView() {
   return `
     <div class="wallet-dashboard">
       <div class="wallet-overview">
-        <div><span class="eyebrow">TOTAL PORTFOLIO VALUE</span><div class="wallet-total">$0.00 <small>USDT</small></div><p>Account balance</p></div>
+        <div><span class="eyebrow">USDT WALLET BALANCE</span><div class="wallet-total" id="walletTotal">— <small>USDT</small></div><p>Server-saved account balance</p></div>
         <div class="wallet-overview-mark">B</div>
       </div>
       <div class="wallet-quick-actions" aria-label="Wallet actions">
@@ -15,21 +17,82 @@ export function renderWalletView() {
       </div>
       <div class="wallet-content-grid">
         <section class="wallet-panel wallet-action-panel">
-          <div class="wallet-panel-heading"><div><span class="eyebrow">WALLET SERVICES</span><h2 id="walletActionTitle">Wallet services</h2></div></div>
-          <div id="walletActionContent" class="wallet-service-empty"><p class="wallet-helper">Choose an action above.</p></div>
-          <p class="wallet-security-note">Wallet services unavailable. Deposits, withdrawals, conversions and transfers are disabled.</p>
+          <div class="wallet-panel-heading"><div><span class="eyebrow">WALLET SERVICES</span><h2 id="walletActionTitle">Deposit</h2></div></div>
+          <div id="walletActionContent"></div>
+          <p class="wallet-security-note">Deposits are checked against the blockchain and require administrator approval before wallet credit.</p>
         </section>
         <section class="wallet-panel">
-          <div class="wallet-panel-heading"><div><span class="eyebrow">ASSET HOLDINGS</span><h2>Your assets</h2></div><span class="wallet-asset-count">0 assets</span></div>
-          <div class="wallet-holding-row"><span class="wallet-coin usdt">₮</span><span><strong>Tether</strong><small>USDT · Stablecoin</small></span><strong>0.00 USDT</strong></div>
-          <div class="wallet-holding-row"><span class="wallet-coin bitcoin">₿</span><span><strong>Bitcoin</strong><small>BTC · Cryptocurrency</small></span><strong>0.000000 BTC</strong></div>
-          <div class="wallet-holding-row"><span class="wallet-coin ethereum">◆</span><span><strong>Ethereum</strong><small>ETH · Cryptocurrency</small></span><strong>0.000000 ETH</strong></div>
-          <div class="wallet-empty-history"><span>▤</span><strong>No transactions yet</strong><small>Confirmed activity will appear here.</small></div>
+          <div class="wallet-panel-heading"><div><span class="eyebrow">ASSET HOLDINGS</span><h2>Your assets</h2></div><span class="wallet-asset-count" id="walletAssetCount">—</span></div>
+          <div id="walletHoldings"><p class="wallet-helper">Loading your secure wallet…</p></div>
         </section>
       </div>
-      <section class="wallet-panel wallet-history-panel"><div class="wallet-panel-heading"><div><span class="eyebrow">ACCOUNT ACTIVITY</span><h2>Recent transactions</h2></div><span class="wallet-asset-count">0 records</span></div><div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div><div class="wallet-history-empty">No transaction records to display.</div></section>
-      <div class="wallet-notice"><strong>Wallet services unavailable.</strong> Real-money operations require secure processing, identity checks and network verification.</div>
-    </div>`
+      <section class="wallet-panel wallet-history-panel">
+        <div class="wallet-panel-heading"><div><span class="eyebrow">ACCOUNT ACTIVITY</span><h2>Recent transactions</h2></div><span class="wallet-asset-count" id="walletHistoryCount">—</span></div>
+        <div id="walletHistory"><p class="wallet-helper">Loading account activity…</p></div>
+      </section>
+      <p class="wallet-notice" id="walletNotice" role="status">Wallet balances and transaction history are loaded from your secure BIBYT account.</p>
+    </div>`;
+}
+
+async function walletApi(path, user, options = {}) {
+  if (!user) throw new Error('Please log in to access your wallet.');
+  const token = await user.getIdToken();
+  const response = await fetch(API_BASE + path, {
+    ...options,
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(options.headers || {}) },
+    cache: 'no-store'
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.success !== true) throw new Error(result.error || 'Wallet service is temporarily unavailable.');
+  return result;
+}
+
+async function loadWalletAccount(root, getUser) {
+  const user = getUser?.();
+  const holdings = root.querySelector('#walletHoldings');
+  const history = root.querySelector('#walletHistory');
+  const total = root.querySelector('#walletTotal');
+  const notice = root.querySelector('#walletNotice');
+  if (!user) {
+    if (holdings) holdings.innerHTML = '<p class="wallet-helper">Log in to view your private wallet.</p>';
+    if (history) history.innerHTML = '<p class="wallet-helper">Log in to view account activity.</p>';
+    if (total) total.innerHTML = '— <small>USDT</small>';
+    return;
+  }
+  try {
+    const data = await walletApi('/wallet/account', user);
+    const wallets = Array.isArray(data.wallets) ? data.wallets : [];
+    const requests = Array.isArray(data.requests) ? data.requests : [];
+    const ledger = Array.isArray(data.transactions) ? data.transactions : [];
+    const usdt = wallets.filter(w => String(w.asset || w.coin || '').toUpperCase() === 'USDT')
+      .reduce((sum,w) => sum + (Number(w.balance ?? w.available ?? w.total) || 0), 0);
+    if (total) total.innerHTML = money(usdt) + ' <small>USDT</small>';
+    if (holdings) {
+      root.querySelector('#walletAssetCount').textContent = wallets.length + ' assets';
+      holdings.innerHTML = wallets.length ? wallets.map(w => {
+        const asset = String(w.asset || w.coin || 'Asset').toUpperCase();
+        const balance = money(w.balance ?? w.available ?? w.total ?? 0);
+        return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(asset) + '</strong><small>Available balance</small></span><strong>' + balance + ' ' + escapeHtml(asset) + '</strong></div>';
+      }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Verified wallet balances will appear here.</small></div>';
+    }
+    const pending = requests.filter(r => r.status !== 'approved' || !ledger.some(l => l.requestId === r.id));
+    const activity = [
+      ...ledger.map(item => ({...item, displayStatus: item.status || 'completed'})),
+      ...pending.map(item => ({...item, displayStatus: item.status || 'pending'}))
+    ].sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0,50);
+    if (history) {
+      root.querySelector('#walletHistoryCount').textContent = activity.length + ' records';
+      history.innerHTML = activity.length ? '<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div>' + activity.map(item => {
+        const date = item.createdAt ? new Date(item.createdAt).toLocaleString() : '—';
+        return '<div class="wallet-history-row"><span>' + escapeHtml(item.type || 'wallet') + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span>' + escapeHtml(item.displayStatus) + '</span><span>' + escapeHtml(date) + '</span></div>';
+      }).join('') : '<div class="wallet-history-empty">No transaction records to display.</div>';
+    }
+    if (notice) notice.textContent = 'Your wallet information is loaded from the BIBYT server account.';
+  } catch (error) {
+    if (holdings) holdings.innerHTML = '<p class="wallet-helper">' + escapeHtml(error.message) + '</p>';
+    if (history) history.innerHTML = '<p class="wallet-helper">Account activity could not be loaded.</p>';
+    if (notice) notice.textContent = 'Wallet data could not be refreshed. No funds were moved.';
+  }
 }
 
 async function loadSharedDepositAddress(content) {
@@ -38,72 +101,82 @@ async function loadSharedDepositAddress(content) {
   const assetSelect = content.querySelector('#depositAsset');
   const networkSelect = content.querySelector('#depositNetwork');
   if (!addressNode || !assetSelect || !networkSelect) return;
-  let addresses = [];
   try {
-    const response = await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/wallet/deposit-addresses', { cache:'no-store' });
+    const response = await fetch(API_BASE + '/wallet/deposit-addresses', { cache:'no-store' });
     const result = await response.json();
     if (!response.ok || result.success !== true) throw new Error(result.error || 'Address service unavailable');
-    addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
-  } catch {
+    const addresses = (result.items || []).filter(item => item.enabled !== false && item.asset && item.network && item.address);
+    const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
+    assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
+    const updateAddress = () => {
+      const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
+      addressNode.textContent = match?.address || 'No address configured';
+      if (noteNode) noteNode.textContent = match ? 'Shared BIBYT address · Send only this asset on this network. Blockchain verification and administrator approval are required.' : 'No address is configured for this asset and network. Do not send funds.';
+    };
+    const updateNetworks = () => {
+      const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">No networks available</option>';
+      updateAddress();
+    };
+    assetSelect.addEventListener('change', updateNetworks);
+    networkSelect.addEventListener('change', updateAddress);
+    updateNetworks();
+  } catch (error) {
     addressNode.textContent = 'Address service unavailable';
-    if (noteNode) noteNode.textContent = 'Please try again later. Do not send funds until an address is displayed.';
-    return;
+    if (noteNode) noteNode.textContent = error.message + ' Do not send funds until an address is displayed.';
   }
-  const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
-  assetSelect.innerHTML = assets.length
-    ? assets.map(asset => `<option value="${asset}">${asset}</option>`).join('')
-    : '<option value="">No deposit assets available</option>';
-  const updateNetworks = () => {
-    const asset = assetSelect.value;
-    const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === asset).map(item => item.network))].sort();
-    networkSelect.innerHTML = networks.length
-      ? networks.map(network => `<option value="${network.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}">${network.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</option>`).join('')
-      : '<option value="">No networks available</option>';
-    updateAddress();
-  };
-  const updateAddress = () => {
-    const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
-    addressNode.textContent = match?.address || 'No address configured';
-    if (noteNode) noteNode.textContent = match
-      ? 'Shared BIBYT address · Verify the asset and network before sending. Deposits are not automatically credited.'
-      : 'The administrator has not configured an address for this asset and network. Do not send funds.';
-  };
-  assetSelect.addEventListener('change', updateNetworks);
-  networkSelect.addEventListener('change', updateAddress);
-  updateNetworks();
 }
 
-export function bindWalletEvents(root, notify) {
-  const title = root.querySelector('#walletActionTitle')
-  const content = root.querySelector('#walletActionContent')
+export function bindWalletEvents(root, notify, getUser) {
+  if (!root) return;
+  const title = root.querySelector('#walletActionTitle');
+  const content = root.querySelector('#walletActionContent');
   const actions = {
-    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network. Deposit addresses are unavailable.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><label class="wallet-field-label" for="depositExpectedAmount">Expected amount</label><input class="wallet-field" id="depositExpectedAmount" type="number" min="0" step="any" placeholder="0.00"><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Select an asset and network. Only send the selected asset on the matching network.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Deposit service unavailable</button>`],
-    withdraw: ['Withdraw', `<p class="wallet-helper">Withdrawals require available funds and a verified destination.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><select class="wallet-field" id="withdrawAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="withdrawNetwork">Network</label><select class="wallet-field" id="withdrawNetwork"><option>TRON (TRC20)</option><option>Ethereum (ERC20)</option><option>BNB Smart Chain (BEP20)</option></select><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" placeholder="Enter destination address"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Withdrawal service unavailable</button>`],
-    convert: ['Convert', `<p class="wallet-helper">Live conversion is unavailable.</p><label class="wallet-field-label" for="convertFrom">From</label><select class="wallet-field" id="convertFrom"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="convertTo">To</label><select class="wallet-field" id="convertTo"><option>BTC</option><option>ETH</option><option>USDT</option></select><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Conversion service unavailable</button>`],
-    send: ['Send', `<p class="wallet-helper">Transfers require available funds and a verified destination.</p><label class="wallet-field-label" for="sendAsset">Asset</label><select class="wallet-field" id="sendAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="sendRecipient">Recipient BIBYT account or address</label><input class="wallet-field" id="sendRecipient" placeholder="Recipient"><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Send service unavailable</button>`]
-  }
+    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network, send the funds to the shared address, then submit the transaction ID.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Only send the selected asset on the matching network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit">Submit deposit for verification</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
+    withdraw: ['Withdraw', '<p class="wallet-helper">Withdrawals are not enabled yet. A secure administrator-controlled payout service must be connected before funds can leave a wallet.</p><button class="button button-primary wallet-submit" type="button" disabled>Withdrawal unavailable</button>'],
+    convert: ['Convert', '<p class="wallet-helper">Conversion is not enabled yet. It requires server-side quotes, balance checks and atomic ledger settlement.</p><button class="button button-primary wallet-submit" type="button" disabled>Conversion unavailable</button>'],
+    send: ['Send', '<p class="wallet-helper">Transfers are not enabled yet. They require verified recipients, server-side balance checks and ledger settlement.</p><button class="button button-primary wallet-submit" type="button" disabled>Send unavailable</button>']
+  };
   root.querySelectorAll('[data-wallet-action]').forEach(button => {
-    button.setAttribute('aria-expanded', 'false')
+    button.setAttribute('aria-expanded', 'false');
     button.addEventListener('click', () => {
-      const isOpen = button.classList.contains('active')
       root.querySelectorAll('[data-wallet-action]').forEach(item => {
-        item.classList.remove('active')
-        item.setAttribute('aria-expanded', 'false')
-      })
-      if (isOpen) {
-        title.textContent = 'Choose a service'
-        content.className = 'wallet-service-empty'
-        content.innerHTML = '<p class="wallet-helper">Choose an action above.</p>'
-        return
-      }
-      button.classList.add('active')
-      button.setAttribute('aria-expanded', 'true')
-      const [label, markup] = actions[button.dataset.walletAction]
-      title.textContent = label
-      content.className = ''
-      content.innerHTML = markup
-      if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content)
-    })
-  })
-  root.addEventListener('click', event => { if (event.target.closest('[data-wallet-disabled]')) notify('Service unavailable. No funds moved.') })
+        item.classList.toggle('active', item === button);
+        item.setAttribute('aria-expanded', item === button ? 'true' : 'false');
+      });
+      const [label, markup] = actions[button.dataset.walletAction];
+      title.textContent = label;
+      content.innerHTML = markup;
+      if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content);
+    });
+  });
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('[data-wallet-submit="deposit"]');
+    if (!button) return;
+    const asset = content.querySelector('#depositAsset')?.value || '';
+    const network = content.querySelector('#depositNetwork')?.value || '';
+    const amount = content.querySelector('#depositAmount')?.value || '';
+    const txid = content.querySelector('#depositTxid')?.value.trim() || '';
+    const message = content.querySelector('#depositSubmitMessage');
+    if (!asset || !network || !(Number(amount) > 0) || !txid) {
+      if (message) message.textContent = 'Choose the asset and network, then enter the amount and transaction ID.';
+      return;
+    }
+    button.disabled = true;
+    if (message) message.textContent = 'Checking the transaction on the blockchain…';
+    try {
+      const result = await walletApi('/wallet/deposit-requests', getUser?.(), {
+        method: 'POST', body: JSON.stringify({ asset, network, amount, txid })
+      });
+      if (message) message.textContent = 'Transaction submitted. Status: ' + (result.request?.chainStatus || result.request?.status || 'pending') + '. Wallet credit requires administrator approval.';
+      notify('Deposit transaction submitted for verification.');
+      await loadWalletAccount(root, getUser);
+    } catch (error) {
+      if (message) message.textContent = error.message;
+      notify(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  loadWalletAccount(root, getUser);
 }
