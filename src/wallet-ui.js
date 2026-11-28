@@ -32,11 +32,40 @@ export function renderWalletView() {
     </div>`
 }
 
+async function loadSharedDepositAddress(content) {
+  const addressNode = content.querySelector('#sharedDepositAddress');
+  const noteNode = content.querySelector('#sharedDepositAddressNote');
+  if (!addressNode) return;
+  let addresses = [];
+  try {
+    const response = await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/wallet/deposit-addresses', { cache:'no-store' });
+    const result = await response.json();
+    if (!response.ok || result.success !== true) throw new Error(result.error || 'Address service unavailable');
+    addresses = result.items || [];
+  } catch {
+    addressNode.textContent = 'Address service unavailable';
+    if (noteNode) noteNode.textContent = 'Please try again later. Do not send funds until an address is displayed.';
+    return;
+  }
+  const update = () => {
+    const asset = content.querySelector('#depositAsset')?.value || 'USDT';
+    const network = content.querySelector('#depositNetwork')?.value || 'TRON (TRC20)';
+    const match = addresses.find(item => item.asset === asset && item.network === network);
+    addressNode.textContent = match?.address || 'No address configured';
+    if (noteNode) noteNode.textContent = match
+      ? 'Shared BIBYT address · Verify the asset and network before sending. Deposits require administrator verification.'
+      : 'The administrator has not configured an address for this asset and network. Do not send funds.';
+  };
+  content.querySelector('#depositAsset')?.addEventListener('change', update);
+  content.querySelector('#depositNetwork')?.addEventListener('change', update);
+  update();
+}
+
 export function bindWalletEvents(root, notify) {
   const title = root.querySelector('#walletActionTitle')
   const content = root.querySelector('#walletActionContent')
   const actions = {
-    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network. Deposit addresses are unavailable.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option>TRON (TRC20)</option><option>Ethereum (ERC20)</option><option>BNB Smart Chain (BEP20)</option></select><label class="wallet-field-label" for="depositExpectedAmount">Expected amount</label><input class="wallet-field" id="depositExpectedAmount" type="number" min="0" step="any" placeholder="0.00"><div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong>Not available yet</strong><small>Do not send funds to this platform.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Deposit service unavailable</button>`],
+    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network. Deposit addresses are unavailable.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option>TRON (TRC20)</option><option>Ethereum (ERC20)</option><option>BNB Smart Chain (BEP20)</option></select><label class="wallet-field-label" for="depositExpectedAmount">Expected amount</label><input class="wallet-field" id="depositExpectedAmount" type="number" min="0" step="any" placeholder="0.00"><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Select an asset and network. Only send the selected asset on the matching network.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Deposit service unavailable</button>`],
     withdraw: ['Withdraw', `<p class="wallet-helper">Withdrawals require available funds and a verified destination.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><select class="wallet-field" id="withdrawAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="withdrawNetwork">Network</label><select class="wallet-field" id="withdrawNetwork"><option>TRON (TRC20)</option><option>Ethereum (ERC20)</option><option>BNB Smart Chain (BEP20)</option></select><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" placeholder="Enter destination address"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Withdrawal service unavailable</button>`],
     convert: ['Convert', `<p class="wallet-helper">Live conversion is unavailable.</p><label class="wallet-field-label" for="convertFrom">From</label><select class="wallet-field" id="convertFrom"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="convertTo">To</label><select class="wallet-field" id="convertTo"><option>BTC</option><option>ETH</option><option>USDT</option></select><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Conversion service unavailable</button>`],
     send: ['Send', `<p class="wallet-helper">Transfers require available funds and a verified destination.</p><label class="wallet-field-label" for="sendAsset">Asset</label><select class="wallet-field" id="sendAsset"><option>USDT</option><option>BTC</option><option>ETH</option></select><label class="wallet-field-label" for="sendRecipient">Recipient BIBYT account or address</label><input class="wallet-field" id="sendRecipient" placeholder="Recipient"><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0" step="any" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-disabled>Send service unavailable</button>`]
@@ -61,6 +90,7 @@ export function bindWalletEvents(root, notify) {
       title.textContent = label
       content.className = ''
       content.innerHTML = markup
+      if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content)
     })
   })
   root.addEventListener('click', event => { if (event.target.closest('[data-wallet-disabled]')) notify('Service unavailable. No funds moved.') })
