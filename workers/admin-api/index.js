@@ -419,9 +419,10 @@ async function handleAdmin(request, env, url, admin) {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
   }
   if (path === "/admin/overview" && request.method === "GET") {
-    const names = ["users", "walletRequests", "kycRequests", "supportThreads", "trades"];
+    const names = ["users", "walletRequests", "supportThreads", "trades"];
     const groups = await Promise.all(names.map(name => listDocuments(env, name, 100)));
-    const [profileUsers, walletRequests, kycRequests, supportThreads, trades] = groups;
+    const [profileUsers, walletRequests, supportThreads, trades] = groups;
+    const kycRequests = await listSupabaseKyc(env);
     const users = await listAuthUsers(env);
     return { success: true, counts: {
       users: users.length || profileUsers.length,
@@ -478,9 +479,19 @@ async function handleAdmin(request, env, url, admin) {
   if (listMatch && request.method === "GET") {
     const collection = ({
       users: "users", wallets: "wallets", "wallet-requests": "walletRequests",
-      "kyc-requests": "kycRequests", "support-threads": "supportThreads",
+      "kyc-requests": "kyc_submissions", "support-threads": "supportThreads",
       trades: "trades", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
     })[listMatch[1]];
+    if (collection === "kyc_submissions") {
+      const rows=await listSupabaseKyc(env);
+      const items=await Promise.all(rows.map(async row=>({
+        id:row.id,uid:row.firebase_uid,email:row.email,legalName:row.legal_name,country:row.country,
+        documentType:row.document_type,status:row.status,adminNote:row.admin_note,createdAt:row.submitted_at,
+        reviewedAt:row.reviewed_at,frontUrl:await signedKycUrl(env,row.document_front_path),
+        backUrl:await signedKycUrl(env,row.document_back_path)
+      })));
+      return {success:true,items};
+    }
     if (collection === "users") {
       const [authUsers, profiles, wallets] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000), listDocuments(env, "wallets", 1000)]);
       const byUid = new Map(profiles.map(profile => [profile.id, profile]));
@@ -624,14 +635,17 @@ async function handleAdmin(request, env, url, admin) {
     if ((match = path.match(/^\/admin\/kyc-requests\/([^/]+)\/review$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["approved", "rejected"].includes(body.status)) throw new Error("KYC status must be approved or rejected");
-      const current = await getDocument(env, "kycRequests", id);
-      if (!current || current.status !== "pending") throw new Error("Only pending KYC requests can be reviewed");
-      await patchDocument(env, "kycRequests", id, {
-        status: body.status, reviewedAt: new Date().toISOString(), reviewedBy: admin.uid,
-        adminNote: String(body.adminNote || "").slice(0, 500)
+      const rows=await supabaseRequest(env,"/rest/v1/kyc_submissions?id=eq."+encodeURIComponent(id)+"&select=id,firebase_uid,status");
+      const current=rows[0];
+      if (!current || current.status !== "pending") throw new Error("Only pending KYC submissions can be reviewed");
+      const reviewedAt=new Date().toISOString();
+      const updated=await supabaseRequest(env,"/rest/v1/kyc_submissions?id=eq."+encodeURIComponent(id)+"&status=eq.pending",{
+        method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=representation"},
+        body:JSON.stringify({status:body.status,reviewed_at:reviewedAt,reviewed_by:admin.uid,admin_note:String(body.adminNote||"").slice(0,500)})
       });
-      await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
-      await createUserActivity(env, current.uid, "kyc_review", "KYC status changed to " + body.status, { requestId:id, status:body.status });
+      if(!updated.length) throw new Error("This KYC submission has already been reviewed.");
+      await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.firebase_uid, status: body.status });
+      await createUserActivity(env, current.firebase_uid, "kyc_review", "KYC status changed to " + body.status, { requestId:id, status:body.status });
       return { success: true, id, status: body.status };
     }
     if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/status$/))) {
