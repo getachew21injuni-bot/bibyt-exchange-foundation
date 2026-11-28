@@ -424,13 +424,11 @@ async function handleAdmin(request, env, url, admin) {
       const asset = String(body.asset || "").trim().toUpperCase();
       const network = String(body.network || "").trim();
       const address = String(body.address || "").trim();
-      const supported = {
-        "USDT": ["TRON (TRC20)", "Ethereum (ERC20)", "BNB Smart Chain (BEP20)"],
-        "BTC": ["Bitcoin"],
-        "ETH": ["Ethereum (ERC20)"]
-      };
-      if (!supported[asset]?.includes(network)) throw new Error("Choose a supported asset and network.");
-      if (address.length < 12 || address.length > 200 || /\s/.test(address)) throw new Error("Enter a valid wallet address without spaces.");
+      // Accept any BIBYT market ticker, including assets added to the live market list.
+      // Network labels are administrator-entered; saving one does not prove chain support.
+      if (!/^[A-Z0-9]{2,15}$/.test(asset)) throw new Error("Enter a valid BIBYT asset symbol (2–15 letters or numbers).");
+      if (!/^[A-Za-z0-9][A-Za-z0-9 .()/_-]{1,39}$/.test(network)) throw new Error("Enter a valid network name (2–40 safe characters).");
+      if (address.length < 12 || address.length > 200 || /\s/.test(address) || !/^[A-Za-z0-9:_-]+$/.test(address)) throw new Error("Enter a valid public wallet address without spaces or unsupported characters.");
       const id = asset + "_" + network.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
       const now = new Date().toISOString();
       await patchDocument(env, "depositAddresses", id, {
