@@ -211,13 +211,12 @@ async function createDocument(env, collection, data) {
   if (!response.ok) throw new Error(body.error?.message || "Could not create record");
   return { id: body.name.split("/").pop(), ...fsFields(body.fields) };
 }
-async function queryDocuments(env, collection, field, value, limit = 100, orderByField = null) {
+async function queryDocuments(env, collection, field, value, limit = 100) {
   const structuredQuery = {
     from: [{ collectionId: collection }],
     where: { fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: toFsValue(value) } },
     limit: Math.min(Math.max(1, limit), 100)
   };
-  if (orderByField) structuredQuery.orderBy = [{ field: { fieldPath: orderByField }, direction: "DESCENDING" }];
   const result = await firestoreRequest(env, ":runQuery", {
     method: "POST",
     body: JSON.stringify({ structuredQuery })
@@ -298,9 +297,9 @@ async function handleWalletUser(request, env, url, claims) {
   if (path === "/wallet/account" && request.method === "GET") {
     const [profile, wallets, walletRequests, walletLedger] = await Promise.all([
       getDocument(env, "users", claims.sub),
-      queryDocuments(env, "wallets", "uid", claims.sub, 100, "updatedAt"),
-      queryDocuments(env, "walletRequests", "uid", claims.sub, 100, "createdAt"),
-      queryDocuments(env, "walletLedger", "uid", claims.sub, 100, "createdAt")
+      queryDocuments(env, "wallets", "uid", claims.sub, 100),
+      queryDocuments(env, "walletRequests", "uid", claims.sub, 100),
+      queryDocuments(env, "walletLedger", "uid", claims.sub, 100)
     ]);
     return {
       success: true,
