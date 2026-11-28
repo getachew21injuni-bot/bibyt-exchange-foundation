@@ -607,7 +607,8 @@ async function handleAdmin(request, env, url, admin) {
       const now = new Date().toISOString();
       const record = { symbol, name, networks, enabled: body.enabled === true,
         createdAt: current?.createdAt || now, updatedAt: now, updatedBy: admin.uid };
-      await patchDocument(env, "assets", id, record);
+      if (current) await patchDocument(env, "assets", id, record);
+      else await createDocument(env, "assets", { ...record, id });
       await createAudit(env, admin.uid, "asset.configuration_updated", id, { symbol, enabled: record.enabled, networks });
       return { success: true, asset: { id, ...record } };
     }
