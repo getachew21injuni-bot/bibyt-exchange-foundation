@@ -412,9 +412,61 @@ async function signedKycUrl(env,path) {
   const r=await supabaseRequest(env,'/storage/v1/object/sign/kyc-documents/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:300})});
   const u=r.signedURL||r.signedUrl; if(!u) return null; const {base}=supabaseConfig(env); return u.startsWith('http')?u:base+'/storage/v1'+(u.startsWith('/')?u:'/'+u);
 }
+
+async function getBinanceTestnetAccount(env) {
+  const apiKey = String(env.BINANCE_SPOT_TESTNET_API_KEY || "").trim();
+  const apiSecret = String(env.BINANCE_SPOT_TESTNET_API_SECRET || "").trim();
+  if (!apiKey || !apiSecret) {
+    const e = new Error("Binance Spot Testnet credentials are not configured");
+    e.status = 503;
+    throw e;
+  }
+  const params = new URLSearchParams({
+    omitZeroBalances: "true",
+    recvWindow: "5000",
+    timestamp: String(Date.now())
+  });
+  const payload = params.toString();
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(apiSecret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  const hex = Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+  const response = await fetch("https://testnet.binance.vision/api/v3/account?" + payload + "&signature=" + hex, {
+    method: "GET",
+    headers: { "X-MBX-APIKEY": apiKey, "Accept": "application/json" }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const e = new Error("Binance Spot Testnet account check failed (" + String(data.code || response.status) + "). Check the Testnet API key and USER_DATA permission.");
+    e.status = response.status === 401 || response.status === 403 ? 502 : 503;
+    throw e;
+  }
+  return {
+    connected: true,
+    environment: "spot-testnet",
+    canTrade: data.canTrade === true,
+    canDeposit: data.canDeposit === true,
+    canWithdraw: data.canWithdraw === true,
+    accountType: data.accountType || "SPOT",
+    balances: (data.balances || []).filter(item =>
+      Number(item.free || 0) > 0 || Number(item.locked || 0) > 0
+    ).map(item => ({
+      asset: String(item.asset || ""),
+      free: String(item.free || "0"),
+      locked: String(item.locked || "0")
+    }))
+  };
+}
+
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/exchange/binance/testnet/status" && request.method === "GET") {
+    const account = await getBinanceTestnetAccount(env);
+    return { success: true, exchange: "Binance", ...account };
+  }
   if (path === "/admin/me" && request.method === "GET") {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
   }
