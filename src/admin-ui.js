@@ -16,7 +16,8 @@ const sections = [
   { id: 'trades', label: 'Trades', icon: '⌁', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review user trade records and their current status.' },
   { id: 'brokerage', label: 'Brokerage', icon: '▤', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
   { id: 'trade-controls', label: 'Trade Controls', icon: '⚖', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
-  { id: 'assets', label: 'Assets', icon: '◈', title: 'Coin Assets & Wallets', endpoint: '/admin/wallets', description: 'View recorded internal wallet balances and reserved amounts.' },
+  { id: 'assets', label: 'Assets', icon: '◈', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
+  { id: 'wallets', label: 'Wallets', icon: '▣', title: 'Customer Wallets', endpoint: '/admin/wallets', description: 'View recorded customer wallet balances and reserved amounts.' }
   { id: 'support', label: 'Support', icon: '☏', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Review and update customer support threads.' },
   { id: 'settings', label: 'Settings', icon: '⚙', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
   { id: 'ledger', label: 'Trade Ledger', icon: '▣', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
@@ -45,6 +46,10 @@ function overviewMarkup(counts = {}) {
     <div class="admin-safe-note"><strong>Live administration connection</strong><span>Counts are read from BIBYT services. Wallet requests and balances are internal records; a displayed request or balance is not proof of on-chain funds or completed payout.</span></div>`;
 }
 
+function assetsMarkup(items = []) {
+  const rows = items.map(item => '<tr><td><strong>' + esc(item.symbol) + '</strong></td><td>' + esc(item.name) + '</td><td>' + esc((item.networks || []).join(', ') || 'No networks configured') + '</td><td>' + (item.enabled ? 'Enabled' : 'Disabled') + '</td><td>' + date(item.updatedAt) + '</td></tr>').join('');
+  return '<section class="admin-notification-composer"><h3>Add or update an asset</h3><form data-admin-asset><label>Asset symbol<input name="symbol" maxlength="15" required placeholder="BTC"></label><label>Asset name<input name="name" maxlength="80" required placeholder="Bitcoin"></label><label>Supported networks<textarea name="networks" rows="2" placeholder="Bitcoin, Lightning (one per line)"></textarea></label><label><input type="checkbox" name="enabled"> Enable this asset in configuration</label><button class="admin-action-button" type="submit">Save asset</button><small>Asset configuration is separate from customer balances and shared deposit addresses. Enabling an asset does not enable blockchain deposit verification.</small></form></section><h3>Configured assets</h3>' + (items.length ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Symbol</th><th>Name</th><th>Networks</th><th>Status</th><th>Updated</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="wallet-helper">No assets configured yet. Add the supported coins here.</p>');
+}
 function rowsMarkup(section, items = []) {
   if (!items.length) return '<p class="wallet-helper">No records found in this collection.</p>';
   const row = item => {
@@ -55,7 +60,7 @@ function rowsMarkup(section, items = []) {
     if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small></td><td>${esc(item.status)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" disabled title="Requires verified chain deposit or payout integration">Approve locked</button>` : '—'}</td></tr>`;
     if (section === 'kyc') return `<tr><td><strong>${esc(item.legalName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small><small>${esc(item.country || '')} · ${esc(item.documentType || '')}</small></td><td>${esc(item.status)}</td><td><a class="admin-action-button" href="${esc(item.frontUrl || '#')}" target="_blank" rel="noopener noreferrer" ${item.frontUrl ? '' : 'aria-disabled="true"'}>Front document</a>${item.backUrl ? `<a class="admin-action-button" href="${esc(item.backUrl)}" target="_blank" rel="noopener noreferrer">Back document</a>` : ''}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)} ${item.unreadByAdmin ? '<span class="admin-unread-tag">NEW</span>' : ''} </td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
-    if (section === 'assets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${fmt(item.balance)} USDT</td><td>${fmt(item.reserved)} USDT</td><td>${date(item.updatedAt)}</td></tr>`;
+    if (section === 'wallets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${esc(item.asset || item.coin || '—')}</td><td>${fmt(item.balance ?? item.available ?? item.total)}</td><td>${fmt(item.reserved)}</td><td>${date(item.updatedAt)}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
     if (section === 'ledger') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td>${esc(item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
     return `<tr><td>${esc(item.action)}</td><td><small>${esc(item.actorUid)}</small></td><td>${esc(item.targetId)}</td><td>${date(item.createdAt)}</td></tr>`;
@@ -69,7 +74,7 @@ function rowsMarkup(section, items = []) {
     withdrawals: ['Type','Amount','User / network','Status','Review'],
     kyc: ['Customer / document','Status','Private files (5-minute links)','Submitted','Review'],
     support: ['Subject','User','Status','Actions'],
-    assets: ['User UID','Balance','Reserved','Updated'],
+    wallets: ['User UID','Asset','Balance','Reserved','Updated'],
     trades: ['User UID','Asset / side','Amount','Status','Result'],
     ledger: ['User UID','Entry type','Amount','Reference','Created'],
     audit: ['Action','Administrator','Target','Created']
@@ -145,6 +150,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Admin data request failed');
       if (section.id === 'overview') panel.innerHTML = overviewMarkup(result.counts);
+      else if (section.id === 'assets') panel.innerHTML = assetsMarkup(result.items || []);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
       else {
@@ -157,6 +163,28 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-admin-asset]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const payload = {
+      symbol: String(data.get('symbol') || '').trim().toUpperCase(),
+      name: String(data.get('name') || '').trim(),
+      networks: String(data.get('networks') || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean),
+      enabled: data.get('enabled') === 'on'
+    };
+    if (!window.confirm('Save this asset configuration? This will not create or change customer balances.')) return;
+    const button = form.querySelector('button[type="submit"]'); button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/assets', { method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify(payload), cache:'no-store' });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save asset');
+      notify('Asset configuration saved.');
+      await load();
+    } catch(error) { notify(error.message || 'Could not save asset.'); button.disabled = false; }
+  });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-deposit-address]');
     if (!form) return;
