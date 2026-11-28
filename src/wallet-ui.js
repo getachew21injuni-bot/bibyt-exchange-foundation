@@ -93,6 +93,8 @@ async function loadSharedDepositAddress(content) {
   updateNetworks();
 }
 
+export async function bindSharedDepositAddress(content) { return loadSharedDepositAddress(content); }
+
 export function bindWalletEvents(root, notify) {
   const title = root.querySelector('#walletActionTitle')
   const content = root.querySelector('#walletActionContent')
