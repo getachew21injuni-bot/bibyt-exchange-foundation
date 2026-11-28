@@ -28,7 +28,7 @@ export function renderWalletView() {
         </section>
       </div>
       <section class="wallet-panel wallet-history-panel"><div class="wallet-panel-heading"><div><span class="eyebrow">ACCOUNT ACTIVITY</span><h2>Recent transactions</h2></div><span class="wallet-asset-count">0 records</span></div><div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div><div class="wallet-history-empty">No transaction records to display.</div></section>
-      <div class="wallet-notice"><strong>Wallet services are not live yet.</strong> Deposit, withdrawal, conversion and sending interfaces are being prepared. BIBYT will only enable real-money operations after secure backend processing, identity checks, transaction monitoring and network integrations are implemented and tested.</div>
+      <div class="wallet-notice"><strong>Wallet services unavailable.</strong> Real-money operations require secure processing, identity checks and network verification.</div>
     </div>`
 }
 
