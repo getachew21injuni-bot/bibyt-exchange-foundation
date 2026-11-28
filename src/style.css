@@ -1199,3 +1199,63 @@ html,body{background:#0b0e11;color:#eaecef}
 .wallet-submit-deposit{background:linear-gradient(125deg,#0da85d,#07834b)!important;border-color:#07834b!important;color:#fff!important}
 .wallet-submit-withdraw{background:linear-gradient(125deg,#e22e35,#bd1726)!important;border-color:#bd1726!important;color:#fff!important}
 .wallet-submit-deposit:hover,.wallet-submit-withdraw:hover{filter:brightness(1.1)}
+
+
+/* Admin dashboard readability: enforce clear text/background contrast. */
+.bibyt-admin-console .admin-metric,
+.bibyt-admin-console .bibyt-admin-quick-button,
+.bibyt-admin-console .admin-safe-note{
+  color:#f4f6f8;
+}
+.bibyt-admin-console .admin-metric>span{
+  color:#e2e7ee;
+  font-size:13px;
+  font-weight:650;
+  line-height:1.5;
+}
+.bibyt-admin-console .admin-metric>strong{
+  color:#ffe08a;
+  font-size:clamp(28px,3vw,34px);
+  line-height:1.2;
+  text-shadow:0 1px 0 #000;
+}
+.bibyt-admin-console .admin-metric>small{
+  display:block;
+  color:#c3ccd8;
+  font-size:12px;
+  line-height:1.5;
+}
+.bibyt-admin-console .bibyt-admin-quick-button strong{
+  color:#f4f6f8;
+  font-size:13px;
+  line-height:1.4;
+}
+.bibyt-admin-console .bibyt-admin-quick-button span{
+  color:#ffe08a;
+}
+.bibyt-admin-console .admin-safe-note strong{
+  color:#ffe08a;
+  font-size:13px;
+}
+.bibyt-admin-console .admin-safe-note span{
+  color:#e0e6ee;
+  font-size:12px;
+  line-height:1.7;
+}
+.bibyt-admin-console .bibyt-admin-block-title h3{
+  color:#f4f6f8;
+}
+.bibyt-admin-console .bibyt-admin-sidebar .admin-nav-item{
+  color:#e2e7ee;
+}
+.bibyt-admin-console .bibyt-admin-sidebar .admin-nav-item.active{
+  color:#fff0b8;
+}
+.bibyt-admin-console .admin-section-heading p,
+.bibyt-admin-console .bibyt-admin-sidebar-foot{
+  color:#d0d7e1;
+}
+.bibyt-admin-console .admin-metric,
+.bibyt-admin-console .bibyt-admin-quick-button{
+  border-color:rgba(240,185,11,.35);
+}
