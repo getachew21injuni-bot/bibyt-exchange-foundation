@@ -93,9 +93,32 @@ function userDetailMarkup(data) {
   const rows=(label,items)=>`<section><h4>${label} (${items.length})</h4><p>${items.length?items.slice(0,20).map(x=>`<span class="admin-detail-chip">${esc(x.status||x.type||x.subject||x.id)} · ${date(x.createdAt)}</span>`).join(''):'No records found.'}</p></section>`;
   return `<section class="admin-user-detail"><button class="admin-action-button" data-admin-action="users-back">← Back to users</button><h3>${esc(u.displayName||u.email||'Customer')}</h3><p>${esc(u.email||'')} · ${esc(u.uid||u.id)}</p><p>Status: <strong>${esc(u.accountStatus||'active')}</strong> · Email: ${u.emailVerified?'Verified':'Unverified'} · Last sign-in: ${date(u.lastLoginAt)}</p><h4>Recorded wallet holdings</h4><p>Recorded USDT balance: <strong>${fmt(usdtBalance)} USDT</strong> · ${holdings.length} wallet record(s). Other assets remain shown in their own units.</p><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Updated</th></tr></thead><tbody>${wallet||'<tr><td colspan="4">No wallet records are stored for this account.</td></tr>'}</tbody></table></div>${rows('Deposits and withdrawals',data.walletRequests||[])}${rows('Trades',data.trades||[])}${rows('KYC submissions',data.kycRequests||[])}${rows('Support conversations',data.supportThreads||[])}</section>`;
 }
+function detectDepositAddress(value = '') {
+  const address = String(value).trim();
+  if (!address) return null;
+  if (/^bc1[ac-hj-np-z02-9]{11,87}$/i.test(address) || /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(address)) {
+    return { network: 'Bitcoin', confidence: 'format match', note: 'Bitcoin-style address detected. Select BTC as the asset only if this wallet is configured to receive BTC.' };
+  }
+  if (/^ltc1[ac-hj-np-z02-9]{11,87}$/i.test(address) || /^[LM][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(address)) {
+    return { network: 'Litecoin', confidence: 'format match', note: 'Litecoin-style address detected. Confirm the receiving wallet supports Litecoin.' };
+  }
+  if (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) {
+    return { network: 'TRON (TRC20)', confidence: 'format match', note: 'TRON address format detected. The address alone cannot tell whether it is for TRX, USDT, or another TRC20 token.' };
+  }
+  if (/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    return { network: '', confidence: 'ambiguous', note: 'EVM-compatible address detected. Ethereum, BNB Smart Chain, Polygon, Arbitrum, Optimism and other networks share this format. Choose the exact chain manually.' };
+  }
+  if (/^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(address)) {
+    return { network: 'XRP Ledger', confidence: 'possible', note: 'Possible XRP Ledger address. Confirm it with the receiving wallet; a destination tag may also be required.' };
+  }
+  if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+    return { network: '', confidence: 'ambiguous', note: 'Base58 address detected, but this format is shared by multiple systems. Confirm the coin and network with the wallet provider.' };
+  }
+  return { network: '', confidence: 'unknown', note: 'No supported address format was recognized. Select the coin and network manually and verify them with the receiving wallet.' };
+}
 function depositAddressesMarkup(items = []) {
   const rows = items.map(item => `<tr><td>${esc(item.asset)}</td><td>${esc(item.network)}</td><td><code>${esc(item.address)}</code></td><td>${item.enabled ? 'Active' : 'Disabled'}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
-  return `<section class="admin-notification-composer"><h3>Add or update a shared deposit address</h3><form data-deposit-address><label>Asset symbol<input name="asset" required maxlength="15" pattern="[A-Za-z0-9]{2,15}" placeholder="e.g. BTC, USDT, SOL"></label><label>Network name<input name="network" required maxlength="40" placeholder="e.g. Bitcoin, Solana, Ethereum (ERC20)"></label><label>Public wallet address<input name="address" required maxlength="200" autocomplete="off" placeholder="Paste the public deposit address"></label><label><input type="checkbox" name="enabled" checked> Make this address visible to customers</label><button class="admin-action-button" type="submit">Save shared address</button><small>Use the exact asset symbol and network supported by the receiving wallet. You can add multiple networks for each coin. Confirm ownership, chain and address independently before enabling; this form does not verify chain compatibility.</small></form></section><h3>Configured deposit addresses</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Network</th><th>Address</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No shared deposit addresses configured.</td></tr>'}</tbody></table></div>`;
+  return `<section class="admin-notification-composer"><h3>Add or update a shared deposit address</h3><form data-deposit-address><label>Asset symbol<input name="asset" required maxlength="15" pattern="[A-Za-z0-9]{2,15}" placeholder="e.g. BTC, USDT, SOL"></label><label>Network name<input name="network" required maxlength="40" placeholder="e.g. Bitcoin, Solana, Ethereum (ERC20)"></label><label>Public wallet address<input name="address" required maxlength="200" autocomplete="off" placeholder="Paste the public deposit address"></label><small data-address-detection aria-live="polite">Paste an address to check its recognizable format. Asset and chain still need confirmation.</small><label><input type="checkbox" name="enabled" checked> Make this address visible to customers</label><button class="admin-action-button" type="submit">Save shared address</button><small>Address detection is a format hint, not proof of ownership, asset support, network compatibility or deposit monitoring. Token addresses often look identical across several coins on the same chain. Verify the exact asset and network before enabling.</small></form></section><h3>Configured deposit addresses</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Network</th><th>Address</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No shared deposit addresses configured.</td></tr>'}</tbody></table></div>`;
 }
 function placeholderMarkup(section) {
   return `<section class="bibyt-admin-placeholder"><span class="bibyt-admin-placeholder-icon">${section.icon}</span><span class="eyebrow">SECTION ADDED</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Navigation is ready · Data connection is next</div><p class="bibyt-admin-placeholder-note">This section is intentionally not connected to customer records or account-changing actions yet. We will connect and test it against the correct BIBYT data source before enabling changes.</p></section>`;
@@ -157,6 +180,20 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  panel?.addEventListener('input', event => {
+    const form = event.target.closest('[data-deposit-address]');
+    if (!form || event.target.name !== 'address') return;
+    const result = detectDepositAddress(event.target.value);
+    const hint = form.querySelector('[data-address-detection]');
+    const network = form.querySelector('[name="network"]');
+    if (!hint) return;
+    if (!result) { hint.textContent = 'Paste an address to check its recognizable format. Asset and chain still need confirmation.'; return; }
+    hint.textContent = result.note;
+    if (result.network && network && !network.dataset.manuallyEdited) network.value = result.network;
+  });
+  panel?.addEventListener('input', event => {
+    if (event.target.closest('[data-deposit-address]') && event.target.name === 'network') event.target.dataset.manuallyEdited = 'true';
+  });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-deposit-address]');
     if (!form) return;
