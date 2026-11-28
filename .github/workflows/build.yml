@@ -16,3 +16,4 @@ jobs:
       - run: npm run build
       - run: node --check workers/admin-api/index.js
       - run: node --check workers/admin-api/deposit-verification.js
+      - run: node --test workers/admin-api/deposit-verification.test.js
