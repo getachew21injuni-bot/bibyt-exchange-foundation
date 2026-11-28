@@ -1049,3 +1049,20 @@ html,body{background:#0b0e11;color:#eaecef}
 @media(max-width:1050px){.bibyt-admin-quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.admin-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.bibyt-admin-console{padding:12px 10px 24px}.bibyt-admin-sidebar{position:relative;top:auto;border-radius:11px;padding:8px}.bibyt-admin-sidebar-label{display:none}.bibyt-admin-sidebar-foot{display:none}.bibyt-admin-sidebar .admin-nav-item{min-height:38px;padding:8px 11px;font-size:11px}.bibyt-admin-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.admin-metric{padding:14px}.admin-metric>strong{font-size:24px}.bibyt-admin-console .admin-section-heading{align-items:flex-start}.bibyt-admin-console .admin-section-heading .admin-action-button{flex:0 0 auto}}
 @media(max-width:420px){.bibyt-admin-sidebar .admin-nav-item{font-size:10px;padding:8px 9px}.admin-metric-grid{grid-template-columns:1fr 1fr}}
+
+.support-mode-switch{display:flex;gap:8px;padding:10px 15px 0}.support-mode-switch button{flex:1;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--muted);padding:8px;font-size:11px;font-weight:700}.support-mode-switch button.active{background:#f0b90b1c;border-color:#f0b90b80;color:#ffdc79}
+.admin-support-conversation{margin-top:20px;border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--surface)}.admin-support-conversation-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}.admin-support-conversation-head h3{margin:6px 0;font:600 19px 'Space Grotesk'}.admin-support-conversation-head small,.admin-support-message small{display:block;color:var(--muted);font-size:10px}.admin-support-messages{display:grid;gap:10px;max-height:420px;overflow:auto;padding:15px 0}.admin-support-message{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}.admin-support-message>div{display:flex;justify-content:space-between;gap:12px}.admin-support-message p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.65}.admin-support-reply{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}.admin-support-reply label{display:grid;gap:7px;color:var(--muted);font-size:11px}.admin-support-reply textarea{width:100%;min-height:95px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);padding:11px;font:inherit;font-size:12px}.support-chat p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.admin-support-conversation{padding:12px}.admin-support-conversation-head{align-items:flex-start}}
+
+.admin-notification-composer,.admin-user-detail{margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.admin-notification-composer form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.admin-notification-composer label{display:grid;gap:6px;color:var(--muted);font-size:12px}
+.admin-notification-composer label:nth-last-of-type(1){grid-column:1/-1}
+.admin-notification-composer input,.admin-notification-composer select,.admin-notification-composer textarea{width:100%;min-height:42px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.admin-notification-composer textarea{min-height:100px;resize:vertical}
+.admin-notification-composer small{align-self:center;color:var(--muted);font-size:11px}
+.admin-user-detail h3{margin:14px 0 6px}.admin-user-detail h4{margin:18px 0 8px}
+.admin-detail-chip{display:inline-block;margin:3px;padding:6px 9px;border-radius:7px;background:var(--surface-2);font-size:11px}
+@media(max-width:620px){.admin-notification-composer form{grid-template-columns:1fr}.admin-notification-composer label:nth-last-of-type(1){grid-column:auto}}
+
+.admin-unread-tag{display:inline-block;margin-left:6px;padding:3px 6px;border-radius:5px;background:#b54747;color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em}
