@@ -890,7 +890,15 @@ async function handleAdmin(request, env, url, admin) {
         const walletId = wallet?.id || (current.uid + "_" + asset);
         const decimals = 6;
         const amountUnits = decimalAmountToUnits(current.amount, decimals);
-        const oldBalance = wallet?.balance ?? wallet?.available ?? wallet?.total ?? "0";
+        // Only the canonical "balance" field may be used for financial writes.
+        // Legacy available/total fields must be explicitly migrated before credits
+        // are enabled; silently choosing one can overwrite or double-count funds.
+        if (wallet && (wallet.available !== undefined || wallet.total !== undefined)) {
+          const legacy = new Error("This wallet still contains legacy available/total balance fields. Reconcile it to the canonical balance field before any credit. No balance was changed.");
+          legacy.status = 409;
+          throw legacy;
+        }
+        const oldBalance = wallet?.balance ?? "0";
         const oldUnits = decimalAmountToUnits(String(oldBalance), decimals);
         const newUnits = oldUnits + amountUnits;
         if (newUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
