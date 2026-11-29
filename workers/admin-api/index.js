@@ -586,7 +586,7 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
-  if (url.pathname.replace(/\\/+$/, "") === "/admin/trade-controls") {
+  if (url.pathname.replace(/\/+$/, "") === "/admin/trade-controls") {
     if (request.method === "GET") {
       const current = await getDocument(env, "tradeSettings", "spot");
       return { success: true, settings: current || {
