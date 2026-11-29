@@ -191,7 +191,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const payload = {
       spotEnabled: data.get('spotEnabled') === 'on',
       paused: data.get('paused') === 'on',
-      allowedPairs: String(data.get('allowedPairs') || '').split(/\\r?\\n/).map(x => x.trim().toUpperCase()).filter(Boolean),
+      allowedPairs: String(data.get('allowedPairs') || '').split(/\r?\n/).map(x => x.trim().toUpperCase()).filter(Boolean),
       makerFeeBps: Number(data.get('makerFeeBps')),
       takerFeeBps: Number(data.get('takerFeeBps')),
       minOrderUsd: Number(data.get('minOrderUsd')),
