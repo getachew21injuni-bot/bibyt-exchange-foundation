@@ -1043,7 +1043,7 @@ export default {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
-    if (url.pathname.replace(/\\/+$/, "") === "/trade/spot-settings" && request.method === "GET") {
+    if (url.pathname.replace(/\/+/, "") === "/trade/spot-settings" && request.method === "GET") {
       try {
         const stored = await getDocument(env, "tradeSettings", "spot");
         const settings = stored || {
