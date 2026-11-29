@@ -588,7 +588,7 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
-  const adminPath = url.pathname.replace(/\\/+$/, "");
+  const adminPath = url.pathname.replace(/\/+$/, "");
   if (adminPath === "/admin/binance-testnet/account" && request.method === "GET") {
     const account = await fetchBinanceTestnetAccount(env);
     return {
