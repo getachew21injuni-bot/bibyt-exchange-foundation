@@ -187,6 +187,7 @@
 .trade-chart-frame iframe{display:block;width:100%;height:410px;border:0}
 .chart-loading{display:grid;place-items:center;min-height:410px;color:var(--muted);font-size:12px}
 .trade-market-info{margin-top:12px;padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.spot-live-prices{display:flex;flex-wrap:wrap;justify-content:flex-start!important;gap:8px;margin-top:10px}.spot-live-price{padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text)!important;font-variant-numeric:tabular-nums}
 .trade-market-info>div{display:flex;justify-content:space-between;gap:12px;font-size:11px}
 .trade-market-info>div span{color:var(--muted)}
 .trade-market-info p{font-size:10px;line-height:1.7;color:var(--muted);margin:10px 0 0}
