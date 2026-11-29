@@ -15,7 +15,7 @@ const sections = [
   { id: 'addresses', label: 'Addresses', icon: '▰', title: 'Shared Deposit Addresses', endpoint: '/admin/deposit-addresses', description: 'Add and manage the shared deposit address for each supported asset and network.' },
   { id: 'trades', label: 'Trades', icon: '⌁', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review user trade records and their current status.' },
   { id: 'brokerage', label: 'Brokerage', icon: '▤', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '⚖', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '⚖', title: 'Spot Trading Controls', endpoint: '/admin/trade-controls', description: 'Server-stored market availability, fees, order limits and approved trading pairs.' },
   { id: 'assets', label: 'Assets', icon: '◈', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallets', icon: '▣', title: 'Customer Wallets', endpoint: '/admin/wallets', description: 'View recorded customer wallet balances and reserved amounts.' },
   { id: 'support', label: 'Support', icon: '☏', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Review and update customer support threads.' },
@@ -102,6 +102,25 @@ function depositAddressesMarkup(items = []) {
   const rows = items.map(item => `<tr><td>${esc(item.asset)}</td><td>${esc(item.network)}</td><td><code>${esc(item.address)}</code></td><td>${item.enabled ? 'Active' : 'Disabled'}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
   return `<section class="admin-notification-composer"><h3>Add or update a shared deposit address</h3><form data-deposit-address><label>Asset symbol<input name="asset" required maxlength="15" pattern="[A-Za-z0-9]{2,15}" placeholder="e.g. BTC, USDT, SOL"></label><label>Network name<input name="network" required maxlength="40" placeholder="e.g. Bitcoin, Solana, Ethereum (ERC20)"></label><label>Public wallet address<input name="address" required maxlength="200" autocomplete="off" placeholder="Paste the public deposit address"></label><label><input type="checkbox" name="enabled" checked> Make this address visible to customers</label><button class="admin-action-button" type="submit">Save shared address</button><small>Use the exact asset symbol and network supported by the receiving wallet. You can add multiple networks for each coin. Confirm ownership, chain and address independently before enabling; this form does not verify chain compatibility.</small></form></section><h3>Configured deposit addresses</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Network</th><th>Address</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No shared deposit addresses configured.</td></tr>'}</tbody></table></div>`;
 }
+function tradeControlsMarkup(settings = {}) {
+  const pairs = Array.isArray(settings.allowedPairs) ? settings.allowedPairs.join('\\n') : '';
+  return `<section class="admin-notification-composer">
+    <h3>Spot trading configuration</h3>
+    <p>These controls are stored in Firestore and enforced by the BIBYT server when spot-order execution is connected. Saving settings does not execute trades or move customer funds.</p>
+    <form data-trade-controls>
+      <label><input type="checkbox" name="spotEnabled" ${settings.spotEnabled ? 'checked' : ''}> Allow spot trading (master enable)</label>
+      <label><input type="checkbox" name="paused" ${settings.paused !== false ? 'checked' : ''}> Pause all spot markets</label>
+      <label>Allowed trading pairs (one per line)<textarea name="allowedPairs" rows="5" placeholder="BTC/USDT&#10;ETH/USDT">${esc(pairs)}</textarea></label>
+      <label>Maker fee (basis points)<input name="makerFeeBps" type="number" min="0" max="500" step="1" required value="${Number(settings.makerFeeBps ?? 10)}"></label>
+      <label>Taker fee (basis points)<input name="takerFeeBps" type="number" min="0" max="500" step="1" required value="${Number(settings.takerFeeBps ?? 10)}"></label>
+      <label>Minimum order value (USDT)<input name="minOrderUsd" type="number" min="0.01" step="0.01" required value="${Number(settings.minOrderUsd ?? 10)}"></label>
+      <label>Maximum order value (USDT)<input name="maxOrderUsd" type="number" min="0.01" step="0.01" required value="${Number(settings.maxOrderUsd ?? 10000)}"></label>
+      <button class="admin-action-button" type="submit">Save server trading controls</button>
+    </form>
+    <div class="admin-safe-note"><strong>Execution status: ${settings.executionReady === true ? 'Connected' : 'Not connected'}</strong><span>Orders remain locked until the server-side exchange adapter, price validation, balance reservation and settlement are implemented and tested. Admin settings cannot alter a completed customer trade result.</span></div>
+    <small>Investment Plan remains a separate feature and its existing tiers are not changed by these spot controls.</small>
+  </section>`;
+}
 function placeholderMarkup(section) {
   return `<section class="bibyt-admin-placeholder"><span class="bibyt-admin-placeholder-icon">${section.icon}</span><span class="eyebrow">SECTION ADDED</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Navigation is ready · Data connection is next</div><p class="bibyt-admin-placeholder-note">This section is intentionally not connected to customer records or account-changing actions yet. We will connect and test it against the correct BIBYT data source before enabling changes.</p></section>`;
 }
@@ -153,6 +172,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       else if (section.id === 'assets') panel.innerHTML = assetsMarkup(result.items || []);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
+      else if (section.id === 'trade-controls') panel.innerHTML = tradeControlsMarkup(result.settings || {});
       else {
         let items = result.items || [];
         if (section.requestType) items = items.filter(item => item.type === section.requestType);
@@ -163,6 +183,31 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-trade-controls]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const payload = {
+      spotEnabled: data.get('spotEnabled') === 'on',
+      paused: data.get('paused') === 'on',
+      allowedPairs: String(data.get('allowedPairs') || '').split(/\\r?\\n/).map(x => x.trim().toUpperCase()).filter(Boolean),
+      makerFeeBps: Number(data.get('makerFeeBps')),
+      takerFeeBps: Number(data.get('takerFeeBps')),
+      minOrderUsd: Number(data.get('minOrderUsd')),
+      maxOrderUsd: Number(data.get('maxOrderUsd'))
+    };
+    if (!window.confirm('Save these server-side spot trading controls? This will not execute orders or move customer funds.')) return;
+    const button = form.querySelector('button[type="submit"]'); button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/trade-controls', { method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify(payload), cache:'no-store' });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save trading controls');
+      notify(result.notice || 'Server trading controls saved. Execution remains locked pending integration.');
+      await load();
+    } catch(error) { notify(error.message || 'Could not save trading controls.'); button.disabled = false; }
+  });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-admin-asset]');
     if (!form) return;
