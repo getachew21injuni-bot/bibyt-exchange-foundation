@@ -1429,3 +1429,12 @@ html,body{background:#0b0e11;color:#eaecef}
   #page-explore .browser-coin-identity strong{font-size:13px}
   #page-explore .browser-coin-identity small{font-size:10px}
 }
+
+
+/* Shared deposit address QR and copy controls */
+.wallet-deposit-qr{display:flex;flex-direction:column;align-items:center;gap:9px;margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#222}
+.wallet-deposit-qr img{display:block;width:220px;height:220px;max-width:100%;object-fit:contain}
+.wallet-deposit-qr img[hidden]{display:none}
+.wallet-deposit-qr small{color:#555;text-align:center;font-size:10px}
+[data-copy-deposit-address]{margin-top:10px}
+[data-copy-deposit-address]:disabled{opacity:.5;cursor:not-allowed}
