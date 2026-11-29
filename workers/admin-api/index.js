@@ -1074,7 +1074,6 @@ export default {
         const settings = await getDocument(env, "tradeSettings", "spot") || {
           spotEnabled: false, paused: true, allowedPairs: [], executionReady: false
         };
-        const pairs = approvedUsdtPairs(settings);
         const markets = await fetchApprovedSpotPrices(settings);
         return json({ success: true, markets, tradingAvailable: settings.spotEnabled === true &&
           settings.paused === false && settings.executionReady === true,
