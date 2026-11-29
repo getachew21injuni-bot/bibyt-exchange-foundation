@@ -3,7 +3,7 @@ import { auth } from './auth.js'
 import { getApp } from 'firebase/app'
 import { getFirestore, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth'
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth'
 
 const db = getFirestore(getApp())
 const storage = getStorage(getApp())
@@ -41,8 +41,11 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <div class="account-panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>Personal information</h2></div></div>
       <div class="profile-photo-editor"><img id="profilePhotoPreview" src="${esc(photo)}" alt="Profile picture" ${photo ? '' : 'hidden'}><div id="profilePhotoFallback" class="profile-photo-fallback" ${photo ? 'hidden' : ''}>${esc(initials)}</div><div class="profile-photo-actions"><strong>Profile picture</strong><small>JPG, PNG or WebP · maximum 5 MB</small><label class="button button-outline" for="profilePhotoFile">Choose image</label><input id="profilePhotoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden><button id="removeProfilePhoto" type="button" class="text-link">Remove picture</button><p id="profilePhotoFeedback" class="account-feedback" role="status"></p></div></div>
       <form id="profileDetailsForm" class="account-form">
+        <label>First name<input class="trade-input" name="firstName" maxlength="60" required autocomplete="given-name" value="${esc(profile.firstName || (user.displayName || '').trim().split(/\\s+/)[0] || '')}"></label>
+        <label>Last name<input class="trade-input" name="lastName" maxlength="60" required autocomplete="family-name" value="${esc(profile.lastName || (user.displayName || '').trim().split(/\\s+/).slice(1).join(' ') || '')}"></label>
         <label>Display name<input class="trade-input" name="displayName" maxlength="80" required value="${esc(profile.displayName || user.displayName || '')}"></label>
-        <label>Phone number<input class="trade-input" name="phone" type="tel" maxlength="30" value="${esc(profile.phone || '')}" placeholder="Optional"></label>
+        <label>Country<input class="trade-input" name="country" maxlength="100" autocomplete="country-name" value="${esc(profile.country || '')}" placeholder="Your country"></label>
+        <label>Phone number<input class="trade-input" name="phone" type="tel" maxlength="30" autocomplete="tel" value="${esc(profile.phone || '')}" placeholder="Optional"></label>
         <label>Email address<input class="trade-input" value="${esc(user.email || '')}" disabled></label>
         <button class="button button-primary" type="submit">Save profile details</button><p id="profileDetailsFeedback" class="account-feedback" role="status"></p>
       </form>
@@ -153,9 +156,16 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
     const form = event.currentTarget, data = new FormData(form), feedback = document.querySelector('#profileDetailsFeedback'), button = form.querySelector('button[type="submit"]')
     button.disabled = true
     try {
-      const name = String(data.get('displayName') || '').trim(), phone = String(data.get('phone') || '').trim()
-      if (!name || name.length > 80 || phone.length > 30) throw new Error('Check your display name and phone number.')
-      await updateDoc(userRef(), { displayName: name, phone })
+      const firstName = String(data.get('firstName') || '').trim()
+      const lastName = String(data.get('lastName') || '').trim()
+      const name = String(data.get('displayName') || '').trim()
+      const country = String(data.get('country') || '').trim()
+      const phone = String(data.get('phone') || '').trim()
+      if (!firstName || !lastName || !name || firstName.length > 60 || lastName.length > 60 || name.length > 80 || country.length > 100 || phone.length > 30) {
+        throw new Error('Check your first name, last name, display name, country and phone number.')
+      }
+      await updateDoc(userRef(), { firstName, lastName, displayName: name, country, phone })
+      await updateProfile(auth.currentUser, { displayName: name })
       feedback.textContent = 'Profile details saved.'; await onSaved()
     } catch (error) { feedback.textContent = error.message || 'Could not save profile.' }
     finally { button.disabled = false }
