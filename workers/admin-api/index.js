@@ -1069,7 +1069,7 @@ export default {
         return json({ success: false, error: "Spot trading status is temporarily unavailable." }, 503, origin);
       }
     }
-    if (url.pathname.replace(/\\/+$/, "") === "/trade/spot-markets" && request.method === "GET") {
+    if (url.pathname.replace(/\/+$/, "") === "/trade/spot-markets" && request.method === "GET") {
       try {
         const settings = await getDocument(env, "tradeSettings", "spot") || {
           spotEnabled: false, paused: true, allowedPairs: [], executionReady: false
