@@ -1,4 +1,5 @@
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
+import { fetchApprovedSpotPrices, approvedUsdtPairs } from "./spot-market.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -1068,6 +1069,21 @@ export default {
         return json({ success: false, error: "Spot trading status is temporarily unavailable." }, 503, origin);
       }
     }
+    if (url.pathname.replace(/\\/+$/, "") === "/trade/spot-markets" && request.method === "GET") {
+      try {
+        const settings = await getDocument(env, "tradeSettings", "spot") || {
+          spotEnabled: false, paused: true, allowedPairs: [], executionReady: false
+        };
+        const pairs = approvedUsdtPairs(settings);
+        const markets = await fetchApprovedSpotPrices(settings);
+        return json({ success: true, markets, tradingAvailable: settings.spotEnabled === true &&
+          settings.paused === false && settings.executionReady === true,
+          executionReady: settings.executionReady === true }, 200, origin);
+      } catch (error) {
+        return json({ success: false, error: "Spot market prices are temporarily unavailable." }, 503, origin);
+      }
+    }
+
     if (url.pathname.startsWith("/wallet/") &&
         url.pathname.replace(/\/+$/, "") !== "/wallet/deposit-addresses") {
       try {
