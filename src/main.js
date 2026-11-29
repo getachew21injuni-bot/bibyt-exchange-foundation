@@ -498,18 +498,36 @@ async function loadSpotTradingStatus(){
  const mount=document.querySelector('#spotTradingStatus');
  if(!mount)return;
  try{
-  const response=await fetch(ADMIN_API_URL+'/trade/spot-settings',{cache:'no-store'});
-  const result=await response.json().catch(()=>({}));
-  if(!response.ok||result.success!==true)throw new Error(result.error||'Status unavailable');
-  const s=result.settings||{};
+  const [statusResponse,marketsResponse]=await Promise.all([
+   fetch(ADMIN_API_URL+'/trade/spot-settings',{cache:'no-store'}),
+   fetch(ADMIN_API_URL+'/trade/spot-markets',{cache:'no-store'})
+  ]);
+  const [status,marketData]=await Promise.all([
+   statusResponse.json().catch(()=>({})),
+   marketsResponse.json().catch(()=>({}))
+  ]);
+  if(!statusResponse.ok||status.success!==true)throw new Error(status.error||'Status unavailable');
+  const s=status.settings||{};
   const title=document.createElement('strong');
   const detail=document.createElement('span');
-  const pairList=Array.isArray(s.allowedPairs)&&s.allowedPairs.length?s.allowedPairs.join(', '):'No pairs approved yet';
+  const marketList=document.createElement('div');
+  marketList.className='spot-live-prices';
   title.textContent=s.available?'Spot trading enabled':'Spot trading unavailable';
-  detail.textContent=s.available
-   ? 'Server execution is ready. Approved pairs: '+pairList+'. Fees: maker '+Number(s.makerFeeBps||0)+' bps / taker '+Number(s.takerFeeBps||0)+' bps.'
-   : (!s.spotEnabled?'Trading is disabled by platform controls.':s.paused?'All spot markets are paused by the administrator.':!s.executionReady?'Admin settings are saved, but secure server execution and settlement are not connected yet.':'No spot markets are currently available.')+' Investment Plan is separate and unchanged.';
-  mount.replaceChildren(title,detail);
+  detail.textContent=!s.spotEnabled?'Trading is disabled by platform controls.':s.paused?'All spot markets are paused by the administrator.':!s.executionReady?'Market prices are informational only. Secure order execution and settlement are not connected yet.':'Approved markets are ready for orders.';
+  const markets=marketData.success&&Array.isArray(marketData.markets)?marketData.markets:[];
+  if(markets.length){
+   for(const market of markets){
+    const item=document.createElement('span');
+    item.className='spot-live-price';
+    item.textContent=market.pair+'  '+(market.available?Number(market.price).toLocaleString(undefined,{maximumFractionDigits:8}):'Price unavailable');
+    marketList.append(item);
+   }
+  }else{
+   const empty=document.createElement('span');
+   empty.textContent='No active spot pairs configured.';
+   marketList.append(empty);
+  }
+  mount.replaceChildren(title,detail,marketList);
  }catch(error){
   mount.textContent='Spot trading status could not be loaded. Orders remain unavailable until the server confirms trading is ready.';
  }
