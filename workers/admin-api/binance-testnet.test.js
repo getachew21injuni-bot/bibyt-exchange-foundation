@@ -40,3 +40,5 @@ test("signed order validation uses the fixed Spot Testnet host and never places 
 test("refuses requests when credentials are missing", async () => {
   await assert.rejects(() => fetchBinanceTestnetAccount({}, async () => new Response("{}")), /credentials are not configured/);
 });
+
+// Isolated deployment branch: diagnostics only; no matching-engine order submission.
