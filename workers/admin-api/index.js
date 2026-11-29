@@ -586,6 +586,45 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
+  if (url.pathname.replace(/\\/+$/, "") === "/admin/trade-controls") {
+    if (request.method === "GET") {
+      const current = await getDocument(env, "tradeSettings", "spot");
+      return { success: true, settings: current || {
+        spotEnabled: false, paused: true, allowedPairs: [],
+        makerFeeBps: 10, takerFeeBps: 10,
+        minOrderUsd: 10, maxOrderUsd: 10000,
+        updatedAt: null, executionReady: false
+      }, executionReady: false };
+    }
+    if (request.method === "POST") {
+      const body = await readBody(request);
+      const current = await getDocument(env, "tradeSettings", "spot");
+      const makerFeeBps = Number(body.makerFeeBps);
+      const takerFeeBps = Number(body.takerFeeBps);
+      const minOrderUsd = Number(body.minOrderUsd);
+      const maxOrderUsd = Number(body.maxOrderUsd);
+      const allowedPairs = Array.isArray(body.allowedPairs)
+        ? [...new Set(body.allowedPairs.map(x => String(x).trim().toUpperCase()).filter(x => /^[A-Z0-9]{2,15}\\/USDT$/.test(x)))].slice(0,100)
+        : [];
+      if (![makerFeeBps,takerFeeBps].every(x => Number.isFinite(x) && x >= 0 && x <= 500)) throw new Error("Trading fees must be between 0 and 500 basis points.");
+      if (![minOrderUsd,maxOrderUsd].every(x => Number.isFinite(x) && x > 0 && x <= 10000000) || minOrderUsd > maxOrderUsd) throw new Error("Enter valid order limits; maximum must be at least the minimum.");
+      const record = {
+        spotEnabled: body.spotEnabled === true,
+        paused: body.paused !== false,
+        allowedPairs, makerFeeBps, takerFeeBps, minOrderUsd, maxOrderUsd,
+        executionReady: false,
+        updatedAt: new Date().toISOString(), updatedBy: admin.uid
+      };
+      if (current) await patchDocument(env, "tradeSettings", "spot", record);
+      else await createDocument(env, "tradeSettings", record, "spot");
+      await createAudit(env, admin.uid, "trade_controls.spot_updated", "spot", {
+        spotEnabled: record.spotEnabled, paused: record.paused, allowedPairs,
+        makerFeeBps, takerFeeBps, minOrderUsd, maxOrderUsd
+      });
+      return { success: true, settings: record, executionReady: false,
+        notice: "Settings saved. Order execution remains locked until a server-side exchange adapter and settlement checks are configured." };
+    }
+  }
   if (url.pathname.replace(/\/+$/, "") === "/admin/assets") {
     if (request.method === "GET") {
       const items = await listDocuments(env, "assets", 500);
