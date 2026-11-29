@@ -1066,3 +1066,11 @@ html,body{background:#0b0e11;color:#eaecef}
 @media(max-width:620px){.admin-notification-composer form{grid-template-columns:1fr}.admin-notification-composer label:nth-last-of-type(1){grid-column:auto}}
 
 .admin-unread-tag{display:inline-block;margin-left:6px;padding:3px 6px;border-radius:5px;background:#b54747;color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em}
+
+/* Signed-in home greeting and profile shortcut */
+.home-user-greeting{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 22px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.home-user-greeting h2{margin:5px 0 0;font:600 clamp(20px,3vw,27px) 'Space Grotesk',sans-serif;color:var(--text)}
+.home-greeting-avatar{width:54px;height:54px;flex:0 0 54px;display:grid;place-items:center;overflow:hidden;border:2px solid var(--accent);border-radius:50%;background:var(--surface-2);color:var(--text);font:700 21px 'Space Grotesk',sans-serif;cursor:pointer}
+.home-greeting-avatar img{width:100%;height:100%;object-fit:cover}
+.home-greeting-avatar:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media(max-width:600px){.home-user-greeting{margin-bottom:16px;padding:13px}.home-greeting-avatar{width:46px;height:46px;flex-basis:46px}}

@@ -12,7 +12,7 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly([
           'firstName', 'lastName', 'displayName', 'phone',
-          'referralCode', 'email', 'photoURL', 'createdAt', 'preferences'
+          'referralCode', 'email', 'photoURL', 'photoPath', 'createdAt', 'preferences'
         ])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
@@ -24,14 +24,18 @@ service cloud.firestore {
         && (!('referralCode' in request.resource.data) || (request.resource.data.referralCode is string && request.resource.data.referralCode.size() <= 40))
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 254))
         && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 1000))
+        && (!('photoPath' in request.resource.data) || (request.resource.data.photoPath is string && (request.resource.data.photoPath == '' || request.resource.data.photoPath.matches('^profileImages/' + uid + '/.*$'))))
         && (!('preferences' in request.resource.data) || request.resource.data.preferences is map);
 
       allow update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'preferences'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['firstName', 'lastName', 'displayName', 'photoURL', 'photoPath', 'phone', 'preferences'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
+        && (!('firstName' in request.resource.data) || (request.resource.data.firstName is string && request.resource.data.firstName.size() <= 60))
+        && (!('lastName' in request.resource.data) || (request.resource.data.lastName is string && request.resource.data.lastName.size() <= 60))
         && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 1000))
+        && (!('photoPath' in request.resource.data) || (request.resource.data.photoPath is string && (request.resource.data.photoPath == '' || request.resource.data.photoPath.matches('^profileImages/' + uid + '/.*$'))))
         && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
         && (!('preferences' in request.resource.data) || request.resource.data.preferences is map);
       allow delete: if false;
