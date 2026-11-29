@@ -1,5 +1,6 @@
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { fetchApprovedSpotPrices, approvedUsdtPairs } from "./spot-market.js";
+import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -587,6 +588,30 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
+  const adminPath = url.pathname.replace(/\\/+$/, "");
+  if (adminPath === "/admin/binance-testnet/account" && request.method === "GET") {
+    const account = await fetchBinanceTestnetAccount(env);
+    return {
+      success: true, testnet: true,
+      canTrade: account.canTrade === true,
+      canRead: account.canRead === true,
+      balances: (Array.isArray(account.balances) ? account.balances : [])
+        .filter(item => Number(item.free || 0) > 0 || Number(item.locked || 0) > 0)
+        .slice(0, 100)
+    };
+  }
+  if (adminPath === "/admin/binance-testnet/order-check" && request.method === "POST") {
+    const body = await readBody(request);
+    const settings = await getDocument(env, "tradeSettings", "spot");
+    const result = await validateBinanceTestnetOrder(env, settings, body);
+    await createAudit(env, admin.uid, "binance_testnet.order_validated", String(body.pair || ""), {
+      pair: String(body.pair || "").toUpperCase(),
+      side: String(body.side || "").toUpperCase(),
+      type: String(body.type || "").toUpperCase(),
+      testnet: true, matchingEngineSubmission: false
+    });
+    return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
+  }
   if (url.pathname.replace(/\/+$/, "") === "/admin/trade-controls") {
     if (request.method === "GET") {
       const current = await getDocument(env, "tradeSettings", "spot");
