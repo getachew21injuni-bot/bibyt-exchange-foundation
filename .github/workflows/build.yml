@@ -17,5 +17,7 @@ jobs:
       - run: node --check workers/admin-api/index.js
       - run: node --check workers/admin-api/deposit-verification.js
       - run: node --check workers/admin-api/spot-market.js
+      - run: node --check workers/admin-api/binance-testnet.js
       - run: node --test workers/admin-api/deposit-verification.test.js
       - run: node --test workers/admin-api/spot-market.test.js
+      - run: node --test workers/admin-api/binance-testnet.test.js
