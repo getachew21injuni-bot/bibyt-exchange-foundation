@@ -2,8 +2,8 @@ import './style.css'
 import { auth } from './auth.js'
 import { getApp } from 'firebase/app'
 import { getFirestore, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth'
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth'
 
 const db = getFirestore(getApp())
 const storage = getStorage(getApp())
@@ -41,6 +41,8 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <div class="account-panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>Personal information</h2></div></div>
       <div class="profile-photo-editor"><img id="profilePhotoPreview" src="${esc(photo)}" alt="Profile picture" ${photo ? '' : 'hidden'}><div id="profilePhotoFallback" class="profile-photo-fallback" ${photo ? 'hidden' : ''}>${esc(initials)}</div><div class="profile-photo-actions"><strong>Profile picture</strong><small>JPG, PNG or WebP · maximum 5 MB</small><label class="button button-outline" for="profilePhotoFile">Choose image</label><input id="profilePhotoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden><button id="removeProfilePhoto" type="button" class="text-link">Remove picture</button><p id="profilePhotoFeedback" class="account-feedback" role="status"></p></div></div>
       <form id="profileDetailsForm" class="account-form">
+        <label>First name<input class="trade-input" name="firstName" maxlength="60" required value="${esc(profile.firstName || (user.displayName || '').trim().split(/\s+/)[0] || '')}"></label>
+        <label>Last name<input class="trade-input" name="lastName" maxlength="60" value="${esc(profile.lastName || (user.displayName || '').trim().split(/\s+/).slice(1).join(' '))}"></label>
         <label>Display name<input class="trade-input" name="displayName" maxlength="80" required value="${esc(profile.displayName || user.displayName || '')}"></label>
         <label>Phone number<input class="trade-input" name="phone" type="tel" maxlength="30" value="${esc(profile.phone || '')}" placeholder="Optional"></label>
         <label>Email address<input class="trade-input" value="${esc(user.email || '')}" disabled></label>
@@ -134,28 +136,46 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       const user = auth.currentUser
       if (!user) throw new Error('Please sign in again.')
       const imageRef = ref(storage, `profileImages/${user.uid}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-70)}`)
+      const previous = (await getDoc(userRef())).data() || {}
       await uploadBytes(imageRef, file, { contentType: file.type })
       const photoURL = await getDownloadURL(imageRef)
-      const form = document.querySelector('#profileDetailsForm'), data = new FormData(form)
-      await updateDoc(userRef(), { photoURL, displayName: data.get('displayName'), phone: data.get('phone') })
+      await updateDoc(userRef(), { photoURL, photoPath: imageRef.fullPath })
       feedback.textContent = 'Profile picture uploaded and saved.'
+      if (previous.photoPath && previous.photoPath.startsWith(`profileImages/${user.uid}/`)) {
+        try { await deleteObject(ref(storage, previous.photoPath)) } catch (cleanupError) { console.warn('Old BIBYT profile image cleanup failed:', cleanupError) }
+      }
       await onSaved()
-    } catch (error) { preview.hidden = true; fallback.hidden = false; feedback.textContent = error.message || 'Profile picture upload failed.' }
+    } catch (error) {
+      const savedPhoto = (await getDoc(userRef()).catch(() => null))?.data()?.photoURL || ''
+      if (savedPhoto) { preview.src = savedPhoto; preview.hidden = false; fallback.hidden = true }
+      else { preview.hidden = true; fallback.hidden = false }
+      feedback.textContent = error.message || 'Profile picture upload failed.'
+    }
     finally { URL.revokeObjectURL(localUrl); event.target.value = '' }
   })
   document.querySelector('#removeProfilePhoto')?.addEventListener('click', async () => {
-    const form = document.querySelector('#profileDetailsForm'), data = new FormData(form)
-    try { await updateDoc(userRef(), { photoURL: '' }); document.querySelector('#profilePhotoFeedback').textContent = 'Profile picture removed.'; await onSaved() }
-    catch (error) { document.querySelector('#profilePhotoFeedback').textContent = error.message || 'Could not remove picture.' }
+    const feedback = document.querySelector('#profilePhotoFeedback')
+    try {
+      const snapshot = await getDoc(userRef()), current = snapshot.data() || {}, uid = auth.currentUser?.uid
+      await updateDoc(userRef(), { photoURL: '', photoPath: '' })
+      if (uid && current.photoPath && current.photoPath.startsWith(`profileImages/${uid}/`)) {
+        try { await deleteObject(ref(storage, current.photoPath)) } catch (cleanupError) { console.warn('BIBYT profile image cleanup failed:', cleanupError) }
+      }
+      feedback.textContent = 'Profile picture removed.'
+      await onSaved()
+    } catch (error) { feedback.textContent = error.message || 'Could not remove picture.' }
   })
   document.querySelector('#profileDetailsForm')?.addEventListener('submit', async event => {
     event.preventDefault()
     const form = event.currentTarget, data = new FormData(form), feedback = document.querySelector('#profileDetailsFeedback'), button = form.querySelector('button[type="submit"]')
     button.disabled = true
     try {
+      const firstName = String(data.get('firstName') || '').trim()
+      const lastName = String(data.get('lastName') || '').trim()
       const name = String(data.get('displayName') || '').trim(), phone = String(data.get('phone') || '').trim()
-      if (!name || name.length > 80 || phone.length > 30) throw new Error('Check your display name and phone number.')
-      await updateDoc(userRef(), { displayName: name, phone })
+      if (!firstName || firstName.length > 60 || lastName.length > 60 || !name || name.length > 80 || phone.length > 30) throw new Error('Check your first name, last name, display name and phone number.')
+      await updateDoc(userRef(), { firstName, lastName, displayName: name, phone })
+      if (auth.currentUser) await updateProfile(auth.currentUser, { displayName: name })
       feedback.textContent = 'Profile details saved.'; await onSaved()
     } catch (error) { feedback.textContent = error.message || 'Could not save profile.' }
     finally { button.disabled = false }

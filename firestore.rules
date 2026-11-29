@@ -5,47 +5,49 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow list: if false;
 
-      // Email, Google and phone registration all create this profile after
-      // Firebase Authentication creates the account. Older profiles may use
-      // an ISO string; new registration writes a Firestore Timestamp.
+      // Registration creates the user's own profile. Financial and identity
+      // fields remain server-managed and are not editable by the account owner.
       allow create: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly([
           'firstName', 'lastName', 'displayName', 'phone',
-          'referralCode', 'email', 'photoURL', 'createdAt', 'preferences'
+          'referralCode', 'email', 'photoURL', 'photoPath', 'createdAt', 'preferences'
         ])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
-        && (request.resource.data.createdAt is timestamp
-          || request.resource.data.createdAt is string)
+        && (request.resource.data.createdAt is timestamp || request.resource.data.createdAt is string)
         && (!('firstName' in request.resource.data) || (request.resource.data.firstName is string && request.resource.data.firstName.size() <= 60))
         && (!('lastName' in request.resource.data) || (request.resource.data.lastName is string && request.resource.data.lastName.size() <= 60))
         && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
         && (!('referralCode' in request.resource.data) || (request.resource.data.referralCode is string && request.resource.data.referralCode.size() <= 40))
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 254))
         && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 1000))
+        && (!('photoPath' in request.resource.data) || (request.resource.data.photoPath is string && request.resource.data.photoPath.size() <= 200 && (request.resource.data.photoPath == '' || request.resource.data.photoPath.matches('^profileImages/' + uid + '/.*$'))))
         && (!('preferences' in request.resource.data) || request.resource.data.preferences is map);
 
       allow update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'phone', 'preferences'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'firstName', 'lastName', 'displayName', 'photoURL', 'photoPath', 'phone', 'preferences'
+        ])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 80
+        && (!('firstName' in request.resource.data) || (request.resource.data.firstName is string && request.resource.data.firstName.size() <= 60))
+        && (!('lastName' in request.resource.data) || (request.resource.data.lastName is string && request.resource.data.lastName.size() <= 60))
         && (!('photoURL' in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 1000))
+        && (!('photoPath' in request.resource.data) || (request.resource.data.photoPath is string && request.resource.data.photoPath.size() <= 200 && (request.resource.data.photoPath == '' || request.resource.data.photoPath.matches('^profileImages/' + uid + '/.*$'))))
         && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
         && (!('preferences' in request.resource.data) || request.resource.data.preferences is map);
       allow delete: if false;
     }
 
     match /notifications/{notificationId} {
-      allow get, list: if request.auth != null
-        && resource.data.uid == request.auth.uid;
+      allow get, list: if request.auth != null && resource.data.uid == request.auth.uid;
       allow update: if request.auth != null
         && resource.data.uid == request.auth.uid
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
         && request.resource.data.read is bool;
-      // Notifications are created by trusted server/admin services only.
       allow create, delete: if false;
     }
   }
