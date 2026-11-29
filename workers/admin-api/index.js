@@ -604,7 +604,7 @@ async function handleAdmin(request, env, url, admin) {
       const minOrderUsd = Number(body.minOrderUsd);
       const maxOrderUsd = Number(body.maxOrderUsd);
       const allowedPairs = Array.isArray(body.allowedPairs)
-        ? [...new Set(body.allowedPairs.map(x => String(x).trim().toUpperCase()).filter(x => /^[A-Z0-9]{2,15}\\/USDT$/.test(x)))].slice(0,100)
+        ? [...new Set(body.allowedPairs.map(x => String(x).trim().toUpperCase()).filter(x => /^[A-Z0-9]{2,15}\/USDT$/.test(x)))].slice(0,100)
         : [];
       if (![makerFeeBps,takerFeeBps].every(x => Number.isFinite(x) && x >= 0 && x <= 500)) throw new Error("Trading fees must be between 0 and 500 basis points.");
       if (![minOrderUsd,maxOrderUsd].every(x => Number.isFinite(x) && x > 0 && x <= 10000000) || minOrderUsd > maxOrderUsd) throw new Error("Enter valid order limits; maximum must be at least the minimum.");
