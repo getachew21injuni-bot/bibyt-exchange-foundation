@@ -1043,6 +1043,31 @@ export default {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
+    if (url.pathname.replace(/\\/+$/, "") === "/trade/spot-settings" && request.method === "GET") {
+      try {
+        const stored = await getDocument(env, "tradeSettings", "spot");
+        const settings = stored || {
+          spotEnabled: false, paused: true, allowedPairs: [],
+          makerFeeBps: 10, takerFeeBps: 10,
+          minOrderUsd: 10, maxOrderUsd: 10000, executionReady: false
+        };
+        const executionReady = settings.executionReady === true;
+        const available = settings.spotEnabled === true && settings.paused === false && executionReady;
+        return json({ success: true, settings: {
+          available,
+          spotEnabled: settings.spotEnabled === true,
+          paused: settings.paused !== false,
+          allowedPairs: Array.isArray(settings.allowedPairs) ? settings.allowedPairs : [],
+          makerFeeBps: Number(settings.makerFeeBps ?? 10),
+          takerFeeBps: Number(settings.takerFeeBps ?? 10),
+          minOrderUsd: Number(settings.minOrderUsd ?? 10),
+          maxOrderUsd: Number(settings.maxOrderUsd ?? 10000),
+          executionReady
+        } }, 200, origin);
+      } catch (error) {
+        return json({ success: false, error: "Spot trading status is temporarily unavailable." }, 503, origin);
+      }
+    }
     if (url.pathname.startsWith("/wallet/") &&
         url.pathname.replace(/\/+$/, "") !== "/wallet/deposit-addresses") {
       try {
