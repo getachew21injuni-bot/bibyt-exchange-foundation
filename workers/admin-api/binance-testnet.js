@@ -72,10 +72,10 @@ export function validateTestOrder(settings, input) {
   const price = String(input?.price ?? "").trim();
   if (!["BUY", "SELL"].includes(side)) throw new Error("Order side must be BUY or SELL.");
   if (!["LIMIT", "MARKET"].includes(type)) throw new Error("Only LIMIT and MARKET test orders are supported.");
-  if (!/^(?:[0-9]+)(?:\\.[0-9]+)?$/.test(quantity) || !Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
+  if (!/^(?:[0-9]+)(?:\.[0-9]+)?$/.test(quantity) || !Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
     throw new Error("Enter a valid positive order quantity.");
   }
-  if (type === "LIMIT" && (!/^(?:[0-9]+)(?:\\.[0-9]+)?$/.test(price) || !Number.isFinite(Number(price)) || Number(price) <= 0)) {
+  if (type === "LIMIT" && (!/^(?:[0-9]+)(?:\.[0-9]+)?$/.test(price) || !Number.isFinite(Number(price)) || Number(price) <= 0)) {
     throw new Error("Enter a valid positive limit price.");
   }
   const order = { symbol: pair.replace("/", ""), side, type, quantity };
