@@ -19,6 +19,7 @@ const state = {
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
   user: null, profile: null, notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
   selectedAsset: 'BTC', side: 'buy', orderType: 'market', amount: '100',
+  spotSettings: null,
   quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100'
 }
 const featured = [
@@ -239,6 +240,7 @@ function render(){
    <section class="page-section ${state.page==='markets'?'visible':''}" id="page-markets"><div class="page-heading"><div><div class="eyebrow">DISCOVER DIGITAL ASSETS</div><h1>Markets</h1><p>Follow cryptocurrency markets and gold in one place.</p></div><div class="market-live-status"><span class="live-dot"></span><span>${statusText()}</span></div></div><div class="market-toolbar"><div class="filter-tabs">${['All assets','Crypto','Gold'].map(f=>`<button class="filter-tab ${state.marketFilter===f?'selected':''}" data-filter="${f}">${f}</button>`).join('')}</div><label class="search-box"><span>⌕</span><input id="marketSearch" value="${escapeHtml(state.search)}" placeholder="Search assets" aria-label="Search assets"><kbd>/</kbd></label></div><div class="market-table-wrap"><div class="market-table-head"><span>#</span><span>Asset</span><span>Last price</span><span>24h change</span><span>24h volume</span><span></span></div><div id="marketRows">${marketTable()}</div></div><section class="gold-quote-panel"><div class="gold-quote-heading"><div><div class="eyebrow">PRECIOUS METALS</div><h2>Gold market · XAU</h2><p>Indicative spot price per troy ounce and gram.</p></div><span class="gold-live-tag">SPOT REFERENCE</span></div><div class="gold-pair-grid">${['USD','EUR','GBP'].map(q=>{const a=state.markets.find(m=>m.base==='XAU'+q);const v=a?.price;return '<button class="gold-pair-card" data-chart="XAU'+q+'"><span class="gold-pair-label">XAU / '+q+'</span><strong>'+(v?' '+q+' '+money(v,2):'—')+'</strong><small>Per troy ounce</small><b>'+(v?q+' '+money(v/31.1034768,2):'—')+' / gram</b><em>Open gold chart ↗</em></button>'}).join('')}</div><p class="table-disclaimer">Gold values are indicative. Currency conversions use a separate reference FX feed; rates and market availability may be delayed.</p></section><p class="table-disclaimer">Indicative public market data may be delayed or unavailable. Verify prices independently before making financial decisions.</p></section>
    <section class="page-section ${state.page==='trade'&&state.user?'visible':''}" id="page-trade">
     <div class="page-heading"><div><div class="eyebrow">ADVANCED TRADING WORKSPACE</div><h1>Trade</h1><p>View market prices and plan trades.</p></div></div>
+    <div class="trade-market-info spot-control-status" id="spotTradingStatus" role="status"><div><strong>Spot market controls</strong><span>Checking server trading availability…</span></div></div>
     <div class="trade-layout">
      <div class="trade-main">
       <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
@@ -294,7 +296,7 @@ function render(){
  if(profileMount)profileMount.innerHTML=renderProfileWorkspace({user:state.user,profile:state.profile||{}})
  bindProfileWorkspace({onSaved:async()=>{state.profile=await loadMyProfile();render()}})
  bindEvents()
- if(state.page==='trade'){loadTradeChart();loadTradeOrderBook()}renderHotCoins()
+ if(state.page==='trade'){loadTradeChart();loadTradeOrderBook();loadSpotTradingStatus()}renderHotCoins()
 }
 function openAuth(mode){
  state.authMode=mode;const modal=document.querySelector('#authModal');if(!modal)return;
@@ -491,6 +493,26 @@ function renderHotCoins(){
  const list=['BTC','ETH','SOL','BNB','XRP','DOGE','PAXG','XAUT','XAUUSD','XAUEUR','XAUGBP'].map(getAsset).filter(Boolean);
  e.innerHTML=list.map(a=>'<button class="hot-coin" data-hot="'+a.base+'"><b>'+a.base+'</b> '+(a.price?'$'+money(a.price,a.price<1?5:2):'—')+' <em class="'+((a.change||0)>=0?'up':'down')+'">'+signed(a.change)+'</em></button>').join('')||'Market feed is loading';
  e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.hot)));
+}
+async function loadSpotTradingStatus(){
+ const mount=document.querySelector('#spotTradingStatus');
+ if(!mount)return;
+ try{
+  const response=await fetch(ADMIN_API_URL+'/trade/spot-settings',{cache:'no-store'});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result.success!==true)throw new Error(result.error||'Status unavailable');
+  const s=result.settings||{};
+  const title=document.createElement('strong');
+  const detail=document.createElement('span');
+  const pairList=Array.isArray(s.allowedPairs)&&s.allowedPairs.length?s.allowedPairs.join(', '):'No pairs approved yet';
+  title.textContent=s.available?'Spot trading enabled':'Spot trading unavailable';
+  detail.textContent=s.available
+   ? 'Server execution is ready. Approved pairs: '+pairList+'. Fees: maker '+Number(s.makerFeeBps||0)+' bps / taker '+Number(s.takerFeeBps||0)+' bps.'
+   : (!s.spotEnabled?'Trading is disabled by platform controls.':s.paused?'All spot markets are paused by the administrator.':!s.executionReady?'Admin settings are saved, but secure server execution and settlement are not connected yet.':'No spot markets are currently available.')+' Investment Plan is separate and unchanged.';
+  mount.replaceChildren(title,detail);
+ }catch(error){
+  mount.textContent='Spot trading status could not be loaded. Orders remain unavailable until the server confirms trading is ready.';
+ }
 }
 function loadTradeChart(){
  const mount=document.querySelector('#tradeChartFrame');
