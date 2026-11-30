@@ -492,20 +492,20 @@ async function handleWalletUser(request, env, url, claims) {
     const transfer = {
       senderUid: claims.sub, senderEmail: claims.email || null,
       recipientUid: recipient.uid, recipientEmail: recipient.email || null,
-      asset, amount, status: "completed", type: "internal_transfer",
+      asset, amount, status: "completed", type: "internal_transfer", simulationOnly: true,
       senderBalanceAfter, recipientBalanceAfter, createdAt: now, updatedAt: now
     };
     const senderLedger = {
       uid: claims.sub, walletId: senderWallet.id, type: "internal_transfer_sent",
       asset, amount, signedAmount: -amount, balanceAfter: senderBalanceAfter,
       transferId: transferDocId, counterpartyUid: recipient.uid,
-      counterpartyEmail: recipient.email || null, status: "completed", createdAt: now
+      counterpartyEmail: recipient.email || null, status: "completed", simulationOnly: true, createdAt: now
     };
     const recipientLedger = {
       uid: recipient.uid, walletId: recipientWalletId, type: "internal_transfer_received",
       asset, amount, signedAmount: amount, balanceAfter: recipientBalanceAfter,
       transferId: transferDocId, counterpartyUid: claims.sub,
-      counterpartyEmail: claims.email || null, status: "completed", createdAt: now
+      counterpartyEmail: claims.email || null, status: "completed", simulationOnly: true, createdAt: now
     };
     const writes = [
       updateFirestoreWrite("wallets", senderWallet.id, {
@@ -1212,6 +1212,54 @@ async function handleAdmin(request, env, url, admin) {
           ];
           await commitFirestoreWrites(env, writes);
           return { success: true, id, status: "rejected", fundsReleased: true };
+        }
+        if (body.simulated === true) {
+          const nextBalance = balanceUnits - amountUnits;
+          const nextReserved = reservedUnits - amountUnits;
+          const balanceAfter = Number(nextBalance) / (10 ** decimals);
+          const amount = Number(amountUnits) / (10 ** decimals);
+          const ledgerId = "simwd_" + id;
+          const writes = [
+            updateFirestoreWrite("walletRequests", id, {
+              status: "completed", reserved: false, simulationOnly: true,
+              reviewedAt: now, completedAt: now, reviewedBy: admin.uid,
+              balanceAfter, updatedAt: now,
+              adminNote: String(body.adminNote || "Approved as an internal BIBYT simulation. No blockchain payout was sent.").slice(0,500)
+            }, current._updateTime),
+            updateFirestoreWrite("wallets", wallet.id, {
+              uid: current.uid, asset: String(current.asset).toUpperCase(),
+              balance: balanceAfter, reserved: Number(nextReserved) / (10 ** decimals), updatedAt: now
+            }, wallet._updateTime),
+            createFirestoreWrite("walletLedger", ledgerId, {
+              uid: current.uid, walletId: wallet.id, type: "simulated_withdrawal",
+              asset: String(current.asset).toUpperCase(), amount, signedAmount: -amount,
+              balanceAfter, network: current.network, destinationAddress: current.destinationAddress,
+              requestId: id, status: "completed", simulationOnly: true,
+              createdAt: now, createdBy: admin.uid
+            }),
+            createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+              actorUid: admin.uid, action: "wallet_request.simulated_withdrawal_completed",
+              targetId: id, details: {
+                uid: current.uid, asset: current.asset, amount,
+                network: current.network, destinationAddress: current.destinationAddress,
+                simulationOnly: true
+              }, createdAt: now
+            }),
+            createFirestoreWrite("userActivity", crypto.randomUUID(), {
+              uid: current.uid, type: "withdrawal_completed",
+              description: "Your simulated BIBYT withdrawal was approved by administration",
+              details: { requestId: id, asset: current.asset, amount, network: current.network, destinationAddress: current.destinationAddress, simulationOnly: true },
+              createdAt: now
+            }),
+            createFirestoreWrite("notifications", crypto.randomUUID(), {
+              uid: current.uid, title: "Withdrawal approved",
+              body: "Your BIBYT withdrawal request was approved. This is an internal simulation; no blockchain payout was sent.",
+              message: "Your simulated withdrawal was approved.", type: "wallet",
+              read: false, relatedId: id, createdAt: now
+            })
+          ];
+          await commitFirestoreWrites(env, writes);
+          return { success: true, id, status: "completed", simulationOnly: true, balanceAfter };
         }
         const payoutTxid = String(body.payoutTxid || body.txid || "").trim();
         if (payoutTxid.length < 12 || payoutTxid.length > 200 || /\s/.test(payoutTxid) || !/^[A-Za-z0-9:_-]+$/.test(payoutTxid)) throw new Error("Enter the blockchain transaction ID after the payout has been sent.");
