@@ -2,6 +2,26 @@ const API_BASE = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
 const money = value => new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6}).format(Number(value)||0);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+
+export function renderDepositView(visible = false) {
+  return `
+    <section class="page-section ${visible ? 'visible' : ''}" id="page-deposit" data-deposit-standalone="true">
+      <div class="page-heading">
+        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Deposit</h1><p>Choose your asset and network, scan the receiving QR code or copy the address, then submit your transaction for verification.</p></div>
+        <button class="button button-quiet" type="button" data-page="wallet">Back to Wallet</button>
+      </div>
+      <div class="wallet-dashboard">
+        <div class="wallet-content-grid">
+          <section class="wallet-panel wallet-action-panel">
+            <div class="wallet-panel-heading"><div><span class="eyebrow">FUND YOUR ACCOUNT</span><h2 id="walletActionTitle">Deposit</h2></div></div>
+            <div id="walletActionContent"></div>
+            <p class="wallet-security-note">Deposits are checked against the blockchain and require administrator approval before wallet credit.</p>
+          </section>
+        </div>
+      </div>
+    </section>`;
+}
+
 export function renderWalletView() {
   return `
     <div class="wallet-dashboard">
@@ -209,7 +229,13 @@ export function bindWalletEvents(root, notify, getUser) {
       button.disabled = false;
     }
   });
-  if (root.classList.contains('visible')) loadWalletAccount(root, getUser);
+  const standaloneDeposit = root.dataset.depositStandalone === 'true';
+  if (standaloneDeposit && root.classList.contains('visible')) {
+    const [label, markup] = actions.deposit;
+    if (title) title.textContent = label;
+    if (content) { content.innerHTML = markup; loadSharedDepositAddress(content); }
+  }
+  if (root.classList.contains('visible') && !standaloneDeposit) loadWalletAccount(root, getUser);
 }
 
 export async function bindHomeDepositQr(content, notify = () => {}) {
