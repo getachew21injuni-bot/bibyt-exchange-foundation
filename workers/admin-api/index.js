@@ -419,11 +419,20 @@ async function handleWalletUser(request, env, url, claims) {
       return { success: true, transfer: { id: transferDocId, ...prior }, alreadyProcessed: true };
     }
 
-    const authUsers = await listAuthUsers(env);
-    const matches = authUsers.filter(user =>
-      user.uid === recipientInput ||
-      String(user.email || "").trim().toLowerCase() === normalizedInput
-    );
+    const lookupToken = await getGoogleAccessToken(env);
+    const lookupBody = recipientInput.includes("@")
+      ? { email: [recipientInput] }
+      : { localId: [recipientInput] };
+    const lookupResponse = await fetch(IDENTITY_ROOT + "/accounts:lookup", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + lookupToken, "Content-Type": "application/json" },
+      body: JSON.stringify(lookupBody)
+    });
+    const lookupData = await lookupResponse.json().catch(() => ({}));
+    if (!lookupResponse.ok) throw new Error(lookupData.error?.message || "Firebase customer lookup failed.");
+    const matches = (lookupData.users || []).map(user => ({
+      uid: user.localId, email: user.email || null, disabled: user.disabled === true
+    }));
     if (matches.length !== 1 || matches[0].disabled) {
       const e = new Error("No active BIBYT customer matches that email or account ID."); e.status = 404; throw e;
     }
