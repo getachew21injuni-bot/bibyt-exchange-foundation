@@ -19,6 +19,8 @@ body{background:var(--bibyt-black);color:#f6f7fa}
 .brand{color:#f5c82f;font-size:clamp(21px,2vw,29px);letter-spacing:-.6px}
 .brand-mark{background:linear-gradient(145deg,#ffe36a,#d69c00);color:#111;box-shadow:0 0 24px #eabf353b}
 .nav-link{color:#d3d5dc;border-radius:12px}
+/* Keep Profile available as an account page, but remove it from the primary navigation. */
+.main-nav .nav-link[data-page=profile]{display:none!important}
 .nav-link.active,.nav-link:hover{color:#ffdc5b;background:#f3c62f12;box-shadow:inset 0 -2px var(--bibyt-gold)}
 .top-actions .icon-button{border-color:#4b432a;color:#f4cc45}
 .page-section{padding-top:32px}
@@ -109,7 +111,7 @@ body{background:var(--bibyt-black);color:#f6f7fa}
   .top-actions .icon-button{display:grid}
   .top-actions .signed-in-label,.top-actions [data-action=logout]{display:none!important}
   .main-nav,.main-nav.open{
-    display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
+    display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;
     position:fixed;top:auto;bottom:0;left:0;right:0;z-index:40;
     padding:8px 5px calc(8px + env(safe-area-inset-bottom));
     background:rgba(12,13,16,.97);border:1px solid #55451a;border-radius:20px 20px 0 0;
@@ -122,7 +124,6 @@ body{background:var(--bibyt-black);color:#f6f7fa}
   .main-nav .nav-link[data-page=trade]:before{border-color:#168cff;background:#168cff18}
   .main-nav .nav-link[data-page=explore]:before{border-color:#ff8b12;background:#ff8b1218}
   .main-nav .nav-link[data-page=wallet]:before{border-color:#08cde8;background:#08cde818}
-  .main-nav .nav-link[data-page=profile]:before{border-color:#a33cff;background:#a33cff18}
   .main-nav .nav-link.active{color:#ffe16b;background:#f3c62f12;box-shadow:inset 0 -2px var(--bibyt-gold)}
   .main-nav .nav-link.active:before{box-shadow:0 0 10px #f3c62f55}
   .home-quick-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
