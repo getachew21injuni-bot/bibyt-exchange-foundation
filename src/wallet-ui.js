@@ -202,7 +202,7 @@ async function loadSharedDepositAddress(content) {
         submitButton.textContent = canUse ? 'Submit transaction for verification' : 'Deposits unavailable on this network';
       }
       if (noteNode) noteNode.textContent = canUse
-        ? 'Only send ' + assetSelect.value + ' on ' + networkSelect.value + '.''
+        ? 'Only send ' + assetSelect.value + ' on ' + networkSelect.value + '.'
         : (address ? 'This asset and network are not ready for deposits yet.' : 'No deposit address is available for this selection.');
     };
     const updateNetworks = () => {
