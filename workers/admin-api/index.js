@@ -1235,6 +1235,8 @@ async function handleAdmin(request, env, url, admin) {
               asset: String(current.asset).toUpperCase(), amount, signedAmount: -amount,
               balanceAfter, network: current.network, destinationAddress: current.destinationAddress,
               requestId: id, status: "completed", simulationOnly: true,
+              reviewedAt: now, reviewedBy: admin.uid,
+              adminNote: String(body.adminNote || "Approved as an internal BIBYT simulation. No blockchain payout was sent.").slice(0,500),
               createdAt: now, createdBy: admin.uid
             }),
             createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
