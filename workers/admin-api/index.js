@@ -550,12 +550,13 @@ async function handleWalletUser(request, env, url, claims) {
       error.status = 409;
       throw error;
     }
-    // Never accept a deposit against a shared address: chain verification alone
-    // cannot establish which customer owns the payment. A future address record
-    // must explicitly be assigned to the authenticated customer.
+    // Shared Trust Wallet addresses are supported only as admin-reviewed claims.
+    // The chain proves payment to BIBYT's address, not the identity of the sender.
+    // Customer ownership must be independently confirmed by an administrator
+    // before the wallet can be credited.
     const assignedUid = String(configured.uid || configured.customerUid || "").trim();
-    if (!assignedUid || assignedUid !== claims.sub) {
-      const error = new Error("Deposits are temporarily unavailable because a customer-specific receiving address has not been assigned to your account. Do not send funds; no deposit request was created.");
+    if (assignedUid && assignedUid !== claims.sub) {
+      const error = new Error("This receiving address is assigned to another customer.");
       error.status = 409;
       throw error;
     }
@@ -568,6 +569,8 @@ async function handleWalletUser(request, env, url, claims) {
     const record = {
       uid: claims.sub, type: "deposit", asset, network: configured.network,
       amount, txid, depositAddress: configured.address,
+      addressMode: assignedUid ? "customer_assigned" : "shared",
+      attributionStatus: assignedUid ? "address_assigned" : "requires_admin_confirmation",
       status: "pending", chainStatus: verification.status,
       confirmations: verification.confirmations,
       requiredConfirmations: verification.requiredConfirmations,
@@ -1492,13 +1495,17 @@ async function handleAdmin(request, env, url, admin) {
           invalid.status = 409;
           throw invalid;
         }
-        // Fail closed until the production wallet schema has been reconciled.
-        // Deposit submission and chain verification can continue, but no customer
-        // balance is credited unless an operator explicitly enables this flag.
-        if (env.ENABLE_VERIFIED_DEPOSIT_CREDITS !== "true") {
-          const disabled = new Error("Verified deposit credits are temporarily locked while wallet records are being reconciled. No balance was changed.");
-          disabled.status = 503;
-          throw disabled;
+        // Shared-address payments cannot identify their sender on-chain.
+        // Require an explicit administrator attestation and an audit note before
+        // any shared-address deposit can be credited. Chain verification below
+        // is repeated immediately before the atomic wallet/ledger commit.
+        if (current.addressMode === "shared") {
+          const attributionNote = String(body.adminNote || "").trim();
+          if (body.sharedAddressAttributionConfirmed !== true || attributionNote.length < 8) {
+            const attribution = new Error("Before crediting a shared-address deposit, confirm that you independently matched the payment to this customer and enter an audit note of at least 8 characters. No balance was changed.");
+            attribution.status = 409;
+            throw attribution;
+          }
         }
         const verification = await verifyStoredDeposit(env, current);
         if (!verification.verified) {
@@ -1544,7 +1551,10 @@ async function handleAdmin(request, env, url, admin) {
           requiredConfirmations: verification.requiredConfirmations,
           reviewedAt: now, reviewedBy: admin.uid,
           creditedAt: now, walletId, balanceAfter, updatedAt: now,
-          adminNote: String(body.adminNote || "").slice(0, 500)
+          adminNote: String(body.adminNote || "").slice(0, 500),
+          attributionStatus: current.addressMode === "shared" ? "admin_confirmed" : (current.attributionStatus || "address_assigned"),
+          attributionConfirmedBy: current.addressMode === "shared" ? admin.uid : undefined,
+          attributionConfirmedAt: current.addressMode === "shared" ? now : undefined
         };
         const walletUpdate = {
           uid: current.uid, asset: String(current.asset).toUpperCase(),
