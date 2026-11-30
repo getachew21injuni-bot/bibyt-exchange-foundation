@@ -79,9 +79,9 @@ function tradeControlsMarkup(controls = {}) {
       <label>Maximum planning amount (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
       <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required></label>
       <button class="admin-action-button" type="submit">Save trade controls</button>
-      <small>Server-stored controls. Mode: planning only. This setting does not submit orders, reserve balances, settle trades or connect a brokerage.</small>
+      <small>Saved controls. Mode: planning only. This setting does not submit orders, reserve balances, settle trades or connect a brokerage.</small>
     </form>
-    <div class="admin-safe-note"><strong>Execution remains disabled</strong><span>Live exchange execution requires a separately configured, tested order provider and server-side settlement controls. No real orders are placed by this panel.</span></div>
+    <div class="admin-safe-note"><strong>Execution remains disabled</strong><span>Live exchange execution requires a separately configured, tested order provider and secure settlement controls. No real orders are placed by this panel.</span></div>
   </section>`;
 }
 
@@ -149,7 +149,7 @@ function walletManagementMarkup(items = [], users = [], ledger = []) {
     '<label>Action<select name="operation" required><option value="credit">Credit</option><option value="debit">Debit</option></select></label>' +
     '<label>Amount<input name="amount" type="number" min="0.00000001" step="0.00000001" required placeholder="0.00"></label>' +
     '<label>Reason<input name="reason" maxlength="240" required placeholder="Reason for this adjustment"></label>' +
-    '<button class="admin-action-button" type="submit">Review adjustment</button><small>Atomic server-side balance update, wallet ledger and administrator audit record. Reserved funds cannot be debited.</small></form></section>' +
+    '<button class="admin-action-button" type="submit">Review adjustment</button><small>Secure balance update, wallet ledger and administrator audit record. Reserved funds cannot be debited.</small></form></section>' +
     '<h3>Customer balances</h3>' + (rows ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>UID</th><th>Email</th><th>Asset</th><th>Balance</th><th>Reserved</th><th>Available</th><th>Updated</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="wallet-helper">No wallet records found.</p>') +
     '<h3>Wallet ledger · latest 100</h3>' + (history ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Time</th><th>Customer UID</th><th>Entry</th><th>Amount</th><th>Reason / transaction</th><th>Actor</th></tr></thead><tbody>' + history + '</tbody></table></div>' : '<p class="wallet-helper">No ledger entries found.</p>');
 }
@@ -168,10 +168,10 @@ export function renderAdminView(user, active = 'overview') {
     <section class="admin-console bibyt-admin-console">
       <header class="admin-header"><div><span class="eyebrow">BIBYT ADMIN CONTROL CENTER</span><h1>Dashboard</h1><p>Manage BIBYT platform operations from one protected workspace.</p></div><div class="admin-identity"><span class="admin-avatar">B</span><span><strong>Administrator</strong><small>${email}</small></span><span class="admin-access-pill">AUTHORIZED</span></div></header>
       <div class="admin-layout bibyt-admin-layout">
-        <aside class="admin-sidebar bibyt-admin-sidebar"><div class="admin-sidebar-label">ADMINISTRATION</div>${nav}<div class="admin-sidebar-foot"><span class="admin-secure-dot"></span> Server-verified admin session</div></aside>
+        <aside class="admin-sidebar bibyt-admin-sidebar"><div class="admin-sidebar-label">ADMINISTRATION</div>${nav}<div class="admin-sidebar-foot"><span class="admin-secure-dot"></span> Verified admin session</div></aside>
         <div class="admin-main"><div class="admin-section-heading"><div><span class="eyebrow">CONTROL PANEL</span><h2>${selected.title}</h2><p>${esc(selected.description || 'Live protected data from BIBYT services.')}</p></div><button type="button" class="admin-action-button" id="adminRefresh">↻ Refresh</button></div>${initial}</div>
       </div>
-      <p class="admin-footer-note">Administrative actions are server-authorized. Deposit approval and withdrawal payout remain locked until their verification and settlement services are connected.</p>
+      <p class="admin-footer-note">Administrative actions are verified and authorized. Deposit approval and withdrawal payout remain locked until their verification and settlement services are connected.</p>
     </section>`;
 }
 
@@ -245,7 +245,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean)
     };
-    if (!window.confirm('Save these server-side trade workspace controls? This does not enable live order execution.')) return;
+    if (!window.confirm('Save these trade workspace controls? This does not enable live order execution.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
@@ -256,7 +256,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       });
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save trade controls');
-      notify('Trade workspace controls saved on the BIBYT server.');
+      notify('Trade workspace controls saved successfully.');
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
