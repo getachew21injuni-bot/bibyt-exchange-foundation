@@ -37,7 +37,7 @@ export function renderWithdrawView(visible = false) {
   return `
     <section class="page-section ${visible ? 'visible' : ''}" id="page-withdraw" data-withdraw-standalone="true">
       <div class="page-heading">
-        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Withdraw</h1><p>Submit a withdrawal request for administrator review. The available balance is reserved while the request is reviewed.</p></div>
+        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Withdraw</h1><p>Submit a withdrawal request. Your available balance is reserved while it is being processed.</p></div>
         <button class="button button-quiet" type="button" data-page="wallet">Back to Wallet</button>
       </div>
       <div class="wallet-dashboard">
@@ -144,7 +144,7 @@ async function loadWalletAccount(root, getUser) {
           ['Reviewed', item.reviewedAt ? new Date(item.reviewedAt).toLocaleString() : '—'],
           ['Admin reviewer', item.reviewedBy || item.createdBy || '—'],
           ['Admin note', item.adminNote || '—'],
-          ['Estimated time', /deposit/i.test(String(item.type || item.requestType || '')) ? 'Network confirmation and verification often take 10–60 minutes after broadcast; timing varies by network. Account credit follows verification and approval.' : /withdraw/i.test(String(item.type || item.requestType || '')) ? 'Request review estimate: 1–24 hours. External payout timing depends on withdrawal service availability.' : 'Shown when the transaction type supports an estimate.'],
+          ['Estimated time', /deposit/i.test(String(item.type || item.requestType || '')) ? 'Network confirmation and verification often take 10–60 minutes after broadcast; timing varies by network. Account credit follows verification and approval.' : /withdraw/i.test(String(item.type || item.requestType || '')) ? 'Request review estimate: 1–24 hours. On-chain payouts are not yet enabled.' : 'Shown when the transaction type supports an estimate.'],
           ['Execution', item.simulationOnly ? 'Internal BIBYT simulation · no real payout or blockchain transfer' : 'Internal account record']
         ];
         const detailMarkup = details.filter(([,value]) => value !== '—').map(([label,value]) => '<div><small>' + escapeHtml(label) + '</small><strong>' + escapeHtml(value) + '</strong></div>').join('');
