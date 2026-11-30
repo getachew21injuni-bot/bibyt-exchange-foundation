@@ -15,7 +15,7 @@ const sections = [
   { id: 'addresses', label: 'Addresses', icon: '', title: 'Shared Deposit Addresses', endpoint: '/admin/deposit-addresses', description: 'Manage shared deposit addresses.' },
   { id: 'trades', label: 'Trades', icon: '', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review trade activity.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure BIBYT trade workspace limits. This does not execute exchange orders.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
@@ -50,6 +50,23 @@ function assetsMarkup(items = []) {
   const rows = items.map(item => '<tr><td><strong>' + esc(item.symbol) + '</strong></td><td>' + esc(item.name) + '</td><td>' + esc((item.networks || []).join(', ') || 'No networks configured') + '</td><td>' + (item.enabled ? 'Enabled' : 'Disabled') + '</td><td>' + date(item.updatedAt) + '</td></tr>').join('');
   return '<section class="admin-notification-composer"><h3>Add or update an asset</h3><form data-admin-asset><label>Asset symbol<input name="symbol" maxlength="15" required placeholder="BTC"></label><label>Asset name<input name="name" maxlength="80" required placeholder="Bitcoin"></label><label>Supported networks<textarea name="networks" rows="2" placeholder="Bitcoin, Lightning (one per line)"></textarea></label><label><input type="checkbox" name="enabled"> Enable this asset in configuration</label><button class="admin-action-button" type="submit">Save asset</button><small>Asset configuration is separate from customer balances and shared deposit addresses. Enabling an asset does not enable blockchain deposit verification.</small></form></section><h3>Configured assets</h3>' + (items.length ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Symbol</th><th>Name</th><th>Networks</th><th>Status</th><th>Updated</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="wallet-helper">No assets configured yet. Add the supported coins here.</p>');
 }
+function tradeControlsMarkup(controls = {}) {
+  const enabled = controls.enabled === true;
+  const assets = Array.isArray(controls.allowedAssets) ? controls.allowedAssets.join(', ') : 'BTC, ETH, BNB, SOL, XRP, DOGE, PAXG, XAUT';
+  return `<section class="admin-notification-composer">
+    <h3>Trade workspace controls</h3>
+    <form data-trade-controls>
+      <label><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Enable customer trade planning workspace</label>
+      <label>Minimum planning amount (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
+      <label>Maximum planning amount (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
+      <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required></label>
+      <button class="admin-action-button" type="submit">Save trade controls</button>
+      <small>Server-stored controls. Mode: planning only. This setting does not submit orders, reserve balances, settle trades or connect a brokerage.</small>
+    </form>
+    <div class="admin-safe-note"><strong>Execution remains disabled</strong><span>Live exchange execution requires a separately configured, tested order provider and server-side settlement controls. No real orders are placed by this panel.</span></div>
+  </section>`;
+}
+
 function rowsMarkup(section, items = []) {
   if (!items.length) return '<p class="wallet-helper">No records found in this collection.</p>';
   const row = item => {
@@ -164,6 +181,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Admin data request failed');
       if (section.id === 'overview') panel.innerHTML = overviewMarkup(result.counts);
+      else if (section.id === 'trade-controls') panel.innerHTML = tradeControlsMarkup(result.controls || {});
       else if (section.id === 'assets') panel.innerHTML = assetsMarkup(result.items || []);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
@@ -194,6 +212,35 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       notify('Wallet updated. New balance: ' + result.balanceAfter + ' ' + payload.asset + '.');
       await load();
     } catch (error) { notify(error.message || 'Wallet adjustment failed.'); button.disabled = false; }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-trade-controls]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const payload = {
+      enabled: data.get('enabled') === 'on',
+      minOrderUsdt: String(data.get('minOrderUsdt') || ''),
+      maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
+      allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean)
+    };
+    if (!window.confirm('Save these server-side trade workspace controls? This does not enable live order execution.')) return;
+    const button = form.querySelector('button[type="submit]') || form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/trade-controls', {
+        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify(payload), cache:'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save trade controls');
+      notify('Trade workspace controls saved on the BIBYT server.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Could not save trade controls.');
+      if (button) button.disabled = false;
+    }
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-admin-asset]');
