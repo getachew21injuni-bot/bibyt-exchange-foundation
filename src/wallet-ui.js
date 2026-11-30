@@ -182,7 +182,7 @@ async function loadSharedDepositAddress(content) {
         submitButton.disabled = !match?.verificationAvailable;
         submitButton.textContent = match?.verificationAvailable ? 'Submit deposit for verification' : 'Network verification unavailable';
       }
-      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? 'Shared BIBYT address · Send only this asset on this network. Blockchain verification and administrator approval are required.' : 'This shared address is listed, but automatic blockchain verification is not connected yet. Do not send funds to it.') : 'No address is configured for this asset and network. Do not send funds.';
+      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? (match.creditApprovalEnabled ? 'Shared BIBYT address · Blockchain verification is configured. Administrator approval is required before wallet credit.' : 'Blockchain verification is configured, but administrator wallet-credit approval is currently disabled. Do not deposit until BIBYT administration confirms crediting is enabled.') : 'This shared address is listed, but automatic blockchain verification is not configured for this asset and network. Do not send funds to it.') : 'No address is configured for this asset and network. Do not send funds.';
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
@@ -198,6 +198,55 @@ async function loadSharedDepositAddress(content) {
   }
 }
 
+async function loadConversionForm(content, getUser) {
+  const from = content.querySelector('#convertFromAsset');
+  const to = content.querySelector('#convertToAsset');
+  if (!from || !to) return;
+  try {
+    const data = await walletApi('/wallet/account', getUser?.());
+    const wallets = Array.isArray(data.wallets) ? data.wallets : [];
+    const available = wallets.map(w => ({
+      asset: String(w.asset || w.coin || '').toUpperCase(),
+      amount: Math.max(0, Number(w.balance ?? w.available ?? w.total ?? 0) - Number(w.reserved || 0))
+    })).filter(w => /^[A-Z0-9]{2,15}$/.test(w.asset) && w.amount > 0);
+    from.innerHTML = available.length
+      ? available.map(w => '<option value="' + escapeHtml(w.asset) + '">' + escapeHtml(w.asset) + ' · available ' + money(w.amount) + '</option>').join('')
+      : '<option value="">No available asset balance</option>';
+    const common = ['USDT','BTC','ETH','BNB','SOL','XRP','DOGE','ADA','TRX','LTC','LINK','AVAX','DOT','ATOM','ETC','NEAR','UNI','PAXG','XAUT'];
+    const destinations = [...new Set([...common, ...wallets.map(w => String(w.asset || w.coin || '').toUpperCase())])].filter(a => /^[A-Z0-9]{2,15}$/.test(a));
+    to.innerHTML = destinations.map(a => '<option value="' + escapeHtml(a) + '">' + escapeHtml(a) + '</option>').join('');
+    if (from.value === to.value) to.value = destinations.find(a => a !== from.value) || '';
+    const preview = content.querySelector('[data-wallet-quote]');
+    if (preview) preview.disabled = !available.length;
+  } catch (error) {
+    from.innerHTML = '<option value="">Wallet unavailable</option>';
+    const quote = content.querySelector('#convertQuote');
+    if (quote) quote.textContent = error.message;
+  }
+}
+async function refreshConversionQuote(content, getUser, notify = () => {}) {
+  const fromAsset = content.querySelector('#convertFromAsset')?.value || '';
+  const toAsset = content.querySelector('#convertToAsset')?.value || '';
+  const amount = content.querySelector('#convertAmount')?.value || '';
+  const quoteNode = content.querySelector('#convertQuote');
+  const confirmButton = content.querySelector('[data-wallet-submit="convert"]');
+  if (confirmButton) confirmButton.disabled = true;
+  if (!fromAsset || !toAsset || fromAsset === toAsset || !(Number(amount) > 0)) {
+    if (quoteNode) quoteNode.textContent = 'Choose two different assets and enter a valid amount.';
+    return;
+  }
+  if (quoteNode) quoteNode.textContent = 'Fetching current market quote…';
+  try {
+    const query = new URLSearchParams({ fromAsset, toAsset, amount });
+    const result = await walletApi('/wallet/conversion-quote?' + query.toString(), getUser?.());
+    if (quoteNode) quoteNode.innerHTML = '<div><small>Estimated receive</small><strong>' + money(result.quote.toAmount) + ' ' + escapeHtml(toAsset) + '</strong></div><div><small>Rate</small><strong>1 ' + escapeHtml(fromAsset) + ' = ' + money(result.quote.rate, 8) + ' ' + escapeHtml(toAsset) + '</strong></div><small>Live public market quote · no conversion fee · quote refreshed at confirmation</small>';
+    if (confirmButton) confirmButton.disabled = false;
+  } catch (error) {
+    if (quoteNode) quoteNode.textContent = error.message;
+    notify(error.message);
+  }
+}
+
 export function bindWalletEvents(root, notify, getUser) {
   if (!root) return;
   const title = root.querySelector('#walletActionTitle');
@@ -205,7 +254,7 @@ export function bindWalletEvents(root, notify, getUser) {
   const actions = {
     deposit: ['Deposit', `<p class="wallet-helper">Choose an asset and network. Send to the shared address, then submit the transaction ID.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-deposit-qr" id="depositQrPanel" hidden><span>SCAN TO DEPOSIT</span><img id="depositQrImage" alt="Deposit address QR code" width="200" height="200" loading="lazy"><small>Check the asset and network before sending.</small></div><div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong id="sharedDepositAddress" style="overflow-wrap:anywhere">Loading available address…</strong><button class="button button-quiet wallet-copy-address" type="button" id="copyDepositAddress" disabled>Copy address</button><small id="sharedDepositAddressNote">Use the matching asset and network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
     withdraw: ['Withdraw', '<p class="wallet-helper">Submit a simulated withdrawal for administrator review. Approval completes the request inside the BIBYT demo ledger only; no cryptocurrency or cash is sent.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><input class="wallet-field" id="withdrawAsset" maxlength="15" placeholder="USDT" autocomplete="off"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" class="wallet-field" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><label class="wallet-field-label" for="withdrawNetwork">Network</label><input class="wallet-field" id="withdrawNetwork" maxlength="40" placeholder="e.g. TRON TRC20"><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" maxlength="200" autocomplete="off" placeholder="Paste your receiving wallet address"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="withdrawal">Submit withdrawal request</button><p id="withdrawSubmitMessage" class="wallet-helper" role="status"></p>'],
-    convert: ['Convert', '<p class="wallet-helper">Conversion is not available yet.</p><button class="button button-primary wallet-submit" type="button" disabled>Conversion unavailable</button>'],
+    convert: ['Convert', '<p class="wallet-helper">Convert between supported BIBYT wallet assets using a live public market quote. This updates internal simulated balances only.</p><label class="wallet-field-label" for="convertFromAsset">From</label><select class="wallet-field" id="convertFromAsset"><option value="">Loading balances…</option></select><label class="wallet-field-label" for="convertToAsset">To</label><select class="wallet-field" id="convertToAsset"><option value="USDT">USDT</option></select><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-quiet wallet-submit" type="button" data-wallet-quote>Preview conversion</button><div class="wallet-address-placeholder" id="convertQuote" aria-live="polite"><small>Choose assets and an amount, then preview the live quote.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-submit="convert" disabled>Confirm conversion</button><p id="convertSubmitMessage" class="wallet-helper" role="status"></p>'],
     send: ['Send', '<p class="wallet-helper">Send funds to another BIBYT customer by email or account ID. External wallet transfers belong under Withdraw.</p><label class="wallet-field-label" for="sendRecipient">Recipient email or account ID</label><input class="wallet-field" id="sendRecipient" maxlength="254" autocomplete="off" placeholder="Email or account ID"><label class="wallet-field-label" for="sendAsset">Asset</label><input class="wallet-field" id="sendAsset" maxlength="15" autocomplete="off" placeholder="USDT"><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="send">Send</button><p id="sendSubmitMessage" class="wallet-helper" role="status"></p>']
   };
   root.querySelectorAll('[data-wallet-action]').forEach(button => {
@@ -218,6 +267,7 @@ export function bindWalletEvents(root, notify, getUser) {
       const [label, markup] = actions[button.dataset.walletAction];
       title.textContent = label;
       content.innerHTML = markup;
+      if (button.dataset.walletAction === 'convert') loadConversionForm(content, getUser);
       if (button.dataset.walletAction === 'send') {
         const sendFormButton = content.querySelector('[data-wallet-submit="send"]');
         if (sendFormButton) sendFormButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
@@ -256,6 +306,39 @@ export function bindWalletEvents(root, notify, getUser) {
         await loadWalletAccount(root, getUser);
       } catch (error) { if (message) message.textContent = error.message; notify(error.message); }
       finally { withdrawalButton.disabled = false; }
+      return;
+    }
+    const quoteButton = event.target.closest('[data-wallet-quote]');
+    if (quoteButton) {
+      await refreshConversionQuote(content, getUser, notify);
+      return;
+    }
+    const convertButton = event.target.closest('[data-wallet-submit="convert"]');
+    if (convertButton) {
+      const fromAsset = content.querySelector('#convertFromAsset')?.value || '';
+      const toAsset = content.querySelector('#convertToAsset')?.value || '';
+      const amount = content.querySelector('#convertAmount')?.value || '';
+      const message = content.querySelector('#convertSubmitMessage');
+      if (!fromAsset || !toAsset || fromAsset === toAsset || !(Number(amount) > 0)) {
+        if (message) message.textContent = 'Choose two different assets and enter a valid amount.';
+        return;
+      }
+      if (!window.confirm('Confirm this internal BIBYT conversion using a fresh market quote? This changes simulated wallet balances only.')) return;
+      convertButton.disabled = true;
+      if (message) message.textContent = 'Getting a fresh market quote and updating your wallet…';
+      try {
+        const conversionId = crypto.randomUUID().replace(/-/g, '');
+        const result = await walletApi('/wallet/conversions', getUser?.(), {
+          method: 'POST', body: JSON.stringify({ fromAsset, toAsset, amount, conversionId })
+        });
+        if (message) message.textContent = 'Conversion completed: ' + money(result.conversion?.fromAmount) + ' ' + fromAsset + ' → ' + money(result.conversion?.toAmount) + ' ' + toAsset + '. Internal BIBYT simulation only. Reference: ' + (result.conversion?.id || conversionId);
+        notify('BIBYT conversion completed.');
+        await loadWalletAccount(root, getUser);
+        await loadConversionForm(content, getUser);
+      } catch (error) {
+        if (message) message.textContent = error.message;
+        notify(error.message);
+      } finally { convertButton.disabled = false; }
       return;
     }
     const sendButton = event.target.closest('[data-wallet-submit="send"]');
