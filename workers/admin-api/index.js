@@ -302,6 +302,44 @@ async function verifyStoredDeposit(env, request) {
     apiKey: config.apiKey
   });
 }
+async function getPublicConversionPrice(asset) {
+  const symbol = String(asset || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,15}$/.test(symbol)) {
+    const error = new Error("Choose a supported wallet asset."); error.status = 400; throw error;
+  }
+  if (symbol === "USDT") return 1;
+  const response = await fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=" + encodeURIComponent(symbol + "USDT"), {
+    headers: { Accept: "application/json" }, cf: { cacheTtl: 15, cacheEverything: true }
+  });
+  const data = await response.json().catch(() => ({}));
+  const price = Number(data?.price);
+  if (!response.ok || !(price > 0 && Number.isFinite(price))) {
+    const error = new Error(symbol + " does not have an available USDT market quote. No wallet balance was changed.");
+    error.status = 409; throw error;
+  }
+  return price;
+}
+async function getWalletConversionQuote(fromAsset, toAsset, amountText) {
+  const from = String(fromAsset || "").trim().toUpperCase();
+  const to = String(toAsset || "").trim().toUpperCase();
+  if (!from || !to || from === to) {
+    const error = new Error("Choose two different supported assets."); error.status = 400; throw error;
+  }
+  const [fromPrice, toPrice] = await Promise.all([
+    getPublicConversionPrice(from), getPublicConversionPrice(to)
+  ]);
+  const rate = fromPrice / toPrice;
+  const amount = amountText === undefined || amountText === "" ? 0 : Number(amountText);
+  if (amountText !== undefined && amountText !== "" && !(amount > 0 && Number.isFinite(amount))) {
+    const error = new Error("Enter a valid conversion amount."); error.status = 400; throw error;
+  }
+  const decimals = to === "USDT" ? 6 : 8;
+  const toAmount = amount > 0 ? Number((amount * rate).toFixed(decimals)) : null;
+  if (amount > 0 && !(toAmount > 0 && Number.isFinite(toAmount))) {
+    const error = new Error("The conversion amount is too small for the destination asset precision."); error.status = 400; throw error;
+  }
+  return { fromAsset: from, toAsset: to, fromPriceUsdt: fromPrice, toPriceUsdt: toPrice, rate, amount, toAmount, quoteAt: new Date().toISOString(), source: "Binance public spot market data" };
+}
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/trading-status" && request.method === "GET") {
@@ -334,6 +372,133 @@ async function handleWalletUser(request, env, url, claims) {
       requests: walletRequests.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
       transactions: walletLedger.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
     };
+  }
+  if (path === "/wallet/conversion-quote" && request.method === "GET") {
+    const quote = await getWalletConversionQuote(
+      url.searchParams.get("fromAsset"), url.searchParams.get("toAsset"), url.searchParams.get("amount")
+    );
+    return { success: true, quote };
+  }
+  if (path === "/wallet/conversions" && request.method === "POST") {
+    const body = await readBody(request);
+    const fromAsset = String(body.fromAsset || "").trim().toUpperCase();
+    const toAsset = String(body.toAsset || "").trim().toUpperCase();
+    const amountText = String(body.amount ?? "").trim();
+    const conversionId = String(body.conversionId || "").trim();
+    if (!/^[A-Z0-9]{2,15}$/.test(fromAsset) || !/^[A-Z0-9]{2,15}$/.test(toAsset) || fromAsset === toAsset) {
+      const error = new Error("Choose two different valid assets."); error.status = 400; throw error;
+    }
+    if (!/^[A-Za-z0-9_-]{16,80}$/.test(conversionId)) {
+      const error = new Error("Invalid conversion reference. Refresh the form and try again."); error.status = 400; throw error;
+    }
+    const fromDecimals = fromAsset === "USDT" ? 6 : 8;
+    const toDecimals = toAsset === "USDT" ? 6 : 8;
+    const inputUnits = decimalAmountToUnits(amountText, fromDecimals);
+    if (inputUnits <= 0n || inputUnits > BigInt(Number.MAX_SAFE_INTEGER)) {
+      const error = new Error("Enter a valid positive conversion amount."); error.status = 400; throw error;
+    }
+    const conversionDocId = "cv_" + conversionId;
+    const prior = await getDocument(env, "walletConversions", conversionDocId);
+    if (prior) {
+      const same = prior.uid === claims.sub && prior.fromAsset === fromAsset && prior.toAsset === toAsset &&
+        decimalAmountToUnits(String(prior.fromAmount), fromDecimals) === inputUnits;
+      if (!same) { const error = new Error("This conversion reference is already used for another request."); error.status = 409; throw error; }
+      return { success: true, conversion: { id: conversionDocId, ...prior }, alreadyProcessed: true };
+    }
+    const [sourceWallets, destinationWallets, quote] = await Promise.all([
+      queryDocuments(env, "wallets", "uid", claims.sub, 100),
+      queryDocuments(env, "wallets", "uid", claims.sub, 100),
+      getWalletConversionQuote(fromAsset, toAsset, amountText)
+    ]);
+    const sourceMatches = sourceWallets.filter(item => String(item.asset || item.coin || "").toUpperCase() === fromAsset);
+    const destinationMatches = destinationWallets.filter(item => String(item.asset || item.coin || "").toUpperCase() === toAsset);
+    if (sourceMatches.length !== 1) {
+      const error = new Error(sourceMatches.length ? "Your source wallet records need reconciliation before conversion." : "You do not have a wallet for the source asset.");
+      error.status = 409; throw error;
+    }
+    if (destinationMatches.length > 1) { const error = new Error("Your destination wallet records need reconciliation. No conversion was made."); error.status = 409; throw error; }
+    const sourceWallet = sourceMatches[0], destinationWallet = destinationMatches[0] || null;
+    if ([sourceWallet, destinationWallet].filter(Boolean).some(wallet => wallet.available !== undefined || wallet.total !== undefined)) {
+      const error = new Error("A wallet uses legacy balance fields and must be reconciled before conversion."); error.status = 409; throw error;
+    }
+    const sourceBalance = decimalAmountToUnits(String(sourceWallet.balance ?? "0"), fromDecimals);
+    const sourceReserved = decimalAmountToUnits(String(sourceWallet.reserved ?? "0"), fromDecimals);
+    if (sourceReserved > sourceBalance || sourceBalance - sourceReserved < inputUnits) {
+      const error = new Error("Insufficient available " + fromAsset + " balance."); error.status = 409; throw error;
+    }
+    const outputText = quote.toAmount.toFixed(toDecimals);
+    const outputUnits = decimalAmountToUnits(outputText, toDecimals);
+    const destinationBalance = decimalAmountToUnits(String(destinationWallet?.balance ?? "0"), toDecimals);
+    const destinationReserved = decimalAmountToUnits(String(destinationWallet?.reserved ?? "0"), toDecimals);
+    if (destinationReserved > destinationBalance) {
+      const error = new Error("Your destination wallet has an invalid reserved balance and needs reconciliation."); error.status = 409; throw error;
+    }
+    const sourceNext = sourceBalance - inputUnits, destinationNext = destinationBalance + outputUnits;
+    if (sourceNext > BigInt(Number.MAX_SAFE_INTEGER) || destinationNext > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
+    const amount = Number(inputUnits) / (10 ** fromDecimals);
+    const received = Number(outputUnits) / (10 ** toDecimals);
+    const sourceAfter = Number(sourceNext) / (10 ** fromDecimals);
+    const destinationAfter = Number(destinationNext) / (10 ** toDecimals);
+    const destinationWalletId = destinationWallet?.id || claims.sub + "_" + toAsset;
+    const now = new Date().toISOString();
+    const conversion = {
+      uid: claims.sub, type: "conversion", fromAsset, toAsset,
+      fromAmount: amount, toAmount: received, rate: quote.rate,
+      fromPriceUsdt: quote.fromPriceUsdt, toPriceUsdt: quote.toPriceUsdt,
+      quoteSource: quote.source, status: "completed", simulationOnly: true,
+      sourceBalanceAfter: sourceAfter, destinationBalanceAfter: destinationAfter,
+      createdAt: now, updatedAt: now
+    };
+    const writes = [
+      updateFirestoreWrite("wallets", sourceWallet.id, {
+        uid: claims.sub, asset: fromAsset, balance: sourceAfter,
+        reserved: Number(sourceReserved) / (10 ** fromDecimals), updatedAt: now
+      }, sourceWallet._updateTime),
+      destinationWallet
+        ? updateFirestoreWrite("wallets", destinationWallet.id, {
+            uid: claims.sub, asset: toAsset, balance: destinationAfter,
+            reserved: Number(destinationReserved) / (10 ** toDecimals), updatedAt: now
+          }, destinationWallet._updateTime)
+        : createFirestoreWrite("wallets", destinationWalletId, {
+            uid: claims.sub, asset: toAsset, balance: destinationAfter, reserved: 0, updatedAt: now
+          }),
+      createFirestoreWrite("walletConversions", conversionDocId, conversion),
+      createFirestoreWrite("walletLedger", conversionDocId + "_out", {
+        uid: claims.sub, walletId: sourceWallet.id, type: "conversion_sent",
+        asset: fromAsset, amount, signedAmount: -amount, balanceAfter: sourceAfter,
+        conversionId: conversionDocId, counterpartyAsset: toAsset, counterpartyAmount: received,
+        status: "completed", simulationOnly: true, createdAt: now
+      }),
+      createFirestoreWrite("walletLedger", conversionDocId + "_in", {
+        uid: claims.sub, walletId: destinationWalletId, type: "conversion_received",
+        asset: toAsset, amount: received, signedAmount: received, balanceAfter: destinationAfter,
+        conversionId: conversionDocId, counterpartyAsset: fromAsset, counterpartyAmount: amount,
+        status: "completed", simulationOnly: true, createdAt: now
+      }),
+      createFirestoreWrite("notifications", crypto.randomUUID(), {
+        uid: claims.sub, title: "Conversion completed",
+        body: amountText + " " + fromAsset + " converted to " + outputText + " " + toAsset + ".",
+        message: "Your internal BIBYT conversion was completed.", type: "wallet",
+        read: false, relatedId: conversionDocId, createdAt: now
+      }),
+      createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+        actorUid: claims.sub, action: "wallet.conversion_completed", targetId: conversionDocId,
+        details: { uid: claims.sub, fromAsset, toAsset, fromAmount: amount, toAmount: received, rate: quote.rate },
+        createdAt: now
+      })
+    ];
+    try {
+      await commitFirestoreWrites(env, writes);
+    } catch (error) {
+      const committed = await getDocument(env, "walletConversions", conversionDocId).catch(() => null);
+      if (committed && committed.uid === claims.sub) return { success: true, conversion: { id: conversionDocId, ...committed }, alreadyProcessed: true };
+      if (error.status === 409 || error.status === 412) {
+        const conflict = new Error("Your wallet changed while conversion was processing. Refresh balances and try again.");
+        conflict.status = 409; throw conflict;
+      }
+      throw error;
+    }
+    return { success: true, conversion: { id: conversionDocId, ...conversion } };
   }
   if (path === "/wallet/deposit-requests" && request.method === "GET") {
     const items = await queryDocuments(env, "walletRequests", "uid", claims.sub, 100, "createdAt");
