@@ -733,6 +733,39 @@ async function handleAdmin(request, env, url, admin) {
       activeTrades: trades.filter(x => ["active", "awaiting_admin_result"].includes(x.status)).length
     } };
   }
+  if (path === "/admin/analytics" && request.method === "GET") {
+    const [users, wallets, requests, transfers, trades] = await Promise.all([
+      listAuthUsers(env), listDocuments(env, "wallets", 1000),
+      listDocuments(env, "walletRequests", 1000), listDocuments(env, "walletTransfers", 1000),
+      listDocuments(env, "trades", 1000)
+    ]);
+    const grouped = new Map();
+    for (const wallet of wallets) {
+      const asset = String(wallet.asset || wallet.coin || "UNKNOWN").toUpperCase();
+      const row = grouped.get(asset) || { asset, balance: 0, reserved: 0, available: 0, records: 0 };
+      const balance = Number(wallet.balance ?? wallet.available ?? wallet.total ?? 0);
+      const reserved = Number(wallet.reserved ?? 0);
+      row.balance += Number.isFinite(balance) ? balance : 0;
+      row.reserved += Number.isFinite(reserved) ? reserved : 0;
+      row.available += Number.isFinite(balance - reserved) ? balance - reserved : 0;
+      row.records += 1;
+      grouped.set(asset, row);
+    }
+    const statuses = new Map();
+    for (const trade of trades) {
+      const status = String(trade.status || "unknown");
+      statuses.set(status, (statuses.get(status) || 0) + 1);
+    }
+    return {
+      success: true, users: users.length, walletRecords: wallets.length,
+      pendingDeposits: requests.filter(item => item.type === "deposit" && item.status === "pending").length,
+      pendingWithdrawals: requests.filter(item => item.type === "withdrawal" && item.status === "pending").length,
+      completedTransfers: transfers.filter(item => item.type === "internal_transfer" && item.status === "completed").length,
+      trades: trades.length,
+      balancesByAsset: Array.from(grouped.values()).sort((a,b) => a.asset.localeCompare(b.asset)),
+      tradeStatuses: Array.from(statuses.entries()).map(([status,count]) => ({status,count})).sort((a,b) => a.status.localeCompare(b.status))
+    };
+  }
   if (path === "/admin/login-history" && request.method === "GET") {
     const users = await listAuthUsers(env);
     return { success:true, items:users.map(user => ({
