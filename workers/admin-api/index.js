@@ -438,6 +438,13 @@ async function handleWalletUser(request, env, url, claims) {
     }
     const recipient = matches[0];
     if (recipient.uid === claims.sub) { const e = new Error("You cannot send funds to your own account."); e.status = 409; throw e; }
+    // An active Firebase Auth account alone is not sufficient: the recipient
+    // must also have a BIBYT customer profile before a wallet can be credited.
+    const recipientProfile = await getDocument(env, "users", recipient.uid);
+    if (!recipientProfile) {
+      const e = new Error("That account is not registered as a BIBYT customer. No funds were moved.");
+      e.status = 404; throw e;
+    }
 
     const [senderWallets, recipientWallets] = await Promise.all([
       queryDocuments(env, "wallets", "uid", claims.sub, 100),
