@@ -7,7 +7,7 @@ export function renderDepositView(visible = false) {
   return `
     <section class="page-section ${visible ? 'visible' : ''}" id="page-deposit" data-deposit-standalone="true">
       <div class="page-heading">
-        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Deposit</h1><p>Choose your asset and network, scan the receiving QR code or copy the address, then submit your transaction for verification.</p></div>
+        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Deposit</h1><p>Select an asset and network. Check the details before sending.</p></div>
         <button class="button button-quiet" type="button" data-page="wallet">Back to Wallet</button>
       </div>
       <div class="wallet-dashboard">
@@ -58,7 +58,7 @@ export function renderWalletView() {
         <section class="wallet-panel wallet-action-panel">
           <div class="wallet-panel-heading"><div><span class="eyebrow">WALLET SERVICES</span><h2 id="walletActionTitle">Deposit</h2></div></div>
           <div id="walletActionContent"></div>
-          <p class="wallet-security-note">Deposits are checked against the blockchain and require administrator approval before wallet credit.</p>
+          <p class="wallet-security-note">Deposits require blockchain verification and approval.</p>
         </section>
         <section class="wallet-panel">
           <div class="wallet-panel-heading"><div><span class="eyebrow">ASSET HOLDINGS</span><h2>Your assets</h2></div><span class="wallet-asset-count" id="walletAssetCount">—</span></div>
@@ -190,7 +190,7 @@ async function loadSharedDepositAddress(content) {
         submitButton.textContent = canUse ? 'Submit transaction for verification' : 'Deposits unavailable on this network';
       }
       if (noteNode) noteNode.textContent = canUse
-        ? 'Shared BIBYT receiving address. Send only ' + assetSelect.value + ' on ' + networkSelect.value + '. After payment, submit the exact amount and transaction ID. An administrator must match the payment to your account before crediting it.'
+        ? 'Check the network before sending.'
         : (address ? 'Blockchain verification is not enabled for this asset and network yet.' : 'No address is configured for this asset and network.');
     };
     const updateNetworks = () => {
@@ -453,7 +453,7 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
       }
       if (copyButton) copyButton.disabled = !canUse;
       if (noteNode) noteNode.textContent = canUse
-        ? 'Shared BIBYT receiving address. Send only ' + assetSelect.value + ' on ' + networkSelect.value + '. After payment, submit the transaction ID in Wallet. An administrator must match the payment to your account before crediting it.'
+        ? 'Check the network before sending.'
         : (address ? 'Blockchain verification is not enabled for this asset and network yet.' : 'No address is configured for this asset and network.');
     };
     const updateNetworks = () => {
