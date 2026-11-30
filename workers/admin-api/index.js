@@ -715,6 +715,18 @@ async function handleAdmin(request, env, url, admin) {
       return { success: true, id, asset, network, enabled: body.enabled !== false };
     }
   }
+  if (path === "/admin/trade-controls" && request.method === "GET") {
+    const stored = await getDocument(env, "platformSettings", "tradeControls");
+    return { success: true, controls: {
+      enabled: stored?.enabled === true,
+      minOrderUsdt: stored?.minOrderUsdt ?? 100,
+      maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
+      allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
+      executionMode: "planning_only",
+      updatedAt: stored?.updatedAt || null,
+      updatedBy: stored?.updatedBy || null
+    } };
+  }
   if (path === "/admin/me" && request.method === "GET") {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
   }
@@ -852,6 +864,35 @@ async function handleAdmin(request, env, url, admin) {
       if(!thread){const e=new Error("Support conversation not found");e.status=404;throw e;}
       await patchDocument(env,"supportThreads",id,{unreadByAdmin:false});
       return {success:true,read:true};
+    }
+    if (path === "/admin/trade-controls") {
+      const minOrderUsdt = Number(body.minOrderUsdt);
+      const maxOrderUsdt = Number(body.maxOrderUsdt);
+      const allowedAssets = Array.isArray(body.allowedAssets)
+        ? [...new Set(body.allowedAssets.map(value => String(value).trim().toUpperCase()))]
+        : [];
+      if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum planning amount must be between 1 and 10,000,000 USDT.");
+      if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum planning amount must be at least the minimum and no more than 100,000,000 USDT.");
+      if (!allowedAssets.length || allowedAssets.length > 100 || allowedAssets.some(asset => !/^[A-Z0-9]{2,15}$/.test(asset))) throw new Error("Enter between 1 and 100 valid asset symbols, separated by commas.");
+      const current = await getDocument(env, "platformSettings", "tradeControls");
+      const now = new Date().toISOString();
+      const controls = {
+        enabled: body.enabled === true,
+        minOrderUsdt,
+        maxOrderUsdt,
+        allowedAssets,
+        executionMode: "planning_only",
+        updatedAt: now,
+        updatedBy: admin.uid
+      };
+      const write = current
+        ? updateFirestoreWrite("platformSettings", "tradeControls", controls, current._updateTime)
+        : createFirestoreWrite("platformSettings", "tradeControls", controls);
+      await commitFirestoreWrites(env, [write]);
+      await createAudit(env, admin.uid, "trade_controls.updated", "tradeControls", {
+        enabled: controls.enabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode
+      });
+      return { success: true, controls };
     }
     if (path === "/admin/notifications") {
       const title = String(body.title || "").trim().slice(0,120);
