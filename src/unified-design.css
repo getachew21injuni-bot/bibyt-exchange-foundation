@@ -148,7 +148,28 @@ body{background:var(--bibyt-black);color:#f6f7fa}
 .notification-bell.has-unread .notification-count{background:#ff3048;min-width:18px;height:18px;font-size:10px;box-shadow:0 0 10px #ff304888}
 
 
-/* Keep the support launcher visible above the fixed five-item mobile navigation. */
-#supportLauncher.support-launcher{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom));z-index:60;visibility:visible;opacity:1;pointer-events:auto}
-@media(min-width:701px){#supportLauncher.support-launcher{bottom:24px}}
-@media(max-width:700px){#supportLauncher.support-launcher{width:48px;height:48px;bottom:calc(88px + env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right))}}
+/* The floating support entry point is available only on the Home screen. */
+#supportLauncher.support-launcher{display:none!important;visibility:hidden;opacity:0;pointer-events:none}
+#supportLauncher.support-launcher.support-home-visible{display:grid!important;visibility:visible;opacity:1;pointer-events:auto;position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom));z-index:60}
+@media(min-width:701px){#supportLauncher.support-launcher.support-home-visible{bottom:24px}}
+@media(max-width:700px){#supportLauncher.support-launcher.support-home-visible{width:48px;height:48px;bottom:calc(88px + env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right))}}
+
+/* Support chat uses the same BIBYT black, charcoal and gold design language on every device. */
+#supportPanel.support-panel{color:#f6f7fa;background:linear-gradient(155deg,#17181d,#090a0d 78%)!important;border:1px solid rgba(243,198,47,.42)!important;border-radius:18px!important;box-shadow:0 22px 70px #000c,0 0 24px #d9a90018!important}
+#supportPanel .support-head{align-items:center;background:#111216;border-bottom:1px solid #5b491b;color:#f6d45d;padding:16px 17px;font-size:14px}
+#supportPanel .support-head strong{font-size:14px;font-weight:800;letter-spacing:.2px}
+#supportPanel .support-head button{width:30px;height:30px;border:1px solid #51431f;border-radius:9px;background:#1b1c21;color:#f4d15a}
+#supportPanel .support-mode-switch{display:flex;gap:8px;padding:10px 12px;background:#0d0e12;border-bottom:1px solid #292a2f}
+#supportPanel .support-mode-switch button{flex:1;min-height:36px;border:1px solid #393a40;border-radius:10px;background:#17181d;color:#c6c7cd;font-size:11px;font-weight:700}
+#supportPanel .support-mode-switch button.active{border-color:#b48d21;background:#3b3012;color:#ffe16b;box-shadow:inset 0 0 0 1px #f3c62f22}
+#supportPanel .support-chat{background:#0b0c0f;color:#f4f4f6;padding:14px;gap:10px}
+#supportPanel .support-chat .bot-message{background:#1a1b20;border:1px solid #34353b;border-radius:12px 12px 12px 3px;color:#f0f0f2;font-size:12px;line-height:1.65}
+#supportPanel .support-chat .user-message{background:linear-gradient(135deg,#d8aa24,#a77c0c);color:#171717;border:1px solid #f3c62f66;font-size:12px}
+#supportPanel .support-chat button{border:1px solid #66521e;background:#17150e;color:#f1d36d;border-radius:12px;padding:8px 11px;font-size:11px}
+#supportPanel .support-compose{gap:8px;padding:12px;background:#101115;border-top:1px solid #39301a}
+#supportPanel .support-compose input{min-height:42px;background:#08090c!important;border:1px solid #51472d!important;border-radius:11px;color:#f7f7f8!important;padding:10px 12px;font-size:12px}
+#supportPanel .support-compose input::placeholder{color:#92939b}
+#supportPanel .support-compose input:focus{outline:none;border-color:#e0b62e!important;box-shadow:0 0 0 2px #f3c62f20}
+#supportPanel .support-compose button{min-width:42px;border:1px solid #f3c62f;border-radius:11px;background:linear-gradient(135deg,#ffe05a,#d9a300)!important;color:#141414!important;font-size:19px;font-weight:900}
+#supportPanel .support-disclaimer{background:#101115;color:#a8a9b0;padding:0 12px 12px;font-size:9px;line-height:1.5}
+@media(max-width:700px){#supportPanel.support-panel{right:12px;bottom:calc(82px + env(safe-area-inset-bottom));width:min(390px,calc(100vw - 24px));height:min(520px,calc(100dvh - 112px));border-radius:18px!important}}
