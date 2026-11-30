@@ -740,14 +740,25 @@ async function handleAdmin(request, env, url, admin) {
       listDocuments(env, "trades", 1000)
     ]);
     const grouped = new Map();
+    let legacyWalletRecords = 0;
     for (const wallet of wallets) {
       const asset = String(wallet.asset || wallet.coin || "UNKNOWN").toUpperCase();
       const row = grouped.get(asset) || { asset, balance: 0, reserved: 0, available: 0, records: 0 };
-      const balance = Number(wallet.balance ?? wallet.available ?? wallet.total ?? 0);
+      // "available" may already be net of reservations, while "total" may
+      // have different legacy semantics. Never add either to canonical totals.
+      if (wallet.available !== undefined || wallet.total !== undefined) {
+        legacyWalletRecords += 1;
+        continue;
+      }
+      const balance = Number(wallet.balance ?? 0);
       const reserved = Number(wallet.reserved ?? 0);
-      row.balance += Number.isFinite(balance) ? balance : 0;
-      row.reserved += Number.isFinite(reserved) ? reserved : 0;
-      row.available += Number.isFinite(balance - reserved) ? balance - reserved : 0;
+      if (!Number.isFinite(balance) || !Number.isFinite(reserved) || balance < 0 || reserved < 0 || reserved > balance) {
+        legacyWalletRecords += 1;
+        continue;
+      }
+      row.balance += balance;
+      row.reserved += reserved;
+      row.available += balance - reserved;
       row.records += 1;
       grouped.set(asset, row);
     }
@@ -761,7 +772,7 @@ async function handleAdmin(request, env, url, admin) {
       pendingDeposits: requests.filter(item => item.type === "deposit" && item.status === "pending").length,
       pendingWithdrawals: requests.filter(item => item.type === "withdrawal" && item.status === "pending").length,
       completedTransfers: transfers.filter(item => item.type === "internal_transfer" && item.status === "completed").length,
-      trades: trades.length,
+      trades: trades.length, legacyWalletRecords,
       balancesByAsset: Array.from(grouped.values()).sort((a,b) => a.asset.localeCompare(b.asset)),
       tradeStatuses: Array.from(statuses.entries()).map(([status,count]) => ({status,count})).sort((a,b) => a.status.localeCompare(b.status))
     };
