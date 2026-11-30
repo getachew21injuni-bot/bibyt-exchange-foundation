@@ -1633,7 +1633,9 @@ export default {
         return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({
           id, asset, network, address,
           verificationAvailable: String(asset || "").toUpperCase() === "USDT" &&
-            normalizedNetwork(network).includes("TRON") && normalizedNetwork(network).includes("TRC20")
+            normalizedNetwork(network).includes("TRON") && normalizedNetwork(network).includes("TRC20") &&
+            Boolean(String(env.USDT_TRC20_CONTRACT || "").trim()),
+          creditApprovalEnabled: env.ENABLE_VERIFIED_DEPOSIT_CREDITS === "true"
         })) }, 200, origin);
       } catch (error) {
         return json({ success: false, error: error.message || "Could not load deposit addresses" }, 500, origin);
