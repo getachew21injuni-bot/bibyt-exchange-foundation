@@ -401,14 +401,25 @@ async function handleWalletUser(request, env, url, claims) {
     if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
 
     const transferDocId = "tr_" + transferId;
+    const normalizedInput = recipientInput.toLowerCase();
+    const matchesTransferRequest = record => {
+      try {
+        return record?.senderUid === claims.sub &&
+          String(record.asset || "").toUpperCase() === asset &&
+          decimalAmountToUnits(String(record.amount ?? ""), decimals) === amountUnits &&
+          (record.recipientUid === recipientInput ||
+            String(record.recipientEmail || "").trim().toLowerCase() === normalizedInput);
+      } catch { return false; }
+    };
     const prior = await getDocument(env, "walletTransfers", transferDocId);
     if (prior) {
-      if (prior.senderUid !== claims.sub) { const e = new Error("Transfer reference is already in use."); e.status = 409; throw e; }
+      if (!matchesTransferRequest(prior)) {
+        const e = new Error("Transfer reference is already used for a different request. Refresh the form before sending."); e.status = 409; throw e;
+      }
       return { success: true, transfer: { id: transferDocId, ...prior }, alreadyProcessed: true };
     }
 
     const authUsers = await listAuthUsers(env);
-    const normalizedInput = recipientInput.toLowerCase();
     const matches = authUsers.filter(user =>
       user.uid === recipientInput ||
       String(user.email || "").trim().toLowerCase() === normalizedInput
@@ -506,7 +517,11 @@ async function handleWalletUser(request, env, url, claims) {
       await commitFirestoreWrites(env, writes);
     } catch (error) {
       const committed = await getDocument(env, "walletTransfers", transferDocId).catch(() => null);
-      if (committed?.senderUid === claims.sub) return { success: true, transfer: { id: transferDocId, ...committed }, alreadyProcessed: true };
+      if (committed) {
+        if (matchesTransferRequest(committed)) return { success: true, transfer: { id: transferDocId, ...committed }, alreadyProcessed: true };
+        const conflict = new Error("Transfer reference is already used for a different request. No additional funds were moved.");
+        conflict.status = 409; throw conflict;
+      }
       if (error.status === 409 || error.status === 412) {
         const conflict = new Error("A wallet changed while this transfer was being processed. Refresh your wallet and try again.");
         conflict.status = 409; throw conflict;
