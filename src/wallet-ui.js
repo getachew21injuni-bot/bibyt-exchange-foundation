@@ -165,8 +165,8 @@ async function loadSharedDepositAddress(content) {
     copyButton?.addEventListener('click', async () => {
       const address = addressNode.dataset.address || '';
       if (!address) return;
-      try { await navigator.clipboard.writeText(address); notify('Deposit address copied.'); }
-      catch { notify('Copy is unavailable. Please select and copy the address.'); }
+      try { await navigator.clipboard.writeText(address); if (noteNode) noteNode.textContent = 'Deposit address copied. Use only the selected asset and network.'; }
+      catch { if (noteNode) noteNode.textContent = 'Copy is unavailable. Please select and copy the address.'; }
     });
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
