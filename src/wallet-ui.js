@@ -91,7 +91,8 @@ async function loadWalletAccount(root, getUser) {
       root.querySelector('#walletAssetCount').textContent = wallets.length + ' assets';
       holdings.innerHTML = wallets.length ? wallets.map(w => {
         const asset = String(w.asset || w.coin || 'Asset').toUpperCase();
-        const balance = money(w.balance ?? w.available ?? w.total ?? 0);
+        const totalBalance = Number(w.balance ?? w.available ?? w.total ?? 0) || 0;
+        const balance = money(Math.max(0, totalBalance - (Number(w.reserved) || 0)));
         return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(asset) + '</strong><small>Available balance</small></span><strong>' + balance + ' ' + escapeHtml(asset) + '</strong></div>';
       }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Verified wallet balances will appear here.</small></div>';
     }
