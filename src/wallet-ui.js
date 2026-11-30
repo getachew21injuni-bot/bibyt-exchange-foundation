@@ -250,7 +250,7 @@ export function bindWalletEvents(root, notify, getUser) {
       if (message) message.textContent = "Submitting your request securely…";
       try {
         const result = await walletApi("/wallet/withdrawal-requests", getUser?.(), { method: "POST", body: JSON.stringify({ asset, amount, network, destinationAddress }) });
-        if (message) message.textContent = "Request submitted. Status: pending administrator approval. No payout has been sent yet.";
+        if (message) message.textContent = "Withdrawal request submitted. Status: pending admin approval. This is an internal BIBYT simulation; no real payout will be sent.";
         notify("Withdrawal request sent to BIBYT administration.");
         await loadWalletAccount(root, getUser);
       } catch (error) { if (message) message.textContent = error.message; notify(error.message); }
