@@ -48,7 +48,7 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       </form>
     </section>
     <section class="account-panel">
-      <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>Verify your identity</h2></div><span id="kycStatusBadge" class="account-status status-pending">Not submitted</span></div>
+      <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>Verify your identity</h2></div><span id="kycStatusBadge" class="account-status status-pending">Ready to submit</span></div>
       <p class="account-note">Submit a clear image or PDF of your identity document. Your documents are stored privately and are visible only to authorized BIBYT administrators during review.</p>
       <form id="kycSubmissionForm" class="account-form">
         <label>Legal name<input class="trade-input" name="legal_name" maxlength="160" required autocomplete="name" placeholder="Name as shown on your document"></label>
@@ -151,7 +151,7 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
         const status=String(latest.status||'pending');
         kycBadge.textContent=status.charAt(0).toUpperCase()+status.slice(1);
         kycBadge.className='account-status '+(status==='approved'?'status-success':status==='rejected'?'status-rejected':'status-pending');
-        kycFeedback.textContent=status==='approved'?'Your identity verification is approved.':status==='rejected'?'Your previous submission was rejected. You may submit updated documents.':'Your documents are awaiting administrator review.';
+        kycFeedback.textContent=status==='approved'?'Your identity verification is approved.':status==='rejected'?'Please review your details and submit updated documents for another review.':'Your documents are awaiting administrator review.';
         if(status!=='rejected')kycForm.querySelector('button[type="submit"]').disabled=true;
       }
     }catch(error){kycFeedback.textContent=error.message||'Verification status is temporarily unavailable.'}
