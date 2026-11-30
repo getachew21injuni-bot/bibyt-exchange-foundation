@@ -1198,19 +1198,28 @@ async function handleAdmin(request, env, url, admin) {
   const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
   if(userDetailMatch&&request.method==="GET"){
     const uid=decodeURIComponent(userDetailMatch[1]);
-    const [authUsers,profiles,wallets,walletRequests,trades,kycRows,supportThreads]=await Promise.all([
+    const [authUsers,profiles,wallets,walletRequests,trades,kycRows,supportThreads,walletLedger,walletConversions,walletTransfers,notifications,userActivity,tradeLedger]=await Promise.all([
       listAuthUsers(env),listDocuments(env,"users",1000),listDocuments(env,"wallets",1000),
       listDocuments(env,"walletRequests",1000),listDocuments(env,"trades",1000),
-      listSupabaseKyc(env),listDocuments(env,"supportThreads",1000)
+      listSupabaseKyc(env),listDocuments(env,"supportThreads",1000),
+      listDocuments(env,"walletLedger",1000),listDocuments(env,"walletConversions",1000),
+      listDocuments(env,"walletTransfers",1000),listDocuments(env,"notifications",1000),
+      listDocuments(env,"userActivity",1000),listDocuments(env,"tradeLedger",1000)
     ]);
     const kycRequests=kycRows.filter(x=>x.firebase_uid===uid).map(x=>({id:x.id,uid:x.firebase_uid,status:x.status,createdAt:x.submitted_at,reviewedAt:x.reviewed_at}));
     const account=authUsers.find(x=>x.uid===uid);
     if(!account){const e=new Error("User account not found");e.status=404;throw e;}
     const profile=profiles.find(x=>x.id===uid)||{};
+    const byNewest=items=>items.filter(x=>x.uid===uid).sort((a,b)=>String(b.createdAt||b.updatedAt||"").localeCompare(String(a.createdAt||a.updatedAt||"")));
+    const customerTransfers=walletTransfers.filter(x=>x.senderUid===uid||x.recipientUid===uid)
+      .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
     return {success:true,user:{...profile,...account,accountStatus:account.disabled?"suspended":(profile.accountStatus||"active")},
-      wallets:wallets.filter(x=>x.uid===uid),walletRequests:walletRequests.filter(x=>x.uid===uid),
-      trades:trades.filter(x=>x.uid===uid),kycRequests:kycRequests.filter(x=>x.uid===uid),
-      supportThreads:supportThreads.filter(x=>x.uid===uid)};
+      wallets:wallets.filter(x=>x.uid===uid),walletRequests:byNewest(walletRequests),
+      walletLedger:byNewest(walletLedger),walletConversions:byNewest(walletConversions),
+      walletTransfers:customerTransfers,trades:byNewest(trades),tradeLedger:byNewest(tradeLedger),
+      notifications:byNewest(notifications),userActivity:byNewest(userActivity),
+      kycRequests:kycRequests.filter(x=>x.uid===uid),
+      supportThreads:supportThreads.filter(x=>x.uid===uid).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")))};
   }
   const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
@@ -1232,7 +1241,7 @@ async function handleAdmin(request, env, url, admin) {
     if (collection === "wallets") {
       const [items, users, ledger] = await Promise.all([listDocuments(env, "wallets", 1000), listAuthUsers(env), listDocuments(env, "walletLedger", 1000)]);
       const userByUid = new Map(users.map(user => [user.uid, user]));
-      return { success: true, items: items.map(item => ({ ...item, email: userByUid.get(item.uid)?.email || "" })),
+      return { success: true, items: items.map(item => ({ ...item, email: userByUid.get(item.uid)?.email || "", displayName: userByUid.get(item.uid)?.displayName || "" })),
         users: users.filter(user => !user.disabled).map(user => ({ uid: user.uid, email: user.email, displayName: user.displayName })),
         ledger: ledger.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0,100) };
     }
