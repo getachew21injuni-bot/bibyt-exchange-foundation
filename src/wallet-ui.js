@@ -182,7 +182,7 @@ async function loadSharedDepositAddress(content) {
         submitButton.disabled = !match?.verificationAvailable;
         submitButton.textContent = match?.verificationAvailable ? 'Submit deposit for verification' : 'Network verification unavailable';
       }
-      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? 'Shared BIBYT address · Send only this asset on this network. Blockchain verification and administrator approval are required.' : 'This shared address is listed, but automatic blockchain verification is not connected yet. Do not send funds to it.') : 'No address is configured for this asset and network. Do not send funds.';
+      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? (match.creditApprovalEnabled ? 'Shared BIBYT address · Blockchain verification is configured. Administrator approval is required before wallet credit.' : 'Blockchain verification is configured, but administrator wallet-credit approval is currently disabled. Do not deposit until BIBYT administration confirms crediting is enabled.') : 'This shared address is listed, but automatic blockchain verification is not configured for this asset and network. Do not send funds to it.') : 'No address is configured for this asset and network. Do not send funds.';
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
