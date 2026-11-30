@@ -160,29 +160,38 @@ async function loadSharedDepositAddress(content) {
     const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
     const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
     assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
+    const copyButton = content.querySelector('#copyDepositAddress');
+    const submitButton = content.querySelector('#depositSubmitButton');
+    copyButton?.addEventListener('click', async () => {
+      const address = addressNode.dataset.address || '';
+      if (!address) return;
+      try { await navigator.clipboard.writeText(address); notify('Deposit address copied.'); }
+      catch { notify('Copy is unavailable. Please select and copy the address.'); }
+    });
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
-      addressNode.textContent = match?.address ? 'Not assigned to this account yet' : 'No address configured';
+      const address = match?.address || '';
+      addressNode.textContent = address || 'No address configured';
+      addressNode.dataset.address = address;
       const qrImage = content.querySelector('#depositQrImage');
       const qrPanel = content.querySelector('#depositQrPanel');
-      const copyButton = content.querySelector('#copyDepositAddress');
+      const canUse = Boolean(address && match?.verificationAvailable === true);
       if (qrImage && qrPanel) {
-        const canShowQr = false;
-        qrPanel.hidden = !canShowQr;
+        qrPanel.hidden = !canUse;
         qrImage.removeAttribute('src');
-        if (canShowQr) {
-          // The address is a public receiving address; no account credentials or private data are sent.
-          qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(match.address);
+        if (canUse) {
+          qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(address);
           qrImage.alt = 'QR code for ' + assetSelect.value + ' on ' + networkSelect.value;
         }
       }
-      if (copyButton) copyButton.disabled = true;
-      const submitButton = content.querySelector('#depositSubmitButton');
+      if (copyButton) copyButton.disabled = !canUse;
       if (submitButton) {
-        submitButton.disabled = true;
-        submitButton.textContent = 'Deposits not yet available';
+        submitButton.disabled = !canUse;
+        submitButton.textContent = canUse ? 'Submit transaction for verification' : 'Deposits unavailable on this network';
       }
-      if (noteNode) noteNode.textContent = match ? 'A deposit address is not yet assigned to this account. Deposits are unavailable until setup is complete.' : 'No address is configured for this asset and network. Do not send funds.';
+      if (noteNode) noteNode.textContent = canUse
+        ? 'Shared BIBYT receiving address. Send only ' + assetSelect.value + ' on ' + networkSelect.value + '. After payment, submit the exact amount and transaction ID. An administrator must match the payment to your account before crediting it.'
+        : (address ? 'Blockchain verification is not enabled for this asset and network yet.' : 'No address is configured for this asset and network.');
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
@@ -194,7 +203,7 @@ async function loadSharedDepositAddress(content) {
     updateNetworks();
   } catch (error) {
     addressNode.textContent = 'Address service unavailable';
-    if (noteNode) noteNode.textContent = error.message + ' Do not send funds until an address is displayed.';
+    if (noteNode) noteNode.textContent = error.message;
   }
 }
 
@@ -432,16 +441,20 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
     assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
-      addressNode.textContent = match?.address ? 'Temporarily unavailable — customer-specific address not configured' : 'No address configured';
-      const canShowQr = false;
-      qrPanel.hidden = !canShowQr;
+      const address = match?.address || '';
+      const canUse = Boolean(address && match?.verificationAvailable === true);
+      addressNode.textContent = address || 'No address configured';
+      addressNode.dataset.address = address;
+      qrPanel.hidden = !canUse;
       qrImage.removeAttribute('src');
-      if (canShowQr) {
-        qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(match.address);
+      if (canUse) {
+        qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(address);
         qrImage.alt = 'QR code for ' + assetSelect.value + ' on ' + networkSelect.value;
       }
-      if (copyButton) copyButton.disabled = true;
-      if (noteNode) noteNode.textContent = match ? 'DO NOT SEND FUNDS. A customer-specific deposit address is not configured yet. Deposits to the shared address may not be credited to your account.' : 'No address is configured for this asset and network. Do not send funds.';
+      if (copyButton) copyButton.disabled = !canUse;
+      if (noteNode) noteNode.textContent = canUse
+        ? 'Shared BIBYT receiving address. Send only ' + assetSelect.value + ' on ' + networkSelect.value + '. After payment, submit the transaction ID in Wallet. An administrator must match the payment to your account before crediting it.'
+        : (address ? 'Blockchain verification is not enabled for this asset and network yet.' : 'No address is configured for this asset and network.');
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
@@ -451,8 +464,8 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
     assetSelect.addEventListener('change', updateNetworks);
     networkSelect.addEventListener('change', updateAddress);
     copyButton?.addEventListener('click', async () => {
-      const address = addressNode.textContent;
-      if (!address || address === 'No address configured') return;
+      const address = addressNode.dataset.address || '';
+      if (!address) return;
       try { await navigator.clipboard.writeText(address); notify('Deposit address copied.'); }
       catch { notify('Copy is unavailable. Please select and copy the address.'); }
     });
@@ -460,6 +473,6 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
   } catch (error) {
     addressNode.textContent = 'Address service unavailable';
     qrPanel.hidden = true;
-    if (noteNode) noteNode.textContent = error.message + ' Do not send funds until a verified address is displayed.';
+    if (noteNode) noteNode.textContent = error.message;
   }
 }
