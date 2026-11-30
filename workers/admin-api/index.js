@@ -253,11 +253,20 @@ async function sha256Hex(value) {
 }
 function decimalAmountToUnits(amount, decimals) {
   const value = String(amount ?? "").trim();
-  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) throw new Error("Invalid wallet amount.");
-  const [whole, fraction = ""] = value.split(".");
-  if (fraction.length > decimals) throw new Error("Wallet amount has too many decimal places.");
-  return BigInt(whole) * (10n ** BigInt(decimals)) +
-    BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
+  const match = value.match(/^(\d+)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
+  if (!match) throw new Error("Invalid wallet amount.");
+  const exponent = Number(match[3] || 0);
+  if (!Number.isInteger(exponent) || Math.abs(exponent) > 40) throw new Error("Invalid wallet amount exponent.");
+  let digits = (match[1] + (match[2] || "")).replace(/^0+(?=\d)/, "");
+  let scale = (match[2] || "").length - exponent;
+  if (scale > decimals) {
+    const excess = scale - decimals;
+    if (excess > digits.length || !digits.endsWith("0".repeat(excess))) throw new Error("Wallet amount has too many decimal places.");
+    digits = digits.slice(0, -excess) || "0";
+    scale = decimals;
+  }
+  if (scale < decimals) digits += "0".repeat(decimals - scale);
+  return BigInt(digits || "0");
 }
 function normalizedNetwork(value) {
   return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -401,7 +410,7 @@ async function handleWalletUser(request, env, url, claims) {
     const requestId = "wd_" + crypto.randomUUID().replace(/-/g, "");
     const amount = Number(amountUnits) / (10 ** decimals);
     const walletUpdate = { uid: claims.sub, asset, balance: Number(balanceUnits) / (10 ** decimals), reserved: Number(reservedUnits + amountUnits) / (10 ** decimals), updatedAt: now };
-    const record = { uid: claims.sub, type: "withdrawal", asset, amount, network, destinationAddress: address, status: "pending", reserved: true, createdAt: now, updatedAt: now };
+    const record = { uid: claims.sub, type: "withdrawal", asset, amount: amountText, network, destinationAddress: address, status: "pending", reserved: true, createdAt: now, updatedAt: now };
     await commitFirestoreWrites(env, [
       updateFirestoreWrite("wallets", wallet.id, walletUpdate, wallet._updateTime),
       createFirestoreWrite("walletRequests", requestId, record),
