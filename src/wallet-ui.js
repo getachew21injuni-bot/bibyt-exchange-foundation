@@ -69,7 +69,6 @@ export function renderWalletView() {
         <section class="wallet-panel wallet-action-panel">
           <div class="wallet-panel-heading"><div><span class="eyebrow">WALLET SERVICES</span><h2 id="walletActionTitle">Deposit</h2></div></div>
           <div id="walletActionContent"></div>
-          <p class="wallet-security-note">Deposits require blockchain verification and approval.</p>
         </section>
         <section class="wallet-panel">
           <div class="wallet-panel-heading"><div><span class="eyebrow">TOTAL ASSETS</span><h2>Your assets</h2></div><span class="wallet-asset-count" id="walletAssetCount">—</span></div>
