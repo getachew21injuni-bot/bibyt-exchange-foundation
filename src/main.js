@@ -235,6 +235,34 @@ function renderHomeAction(action){
  const isHistory=action==='history';
  return '<section class="home-action-workspace wallet-panel" id="homeActionWorkspace"><div class="wallet-panel-heading"><div><span class="eyebrow">HOME · ACTION</span><h2>'+cfg[0]+'</h2></div><button class="button button-quiet" data-home-action-close>Back to quick actions</button></div><p class="wallet-helper">'+cfg[1]+'</p><div class="home-action-fields">'+cfg[2]+'</div>'+(isHistory?'':'<button class="button button-primary wallet-submit wallet-submit-'+action+'" type="button" data-service-preview="'+action+'">Continue</button><p class="wallet-security-note">Service temporarily unavailable.</p>')+'</section>';
 }
+async function loadHomeTransactionHistory(){
+ const root=document.querySelector('#homeActionWorkspace');
+ const mount=root?.querySelector('.home-action-fields');
+ if(!root||!mount||state.homeAction!=='history')return;
+ if(!state.user){mount.innerHTML='<p class="wallet-helper">Log in to view your transaction history.</p>';return}
+ mount.innerHTML='<p class="wallet-helper">Loading your account activity…</p>';
+ try{
+  const token=await state.user.getIdToken();
+  const response=await fetch(ADMIN_API_URL+'/wallet/account',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result.success!==true)throw new Error(result.error||'Transaction history is temporarily unavailable.');
+  const ledger=Array.isArray(result.transactions)?result.transactions:[];
+  const requests=Array.isArray(result.requests)?result.requests:[];
+  const pending=requests.filter(item=>item.status!=='approved'||!ledger.some(entry=>entry.requestId===item.id));
+  const activity=[...ledger.map(item=>({...item,displayStatus:item.status||'completed'})),...pending.map(item=>({...item,displayStatus:item.status||'pending'}))]
+   .sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,50);
+  mount.innerHTML=activity.length
+   ? '<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div>'+activity.map(item=>{
+      const date=item.createdAt?new Date(item.createdAt).toLocaleString():'—';
+      const amount=Number(item.amount)||0;
+      const signed=Number.isFinite(Number(item.signedAmount))?(Number(item.signedAmount)>0?'+':'')+money(Number(item.signedAmount),6):money(amount,6);
+      return '<div class="wallet-history-row"><span>'+escapeHtml(item.type||'wallet')+'</span><span>'+escapeHtml(item.asset||'—')+'</span><span>'+signed+'</span><span>'+escapeHtml(item.displayStatus)+'</span><span>'+escapeHtml(date)+'</span></div>';
+     }).join('')
+   : '<div class="wallet-history-empty">No transaction records to display.</div>';
+ }catch(error){
+  mount.innerHTML='<p class="wallet-helper">'+escapeHtml(error.message)+'</p>';
+ }
+}
 function render(){
  const cards=featured.map(f=>state.markets.find(m=>m.base===f.base)).filter(Boolean)
  const current=getAsset(state.selectedAsset)
@@ -361,6 +389,7 @@ function updateAuthContactMode(){
  document.querySelector('#authEmail').placeholder=state.authMode==='login'?'you@example.com':'name@example.com or +country code';
 }
 function bindEvents(){
+ if(state.homeAction==='history')loadHomeTransactionHistory();
  const welcome=document.querySelector('#visitorWelcome'); if(state.showWelcome&&!state.user)welcome?.classList.add('open');
  const dismiss=()=>{state.showWelcome=false;welcome?.classList.remove('open');safeStorageSet('sessionStorage','bibyt-visitor-choice','guest')};
  const showAuth=openAuth;
