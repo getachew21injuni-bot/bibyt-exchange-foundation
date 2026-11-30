@@ -2,6 +2,12 @@ name: Deploy BIBYT Admin Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "workers/admin-api/**"
+      - ".github/workflows/deploy-worker.yml"
 
 permissions:
   contents: read
