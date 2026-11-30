@@ -61,7 +61,7 @@ function analyticsMarkup(data = {}) {
     <h3>Recorded wallet balances by asset</h3><p class="wallet-helper">These are internal ledger balances, not proof of on-chain reserves.</p>
     <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Available</th><th>Wallet records</th></tr></thead><tbody>${balances || '<tr><td colspan="5">No wallet records found.</td></tr>'}</tbody></table></div>
     <h3>Trade records by status</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Status</th><th>Records</th></tr></thead><tbody>${tradeRows || '<tr><td colspan="2">No trade records found.</td></tr>'}</tbody></table></div>
-    <p class="admin-safe-note">Analytics summarizes stored BIBYT records only. It does not represent independently verified reserves, exchange execution, or blockchain settlement.</p>`;
+    <p class="admin-safe-note">Analytics summarizes canonical wallet balance fields only. ${data.legacyWalletRecords ?? 0} legacy or inconsistent wallet records are excluded from totals. These figures do not represent independently verified reserves, exchange execution, or blockchain settlement.</p>`;
 }
 
 function assetsMarkup(items = []) {
