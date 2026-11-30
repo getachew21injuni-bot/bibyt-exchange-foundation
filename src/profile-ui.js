@@ -253,15 +253,27 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
 }
 
 
+const sortNotifications = items => items.sort((a,b) => {
+  const time = value => value?.toDate ? value.toDate().getTime() : new Date(value || 0).getTime()
+  return time(b.createdAt) - time(a.createdAt)
+})
+
 export async function loadMyNotifications() {
   const user = auth.currentUser
   if (!user) return []
   const { collection, getDocs, query, where } = await import('firebase/firestore')
   const snap = await getDocs(query(collection(db, 'notifications'), where('uid', '==', user.uid)))
-  return snap.docs.map(item => ({ ...item.data(), id: item.id })).sort((a,b) => {
-    const time = value => value?.toDate ? value.toDate().getTime() : new Date(value || 0).getTime()
-    return time(b.createdAt) - time(a.createdAt)
-  })
+  return sortNotifications(snap.docs.map(item => ({ ...item.data(), id: item.id })))
+}
+
+export async function subscribeMyNotifications(onChange, onError = () => {}) {
+  const user = auth.currentUser
+  if (!user) return () => {}
+  const { collection, onSnapshot, query, where } = await import('firebase/firestore')
+  const notificationQuery = query(collection(db, 'notifications'), where('uid', '==', user.uid))
+  return onSnapshot(notificationQuery, snapshot => {
+    onChange(sortNotifications(snapshot.docs.map(item => ({ ...item.data(), id: item.id }))))
+  }, onError)
 }
 
 export async function markMyNotificationRead(notificationId) {
