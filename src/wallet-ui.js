@@ -276,7 +276,7 @@ export function bindWalletEvents(root, notify, getUser) {
         const result = await walletApi('/wallet/internal-transfers', getUser?.(), {
           method: 'POST', body: JSON.stringify({ recipient, asset, amount, transferId })
         });
-        if (message) message.textContent = 'Transfer completed. Reference: ' + (result.transfer?.id || transferId);
+        if (message) message.textContent = 'Successfully sent within BIBYT simulated balances. No blockchain transfer occurred. Reference: ' + (result.transfer?.id || transferId);
         notify('BIBYT transfer completed.');
         sendButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
         await loadWalletAccount(root, getUser);
