@@ -22,6 +22,25 @@ export function renderDepositView(visible = false) {
     </section>`;
 }
 
+export function renderWithdrawView(visible = false) {
+  return `
+    <section class="page-section ${visible ? 'visible' : ''}" id="page-withdraw" data-withdraw-standalone="true">
+      <div class="page-heading">
+        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Withdraw</h1><p>Submit a withdrawal request. Funds are reserved until administration reviews the request and confirms the external payout.</p></div>
+        <button class="button button-quiet" type="button" data-page="wallet">Back to Wallet</button>
+      </div>
+      <div class="wallet-dashboard">
+        <div class="wallet-content-grid">
+          <section class="wallet-panel wallet-action-panel">
+            <div class="wallet-panel-heading"><div><span class="eyebrow">WITHDRAW FUNDS</span><h2 id="walletActionTitle">Withdraw</h2></div></div>
+            <div id="walletActionContent"></div>
+            <p class="wallet-security-note">Submitting a request reserves the amount. It does not send a blockchain payout automatically.</p>
+          </section>
+        </div>
+      </div>
+    </section>`;
+}
+
 export function renderWalletView() {
   return `
     <div class="wallet-dashboard">
@@ -251,12 +270,18 @@ export function bindWalletEvents(root, notify, getUser) {
     }
   });
   const standaloneDeposit = root.dataset.depositStandalone === 'true';
+  const standaloneWithdraw = root.dataset.withdrawStandalone === 'true';
   if (standaloneDeposit && root.classList.contains('visible')) {
     const [label, markup] = actions.deposit;
     if (title) title.textContent = label;
     if (content) { content.innerHTML = markup; loadSharedDepositAddress(content); }
   }
-  if (root.classList.contains('visible') && !standaloneDeposit) loadWalletAccount(root, getUser);
+  if (standaloneWithdraw && root.classList.contains('visible')) {
+    const [label, markup] = actions.withdraw;
+    if (title) title.textContent = label;
+    if (content) content.innerHTML = markup;
+  }
+  if (root.classList.contains('visible') && !standaloneDeposit && !standaloneWithdraw) loadWalletAccount(root, getUser);
 }
 
 export async function bindHomeDepositQr(content, notify = () => {}) {
