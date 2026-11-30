@@ -162,12 +162,12 @@ async function loadSharedDepositAddress(content) {
     assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
-      addressNode.textContent = match?.address || 'No address configured';
+      addressNode.textContent = match?.address ? 'Temporarily unavailable — customer-specific address not configured' : 'No address configured';
       const qrImage = content.querySelector('#depositQrImage');
       const qrPanel = content.querySelector('#depositQrPanel');
       const copyButton = content.querySelector('#copyDepositAddress');
       if (qrImage && qrPanel) {
-        const canShowQr = Boolean(match?.address);
+        const canShowQr = false;
         qrPanel.hidden = !canShowQr;
         qrImage.removeAttribute('src');
         if (canShowQr) {
@@ -176,13 +176,13 @@ async function loadSharedDepositAddress(content) {
           qrImage.alt = 'QR code for ' + assetSelect.value + ' on ' + networkSelect.value;
         }
       }
-      if (copyButton) copyButton.disabled = !match?.address;
+      if (copyButton) copyButton.disabled = true;
       const submitButton = content.querySelector('#depositSubmitButton');
       if (submitButton) {
-        submitButton.disabled = !match?.verificationAvailable || match?.creditApprovalEnabled !== true;
-        submitButton.textContent = match?.creditApprovalEnabled === true ? 'Submit deposit for verification' : 'Deposits not yet available';
+        submitButton.disabled = true;
+        submitButton.textContent = 'Deposits not yet available';
       }
-      if (noteNode) noteNode.textContent = match ? (match.creditApprovalEnabled === true ? 'Deposit verification and wallet-credit approval are enabled. Follow the instructions and wait for confirmation.' : 'DO NOT SEND FUNDS. This is a shared address and customer-specific attribution or wallet-credit approval is not ready. Deposits may not be credited or recoverable.') : 'No address is configured for this asset and network. Do not send funds.';
+      if (noteNode) noteNode.textContent = match ? 'DO NOT SEND FUNDS. BIBYT is still using a shared address. A customer-specific address is required to identify and credit your deposit safely.' : 'No address is configured for this asset and network. Do not send funds.';
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
@@ -432,16 +432,16 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
     assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
-      addressNode.textContent = match?.address || 'No address configured';
-      const canShowQr = Boolean(match?.address && match?.verificationAvailable);
+      addressNode.textContent = match?.address ? 'Temporarily unavailable — customer-specific address not configured' : 'No address configured';
+      const canShowQr = false;
       qrPanel.hidden = !canShowQr;
       qrImage.removeAttribute('src');
       if (canShowQr) {
         qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(match.address);
         qrImage.alt = 'QR code for ' + assetSelect.value + ' on ' + networkSelect.value;
       }
-      if (copyButton) copyButton.disabled = !match?.address;
-      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? 'Verified address. Blockchain checks and admin approval are required.' : 'Blockchain verification is unavailable. Do not send funds.') : 'No address is configured for this asset and network. Do not send funds.';
+      if (copyButton) copyButton.disabled = true;
+      if (noteNode) noteNode.textContent = match ? 'DO NOT SEND FUNDS. A customer-specific deposit address is not configured yet. Deposits to the shared address may not be credited to your account.' : 'No address is configured for this asset and network. Do not send funds.';
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
