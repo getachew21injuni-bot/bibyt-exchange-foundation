@@ -8,7 +8,7 @@ const sections = [
   { id: 'notifications', label: 'Notifications', icon: '', title: 'Notifications', endpoint: '/admin/notifications', description: 'Send customer notifications.' },
   { id: 'kyc', label: 'KYC', icon: '', title: 'KYC Submissions', endpoint: '/admin/kyc-requests', description: 'Review identity checks.' },
   { id: 'email', label: 'Email', icon: '', title: 'Email Center', description: 'Email templates, drafts and delivery controls will be connected here.' },
-  { id: 'analytics', label: 'Analytics', icon: '', title: 'Platform Analytics', description: 'Platform analytics and reporting will be connected here.' },
+  { id: 'analytics', label: 'Analytics', icon: '', title: 'Platform Analytics', endpoint: '/admin/analytics', description: 'Live summaries of recorded platform activity and wallet balances.' },
   { id: 'deposits', label: 'Deposits', icon: '', title: 'Deposit Requests', endpoint: '/admin/wallet-requests', requestType: 'deposit', description: 'Review deposit requests.' },
   { id: 'withdrawals', label: 'Withdrawals', icon: '', title: 'Withdrawal Requests', endpoint: '/admin/wallet-requests', requestType: 'withdrawal', description: 'Review withdrawals.' },
   { id: 'transfers', label: 'Internal Transfers', icon: '', title: 'Internal Transfers', description: 'Internal transfer history and controls will be connected here.' },
@@ -44,6 +44,24 @@ function overviewMarkup(counts = {}) {
   return `<section class="bibyt-admin-quick"><div class="bibyt-admin-block-title"><div><span class="eyebrow">QUICK ACTIONS</span><h3>Quick access</h3></div></div><div class="bibyt-admin-quick-grid">${quick.map(([id,icon,label])=>`<button type="button" class="bibyt-admin-quick-button" data-admin-tab="${id}"><strong>${label}</strong></button>`).join('')}</div></section>
     <div class="admin-metric-grid">${cards.map(([label,value]) => `<article class="admin-metric"><span>${label}</span><strong>${value ?? '—'}</strong><small>Live records returned by BIBYT services</small></article>`).join('')}</div>
     <div class="admin-safe-note"><strong>Live administration connection</strong><span>Counts are read from BIBYT services. Wallet requests and balances are internal records; a displayed request or balance is not proof of on-chain funds or completed payout.</span></div>`;
+}
+
+function analyticsMarkup(data = {}) {
+  const cards = [
+    ['Registered customers', data.users],
+    ['Wallet records', data.walletRecords],
+    ['Pending deposits', data.pendingDeposits],
+    ['Pending withdrawals', data.pendingWithdrawals],
+    ['Recorded transfers', data.completedTransfers],
+    ['Recorded trades', data.trades]
+  ];
+  const balances = (data.balancesByAsset || []).map(item => `<tr><td><strong>${esc(item.asset)}</strong></td><td>${fmt(item.balance)}</td><td>${fmt(item.reserved)}</td><td>${fmt(item.available)}</td><td>${item.records}</td></tr>`).join('');
+  const tradeRows = (data.tradeStatuses || []).map(item => `<tr><td>${esc(item.status)}</td><td>${item.count}</td></tr>`).join('');
+  return `<div class="admin-metric-grid">${cards.map(([label,value]) => `<article class="admin-metric"><span>${label}</span><strong>${value ?? 0}</strong><small>Recorded platform data</small></article>`).join('')}</div>
+    <h3>Recorded wallet balances by asset</h3><p class="wallet-helper">These are internal ledger balances, not proof of on-chain reserves.</p>
+    <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Available</th><th>Wallet records</th></tr></thead><tbody>${balances || '<tr><td colspan="5">No wallet records found.</td></tr>'}</tbody></table></div>
+    <h3>Trade records by status</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Status</th><th>Records</th></tr></thead><tbody>${tradeRows || '<tr><td colspan="2">No trade records found.</td></tr>'}</tbody></table></div>
+    <p class="admin-safe-note">Analytics summarizes canonical wallet balance fields only. ${data.legacyWalletRecords ?? 0} legacy or inconsistent wallet records are excluded from totals. These figures do not represent independently verified reserves, exchange execution, or blockchain settlement.</p>`;
 }
 
 function assetsMarkup(items = []) {
@@ -182,6 +200,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Admin data request failed');
       if (section.id === 'overview') panel.innerHTML = overviewMarkup(result.counts);
       else if (section.id === 'trade-controls') panel.innerHTML = tradeControlsMarkup(result.controls || {});
+      else if (section.id === 'analytics') panel.innerHTML = analyticsMarkup(result);
       else if (section.id === 'assets') panel.innerHTML = assetsMarkup(result.items || []);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
