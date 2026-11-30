@@ -131,6 +131,7 @@ async function loadWalletAccount(root, getUser) {
           ['Recipient', item.counterpartyEmail || item.recipientEmail || '—'],
           ['Recipient account', item.counterpartyUid || item.recipientUid || '—'],
           ['Reviewed', item.reviewedAt ? new Date(item.reviewedAt).toLocaleString() : '—'],
+          ['Admin reviewer', item.reviewedBy || item.createdBy || '—'],
           ['Admin note', item.adminNote || '—'],
           ['Execution', item.simulationOnly ? 'Internal BIBYT simulation · no real payout or blockchain transfer' : 'Internal account record']
         ];
