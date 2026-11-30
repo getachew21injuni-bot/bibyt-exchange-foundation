@@ -459,6 +459,10 @@ async function handleWalletUser(request, env, url, claims) {
 
     const recipientBalance = decimalAmountToUnits(String(recipientWallet?.balance ?? "0"), decimals);
     const recipientReserved = decimalAmountToUnits(String(recipientWallet?.reserved ?? "0"), decimals);
+    if (recipientReserved > recipientBalance) {
+      const e = new Error("The recipient's reserved balance exceeds the recorded balance. No funds were moved; wallet reconciliation is required.");
+      e.status = 409; throw e;
+    }
     const senderNext = senderBalance - amountUnits;
     const recipientNext = recipientBalance + amountUnits;
     if (senderNext > BigInt(Number.MAX_SAFE_INTEGER) || recipientNext > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
