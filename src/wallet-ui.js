@@ -187,6 +187,10 @@ export function bindWalletEvents(root, notify, getUser) {
       const [label, markup] = actions[button.dataset.walletAction];
       title.textContent = label;
       content.innerHTML = markup;
+      if (button.dataset.walletAction === 'send') {
+        const sendFormButton = content.querySelector('[data-wallet-submit="send"]');
+        if (sendFormButton) sendFormButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
+      }
       if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content);
     });
   });
@@ -237,12 +241,14 @@ export function bindWalletEvents(root, notify, getUser) {
       sendButton.disabled = true;
       if (message) message.textContent = 'Verifying recipient and available balance…';
       try {
-        const transferId = crypto.randomUUID().replace(/-/g, '');
+        const transferId = sendButton.dataset.transferId || crypto.randomUUID().replace(/-/g, '');
+        sendButton.dataset.transferId = transferId;
         const result = await walletApi('/wallet/internal-transfers', getUser?.(), {
           method: 'POST', body: JSON.stringify({ recipient, asset, amount, transferId })
         });
         if (message) message.textContent = 'Transfer completed. Reference: ' + (result.transfer?.id || transferId);
         notify('BIBYT transfer completed.');
+        sendButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
         await loadWalletAccount(root, getUser);
       } catch (error) {
         if (message) message.textContent = error.message;
