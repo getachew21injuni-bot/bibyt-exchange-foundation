@@ -1,4 +1,5 @@
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
+import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -304,6 +305,29 @@ async function verifyStoredDeposit(env, request) {
 }
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/binance-testnet/account" && request.method === "GET") {
+    const account = await fetchBinanceTestnetAccount(env);
+    return {
+      success: true, testnet: true,
+      canTrade: account.canTrade === true,
+      canRead: account.canRead === true,
+      balances: (Array.isArray(account.balances) ? account.balances : [])
+        .filter(item => Number(item.free || 0) > 0 || Number(item.locked || 0) > 0)
+        .slice(0, 100)
+    };
+  }
+  if (path === "/admin/binance-testnet/order-check" && request.method === "POST") {
+    const body = await readBody(request);
+    const settings = await getDocument(env, "tradeSettings", "spot");
+    const result = await validateBinanceTestnetOrder(env, settings, body);
+    await createAudit(env, admin.uid, "binance_testnet.order_validated", String(body.pair || ""), {
+      pair: String(body.pair || "").toUpperCase(),
+      side: String(body.side || "").toUpperCase(),
+      type: String(body.type || "").toUpperCase(),
+      testnet: true, matchingEngineSubmission: false
+    });
+    return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
+  }
   if (path === "/wallet/account" && request.method === "GET") {
     const [profile, wallets, walletRequests, walletLedger] = await Promise.all([
       getDocument(env, "users", claims.sub),
