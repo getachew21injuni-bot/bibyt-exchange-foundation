@@ -253,11 +253,20 @@ async function sha256Hex(value) {
 }
 function decimalAmountToUnits(amount, decimals) {
   const value = String(amount ?? "").trim();
-  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) throw new Error("Invalid wallet amount.");
-  const [whole, fraction = ""] = value.split(".");
-  if (fraction.length > decimals) throw new Error("Wallet amount has too many decimal places.");
-  return BigInt(whole) * (10n ** BigInt(decimals)) +
-    BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
+  const match = value.match(/^(\d+)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
+  if (!match) throw new Error("Invalid wallet amount.");
+  const exponent = Number(match[3] || 0);
+  if (!Number.isInteger(exponent) || Math.abs(exponent) > 40) throw new Error("Invalid wallet amount exponent.");
+  let digits = (match[1] + (match[2] || "")).replace(/^0+(?=\d)/, "");
+  let scale = (match[2] || "").length - exponent;
+  if (scale > decimals) {
+    const excess = scale - decimals;
+    if (excess > digits.length || !digits.endsWith("0".repeat(excess))) throw new Error("Wallet amount has too many decimal places.");
+    digits = digits.slice(0, -excess) || "0";
+    scale = decimals;
+  }
+  if (scale < decimals) digits += "0".repeat(decimals - scale);
+  return BigInt(digits || "0");
 }
 function normalizedNetwork(value) {
   return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -376,6 +385,38 @@ async function handleWalletUser(request, env, url, claims) {
     await createUserActivity(env, claims.sub, "deposit_submitted", "A deposit transaction was submitted for verification", {
       requestId, asset, network: configured.network, amount
     }).catch(() => null);
+    return { success: true, request: { id: requestId, ...record } };
+  }
+  if (path === "/wallet/withdrawal-requests" && request.method === "POST") {
+    const body = await readBody(request);
+    const asset = String(body.asset || "").trim().toUpperCase();
+    const network = String(body.network || "").trim();
+    const address = String(body.destinationAddress || body.address || "").trim();
+    const amountText = String(body.amount ?? "").trim();
+    if (!/^[A-Z0-9]{2,15}$/.test(asset)) throw new Error("Choose a valid asset.");
+    if (!/^[A-Za-z0-9][A-Za-z0-9 .()/_-]{1,39}$/.test(network)) throw new Error("Enter a valid withdrawal network.");
+    if (address.length < 12 || address.length > 200 || /\s/.test(address) || !/^[A-Za-z0-9:_-]+$/.test(address)) throw new Error("Enter a valid destination address.");
+    const decimals = asset === "USDT" ? 6 : 8;
+    const amountUnits = decimalAmountToUnits(amountText, decimals);
+    if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
+    const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100)).filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
+    if (wallets.length !== 1) { const e = new Error(wallets.length ? "Wallet records need reconciliation before withdrawal." : "No wallet balance exists for this asset."); e.status = 409; throw e; }
+    const wallet = wallets[0];
+    if (wallet.available !== undefined || wallet.total !== undefined) { const e = new Error("This wallet uses legacy balance fields and must be reconciled before withdrawal."); e.status = 409; throw e; }
+    const balanceUnits = decimalAmountToUnits(String(wallet.balance ?? "0"), decimals);
+    const reservedUnits = decimalAmountToUnits(String(wallet.reserved ?? "0"), decimals);
+    if (balanceUnits - reservedUnits < amountUnits) { const e = new Error("Insufficient available balance."); e.status = 409; throw e; }
+    const now = new Date().toISOString();
+    const requestId = "wd_" + crypto.randomUUID().replace(/-/g, "");
+    const amount = Number(amountUnits) / (10 ** decimals);
+    const walletUpdate = { uid: claims.sub, asset, balance: Number(balanceUnits) / (10 ** decimals), reserved: Number(reservedUnits + amountUnits) / (10 ** decimals), updatedAt: now };
+    const record = { uid: claims.sub, type: "withdrawal", asset, amount: amountText, network, destinationAddress: address, status: "pending", reserved: true, createdAt: now, updatedAt: now };
+    await commitFirestoreWrites(env, [
+      updateFirestoreWrite("wallets", wallet.id, walletUpdate, wallet._updateTime),
+      createFirestoreWrite("walletRequests", requestId, record),
+      createFirestoreWrite("userActivity", crypto.randomUUID(), { uid: claims.sub, type: "withdrawal_requested", description: "Withdrawal request submitted; funds reserved pending administrator review", details: { requestId, asset, amount }, createdAt: now }),
+      createFirestoreWrite("notifications", crypto.randomUUID(), { uid: claims.sub, title: "Withdrawal request received", body: "Your withdrawal is pending administrator review. Funds are reserved; no payout has been sent.", message: "Your withdrawal is pending administrator review.", type: "wallet", read: false, relatedId: requestId, createdAt: now })
+    ]);
     return { success: true, request: { id: requestId, ...record } };
   }
   const error = new Error("Wallet endpoint not found");
@@ -586,6 +627,41 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
+  const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/wallet-adjustments" && request.method === "POST") {
+    const body = await readBody(request);
+    const uid = String(body.uid || "").trim();
+    const asset = String(body.asset || "").trim().toUpperCase();
+    const operation = String(body.operation || "").trim();
+    const reason = String(body.reason || "").trim().slice(0, 240);
+    if (!uid || !/^[A-Z0-9]{2,15}$/.test(asset) || !["credit", "debit"].includes(operation) || !reason) throw new Error("Customer, asset, action and reason are required.");
+    const decimals = asset === "USDT" ? 6 : 8;
+    const amountUnits = decimalAmountToUnits(body.amount, decimals);
+    if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
+    const authUser = (await listAuthUsers(env)).find(user => user.uid === uid);
+    if (!authUser || authUser.disabled) { const e = new Error("Customer account not found or disabled."); e.status = 404; throw e; }
+    const matches = (await queryDocuments(env, "wallets", "uid", uid, 100)).filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
+    if (matches.length > 1) { const e = new Error("Duplicate wallet records must be reconciled before adjustment."); e.status = 409; throw e; }
+    const wallet = matches[0] || null;
+    if (wallet && (wallet.available !== undefined || wallet.total !== undefined)) { const e = new Error("Legacy wallet fields must be reconciled before adjustment."); e.status = 409; throw e; }
+    const balanceUnits = decimalAmountToUnits(String(wallet?.balance ?? "0"), decimals);
+    const reservedUnits = decimalAmountToUnits(String(wallet?.reserved ?? "0"), decimals);
+    if (operation === "debit" && balanceUnits - reservedUnits < amountUnits) { const e = new Error("Debit exceeds available funds. Reserved funds cannot be deducted."); e.status = 409; throw e; }
+    const nextUnits = operation === "credit" ? balanceUnits + amountUnits : balanceUnits - amountUnits;
+    if (nextUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
+    const now = new Date().toISOString(), amount = Number(amountUnits) / (10 ** decimals), balanceAfter = Number(nextUnits) / (10 ** decimals);
+    const walletId = wallet?.id || uid + "_" + asset, ledgerId = "adm_" + crypto.randomUUID().replace(/-/g, "");
+    const walletRecord = { uid, asset, balance: balanceAfter, reserved: Number(reservedUnits) / (10 ** decimals), updatedAt: now };
+    const ledger = { uid, walletId, type: operation === "credit" ? "admin_credit" : "admin_debit", asset, amount, signedAmount: operation === "credit" ? amount : -amount, balanceAfter, reason, status: "completed", createdAt: now, createdBy: admin.uid };
+    await commitFirestoreWrites(env, [
+      wallet ? updateFirestoreWrite("wallets", walletId, walletRecord, wallet._updateTime) : createFirestoreWrite("wallets", walletId, walletRecord),
+      createFirestoreWrite("walletLedger", ledgerId, ledger),
+      createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), { actorUid: admin.uid, action: "wallet.manual_" + operation, targetId: uid, details: { uid, walletId, asset, amount, reason, balanceAfter, ledgerId }, createdAt: now }),
+      createFirestoreWrite("userActivity", crypto.randomUUID(), { uid, type: "wallet_adjustment", description: "Customer wallet adjusted by administrator", details: { asset, amount, operation, reason, balanceAfter }, createdAt: now }),
+      createFirestoreWrite("notifications", crypto.randomUUID(), { uid, title: "Wallet balance updated", body: "Your " + asset + " balance was updated by BIBYT administration.", message: "Your " + asset + " balance was updated.", type: "wallet", read: false, createdAt: now })
+    ]);
+    return { success: true, uid, asset, operation, amount, balanceAfter, ledgerId };
+  }
   if (url.pathname.replace(/\/+$/, "") === "/admin/assets") {
     if (request.method === "GET") {
       const items = await listDocuments(env, "assets", 500);
@@ -639,7 +715,6 @@ async function handleAdmin(request, env, url, admin) {
       return { success: true, id, asset, network, enabled: body.enabled !== false };
     }
   }
-  const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
   }
@@ -717,6 +792,13 @@ async function handleAdmin(request, env, url, admin) {
         backUrl:await signedKycUrl(env,row.document_back_path)
       })));
       return {success:true,items};
+    }
+    if (collection === "wallets") {
+      const [items, users, ledger] = await Promise.all([listDocuments(env, "wallets", 1000), listAuthUsers(env), listDocuments(env, "walletLedger", 1000)]);
+      const userByUid = new Map(users.map(user => [user.uid, user]));
+      return { success: true, items: items.map(item => ({ ...item, email: userByUid.get(item.uid)?.email || "" })),
+        users: users.filter(user => !user.disabled).map(user => ({ uid: user.uid, email: user.email, displayName: user.displayName })),
+        ledger: ledger.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0,100) };
     }
     if (collection === "users") {
       const [authUsers, profiles, wallets] = await Promise.all([listAuthUsers(env), listDocuments(env, "users", 1000), listDocuments(env, "wallets", 1000)]);
@@ -845,6 +927,46 @@ async function handleAdmin(request, env, url, admin) {
       const id = decodeURIComponent(match[1]);
       const current = await getDocument(env, "walletRequests", id);
       if (!current) throw new Error("Wallet request not found");
+      if (current.type === "withdrawal") {
+        if (current.status !== "pending") { const e = new Error("Only pending withdrawals can be reviewed."); e.status = 409; throw e; }
+        const wallets = (await queryDocuments(env, "wallets", "uid", current.uid, 100)).filter(item => String(item.asset || item.coin || "").toUpperCase() === String(current.asset || "").toUpperCase());
+        if (wallets.length !== 1) { const e = new Error("Withdrawal wallet record is missing or duplicated. Reconcile it before review."); e.status = 409; throw e; }
+        const wallet = wallets[0], decimals = String(current.asset).toUpperCase() === "USDT" ? 6 : 8;
+        if (wallet.available !== undefined || wallet.total !== undefined) { const e = new Error("Legacy wallet fields must be reconciled before withdrawal settlement."); e.status = 409; throw e; }
+        const amountUnits = decimalAmountToUnits(String(current.amount), decimals), balanceUnits = decimalAmountToUnits(String(wallet.balance ?? "0"), decimals), reservedUnits = decimalAmountToUnits(String(wallet.reserved ?? "0"), decimals);
+        if (reservedUnits < amountUnits || balanceUnits < amountUnits) { const e = new Error("Reserved amount does not match this withdrawal. Manual reconciliation required."); e.status = 409; throw e; }
+        const now = new Date().toISOString();
+        if (body.status === "rejected") {
+          const nextReserved = reservedUnits - amountUnits;
+          const writes = [
+            updateFirestoreWrite("walletRequests", id, { status: "rejected", reserved: false, reviewedAt: now, reviewedBy: admin.uid, updatedAt: now, adminNote: String(body.adminNote || "").slice(0,500) }, current._updateTime),
+            updateFirestoreWrite("wallets", wallet.id, { uid: current.uid, asset: String(current.asset).toUpperCase(), balance: Number(balanceUnits)/(10**decimals), reserved: Number(nextReserved)/(10**decimals), updatedAt: now }, wallet._updateTime),
+            createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), { actorUid: admin.uid, action: "wallet_request.withdrawal_rejected", targetId: id, details: { uid: current.uid, asset: current.asset, amount: current.amount, reason: String(body.adminNote || "").slice(0,500) }, createdAt: now }),
+            createFirestoreWrite("userActivity", crypto.randomUUID(), { uid: current.uid, type: "withdrawal_rejected", description: "Your withdrawal request was rejected and reserved funds were released", details: { requestId: id, asset: current.asset, amount: current.amount }, createdAt: now }),
+            createFirestoreWrite("notifications", crypto.randomUUID(), { uid: current.uid, title: "Withdrawal rejected", body: "Your withdrawal request was rejected. Reserved funds have been returned to your available balance.", message: "Your withdrawal was rejected and funds released.", type: "wallet", read: false, relatedId: id, createdAt: now })
+          ];
+          await commitFirestoreWrites(env, writes);
+          return { success: true, id, status: "rejected", fundsReleased: true };
+        }
+        const payoutTxid = String(body.payoutTxid || body.txid || "").trim();
+        if (payoutTxid.length < 12 || payoutTxid.length > 200 || /\s/.test(payoutTxid) || !/^[A-Za-z0-9:_-]+$/.test(payoutTxid)) throw new Error("Enter the blockchain transaction ID after the payout has been sent.");
+        const txKey = await sha256Hex(normalizedNetwork(current.network) + ":" + payoutTxid.toLowerCase());
+        if (await getDocument(env, "withdrawalTxIndex", txKey)) { const e = new Error("This payout transaction ID has already been used."); e.status = 409; throw e; }
+        const nextBalance = balanceUnits - amountUnits, nextReserved = reservedUnits - amountUnits;
+        const balanceAfter = Number(nextBalance)/(10**decimals), amount = Number(amountUnits)/(10**decimals);
+        const ledgerId = "wd_" + id;
+        const writes = [
+          updateFirestoreWrite("walletRequests", id, { status: "approved", reserved: false, reviewedAt: now, reviewedBy: admin.uid, payoutTxid, payoutConfirmedByAdmin: true, balanceAfter, updatedAt: now, adminNote: String(body.adminNote || "").slice(0,500) }, current._updateTime),
+          updateFirestoreWrite("wallets", wallet.id, { uid: current.uid, asset: String(current.asset).toUpperCase(), balance: balanceAfter, reserved: Number(nextReserved)/(10**decimals), updatedAt: now }, wallet._updateTime),
+          createFirestoreWrite("walletLedger", ledgerId, { uid: current.uid, walletId: wallet.id, type: "withdrawal", asset: String(current.asset).toUpperCase(), amount, signedAmount: -amount, balanceAfter, network: current.network, destinationAddress: current.destinationAddress, txid: payoutTxid, requestId: id, status: "completed", createdAt: now, createdBy: admin.uid }),
+          createFirestoreWrite("withdrawalTxIndex", txKey, { requestId: id, uid: current.uid, network: current.network, txid: payoutTxid, createdAt: now }),
+          createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), { actorUid: admin.uid, action: "wallet_request.withdrawal_paid", targetId: id, details: { uid: current.uid, asset: current.asset, amount, payoutTxid }, createdAt: now }),
+          createFirestoreWrite("userActivity", crypto.randomUUID(), { uid: current.uid, type: "withdrawal_completed", description: "Your withdrawal was approved and marked paid by BIBYT administration", details: { requestId: id, asset: current.asset, amount, payoutTxid }, createdAt: now }),
+          createFirestoreWrite("notifications", crypto.randomUUID(), { uid: current.uid, title: "Withdrawal completed", body: "Your withdrawal was marked paid. Transaction ID: " + payoutTxid, message: "Your withdrawal was completed.", type: "wallet", read: false, relatedId: id, createdAt: now })
+        ];
+        await commitFirestoreWrites(env, writes);
+        return { success: true, id, status: "approved", payoutTxid, balanceAfter };
+      }
       if (body.status === "approved") {
         if (current.status === "approved") {
           const existingLedger = await getDocument(env, "walletLedger", id);
