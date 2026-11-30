@@ -39,7 +39,7 @@ function renderLogin(message = '') {
           <button class="button button-primary admin-login-submit" id="adminLoginSubmit" type="submit">Sign in securely</button>
         </form>
         <a class="admin-return-link" href="/">← Return to BIBYT</a>
-        <small>Administrator permissions are verified by the BIBYT server after Firebase sign-in.</small>
+        <small>Administrator access is verified by BIBYT after sign-in.</small>
       </section>
     </main>`
   root.querySelector('#adminLoginForm')?.addEventListener('submit', async event => {
