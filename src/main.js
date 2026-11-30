@@ -195,7 +195,7 @@ function renderHomeAction(action){
  'buy-gold':['Buy Gold','Buy a supported gold asset.',field('Gold asset','homeBuyGoldAsset',select('homeBuyGoldAsset',[['PAXG','PAXG · PAX Gold'],['XAUT','XAUT · Tether Gold'],['XAUUSD','XAU/USD · Spot gold reference']]))+field('Pay with','homeBuyGoldPay',select('homeBuyGoldPay',[['USDT','USDT'],['USDC','USDC']]))+field('Purchase amount','homeBuyGoldAmount',amount('homeBuyGoldAmount'))],
  'sell-gold':['Sell Gold','Sell a supported gold asset.',field('Gold asset','homeSellGoldAsset',select('homeSellGoldAsset',[['PAXG','PAXG · PAX Gold'],['XAUT','XAUT · Tether Gold'],['XAUUSD','XAU/USD · Spot gold reference']]))+field('Receive in','homeSellGoldReceive',select('homeSellGoldReceive',[['USDT','USDT'],['USDC','USDC']]))+field('Sale amount','homeSellGoldAmount',amount('homeSellGoldAmount'))],
  convert:['Convert','Choose assets and amount.',field('From asset','homeConvertFrom',select('homeConvertFrom',coins))+field('To asset','homeConvertTo',select('homeConvertTo',coins.filter(x=>x[0]!=='USDT')))+field('Amount','homeConvertAmount',amount('homeConvertAmount'))],
- history:['Transaction history','Recent account activity.','<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div><div class="wallet-history-empty">No transaction records to display.</div>']
+ history:['Transaction history','Transaction records will appear here when available.','<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div><div class="wallet-history-empty">No transaction records to display.</div>']
  };
  const cfg=configs[action];if(!cfg)return '';
  const isHistory=action==='history';
