@@ -546,7 +546,16 @@ async function handleWalletUser(request, env, url, claims) {
       String(item.network || "").trim().toLowerCase() === network.toLowerCase()
     );
     if (!configured?.address) {
-      const error = new Error("There is no active shared deposit address for this asset and network.");
+      const error = new Error("There is no active deposit address for this asset and network.");
+      error.status = 409;
+      throw error;
+    }
+    // Never accept a deposit against a shared address: chain verification alone
+    // cannot establish which customer owns the payment. A future address record
+    // must explicitly be assigned to the authenticated customer.
+    const assignedUid = String(configured.uid || configured.customerUid || "").trim();
+    if (!assignedUid || assignedUid !== claims.sub) {
+      const error = new Error("Deposits are temporarily unavailable because a customer-specific receiving address has not been assigned to your account. Do not send funds; no deposit request was created.");
       error.status = 409;
       throw error;
     }
