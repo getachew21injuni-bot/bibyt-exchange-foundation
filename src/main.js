@@ -51,7 +51,7 @@ const signed = v => Number.isFinite(v) ? `${v>=0?'+':''}${v.toFixed(2)}%` : '—
 const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const iconMarkup = item => `<span class="coin-icon ${item.tone}">${item.icon}</span>`
 const getAsset = base => state.markets.find(m=>m.base===base) || featured.find(m=>m.base===base)
-const statusText = () => state.marketStatus==='loading'?'Connecting to market data':state.marketStatus==='error'?'Market data temporarily unavailable':state.lastUpdated?`Updated ${state.lastUpdated.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:'Market data connected'
+const statusText = () => state.marketStatus==='loading'?'Connecting to market data':state.marketStatus==='error'?'Market data connection needs attention':state.lastUpdated?`Updated ${state.lastUpdated.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:'Market data connected'
 const investmentTiers = [
  { min: 100, max: 4999.99, label: '100–4,999.99 USDT', rate: 12, seconds: 30 },
  { min: 5000, max: 9999.99, label: '5,000–9,999.99 USDT', rate: 15, seconds: 60 },
@@ -70,7 +70,7 @@ function updateInvestmentPlan(){
  const estimate = document.querySelector('#investmentEstimate')
  const total = document.querySelector('#investmentTotal')
  if(!tier){
-  if(level)level.textContent=amount>0?'Insufficient balance':'Enter an amount'
+  if(level)level.textContent=amount>0?'Available balance is below the amount entered':'Enter an amount'
   if(rate)rate.textContent='—'
   if(expiry)expiry.textContent='—'
   if(estimate)estimate.textContent='—'
@@ -99,7 +99,7 @@ function applyTradeControls() {
  if(start)start.disabled=!state.tradeControls?.enabled;
  const note=document.querySelector('#tradeControlsNotice');
  if(note)note.textContent=!state.tradeControls?.enabled
-  ? 'Trade planning is disabled by BIBYT administration.'
+  ? 'Trade planning is currently paused by BIBYT administration.'
   : 'Planning only · No exchange order is placed and no wallet balance changes.';
 }
 async function loadTradeControls() {
@@ -233,7 +233,7 @@ function renderHomeAction(action){
  };
  const cfg=configs[action];if(!cfg)return '';
  const isHistory=action==='history';
- return '<section class="home-action-workspace wallet-panel" id="homeActionWorkspace"><div class="wallet-panel-heading"><div><span class="eyebrow">HOME · ACTION</span><h2>'+cfg[0]+'</h2></div><button class="button button-quiet" data-home-action-close>Back to quick actions</button></div><p class="wallet-helper">'+cfg[1]+'</p><div class="home-action-fields">'+cfg[2]+'</div>'+(isHistory?'':'<button class="button button-primary wallet-submit wallet-submit-'+action+'" type="button" data-service-preview="'+action+'">Continue</button><p class="wallet-security-note">Service temporarily unavailable.</p>')+'</section>';
+ return '<section class="home-action-workspace wallet-panel" id="homeActionWorkspace"><div class="wallet-panel-heading"><div><span class="eyebrow">HOME · ACTION</span><h2>'+cfg[0]+'</h2></div><button class="button button-quiet" data-home-action-close>Back to quick actions</button></div><p class="wallet-helper">'+cfg[1]+'</p><div class="home-action-fields">'+cfg[2]+'</div>'+(isHistory?'':'<button class="button button-primary wallet-submit wallet-submit-'+action+'" type="button" data-service-preview="'+action+'">Continue</button><p class="wallet-security-note">Please try this service again shortly. No request has been submitted.</p>')+'</section>';
 }
 async function loadHomeTransactionHistory(){
  const root=document.querySelector('#homeActionWorkspace');
@@ -245,7 +245,7 @@ async function loadHomeTransactionHistory(){
   const token=await state.user.getIdToken();
   const response=await fetch(ADMIN_API_URL+'/wallet/account',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   const result=await response.json().catch(()=>({}));
-  if(!response.ok||result.success!==true)throw new Error(result.error||'Transaction history is temporarily unavailable.');
+  if(!response.ok||result.success!==true)throw new Error(result.error||'Please refresh to load your transaction history.');
   const ledger=Array.isArray(result.transactions)?result.transactions:[];
   const requests=Array.isArray(result.requests)?result.requests:[];
   const pending=requests.filter(item=>item.status!=='approved'||!ledger.some(entry=>entry.requestId===item.id));
@@ -328,7 +328,7 @@ function render(){
        <label class="field-label" for="investmentAmount">Investment amount (USDT)</label>
        <input class="trade-input" id="investmentAmount" type="number" min="0" step="0.01" value="${escapeHtml(state.investmentAmount)}" placeholder="Enter at least 100 USDT">
        <div class="investment-result-grid">
-        <div><span>Matched tier</span><strong id="investmentLevel">${investmentTier?investmentTier.label:'Insufficient balance'}</strong></div>
+        <div><span>Matched tier</span><strong id="investmentLevel">${investmentTier?investmentTier.label:'Available balance is below the amount entered'}</strong></div>
         <div><span>Stated rate</span><strong id="investmentRate">${investmentTier?investmentTier.rate+'% estimated':'—'}</strong></div>
         <div><span>Expiry duration</span><strong id="investmentExpiry">${investmentTier?investmentTier.seconds+' seconds':'—'}</strong></div>
         <div><span>Estimated amount</span><strong id="investmentEstimate">${investmentEstimate===null?'—':money(investmentEstimate)+' USDT'}</strong></div>
@@ -443,8 +443,8 @@ function bindEvents(){
  app.querySelectorAll('[data-close-chart]').forEach(b=>b.addEventListener('click',closeChart))
  app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;state.tradeStage='configure';state.pendingTrade=null;render()}))
  app.querySelector('[data-trade-cancel]')?.addEventListener('click',()=>{state.tradeStage='choose';state.pendingTrade=null;render()})
- app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Trade planning is disabled or this amount/asset is outside the administrator controls.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
- app.querySelector('[data-trade-start]')?.addEventListener('click',()=>{const p=state.pendingTrade,tier=p&&getInvestmentTier(p.amount);if(!p||!tier)return;if(!canUseTradeControls(p.amount,p.base)){showToast('Trade planning is disabled or this amount/asset is outside the administrator controls.');return}if(!/^[A-Z0-9]+$/.test(p.base)||!getAsset(p.base)?.price){showToast('A supported crypto market is required.');return}state.activeTrade={...p,entryPrice:p.price,duration:tier.seconds,startedAt:Date.now(),expiresAt:Date.now()+tier.seconds*1000};state.pendingTrade=null;state.tradeResult=null;state.tradeStage='active';persistPreviewTrade();render();updateTradeCountdown()})
+ app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
+ app.querySelector('[data-trade-start]')?.addEventListener('click',()=>{const p=state.pendingTrade,tier=p&&getInvestmentTier(p.amount);if(!p||!tier)return;if(!canUseTradeControls(p.amount,p.base)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!/^[A-Z0-9]+$/.test(p.base)||!getAsset(p.base)?.price){showToast('A supported crypto market is required.');return}state.activeTrade={...p,entryPrice:p.price,duration:tier.seconds,startedAt:Date.now(),expiresAt:Date.now()+tier.seconds*1000};state.pendingTrade=null;state.tradeResult=null;state.tradeStage='active';persistPreviewTrade();render();updateTradeCountdown()})
  app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;persistPreviewTrade();render()})
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
  app.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>{state.amount=b.dataset.amount;render()}))
@@ -593,9 +593,9 @@ async function loadTradeOrderBook(){
   if(spread)spread.textContent=bestAsk>0&&bestBid>0?'Spread '+money(bestAsk-bestBid,2)+' ('+(((bestAsk-bestBid)/bestAsk)*100).toFixed(3)+'%)':'Spread —';
   if(status)status.textContent='Binance public spot depth · refreshed '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'. Read-only snapshot; no orders are sent.';
  }catch(error){
-  asks.innerHTML='<p class="orderbook-message">Order book feed temporarily unavailable.</p>';
+  asks.innerHTML='<p class="orderbook-message">Order book feed is reconnecting.</p>';
   bids.innerHTML='<p class="orderbook-message">Please retry in a moment.</p>';
-  if(status)status.textContent='Could not retrieve Binance depth for '+base+'/USDT. No fallback or fabricated liquidity is displayed.';
+  if(status)status.textContent='Order book data is not available for '+base+'/USDT. No fallback or fabricated liquidity is displayed.';
   if(mid)mid.textContent='—';if(spread)spread.textContent='Spread —';
  }
 }
@@ -638,7 +638,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key=
 const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=(navItems.some(n=>n.id===location.hash.slice(1))||['profile','deposit'].includes(location.hash.slice(1)))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
 render();
-readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;unsubscribeNotifications?.();unsubscribeNotifications=null;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT admin verification failed:',error)}try{state.profile=await loadMyProfile();unsubscribeNotifications=await subscribeMyNotifications(items=>{if(state.user?.uid!==user.uid)return;state.notifications=items;render()},error=>{console.warn('BIBYT notifications could not be synchronized:',error);showToast('Live notifications are temporarily unavailable.')})}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['trade','wallet','profile','admin'].includes(state.page)){state.homeAction='';state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
+readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;unsubscribeNotifications?.();unsubscribeNotifications=null;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT admin verification failed:',error)}try{state.profile=await loadMyProfile();unsubscribeNotifications=await subscribeMyNotifications(items=>{if(state.user?.uid!==user.uid)return;state.notifications=items;render()},error=>{console.warn('BIBYT notifications could not be synchronized:',error);showToast('Live notifications are reconnecting. Refresh to update them.')})}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['trade','wallet','profile','admin'].includes(state.page)){state.homeAction='';state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
 window.setInterval(updateTradeCountdown,1000);
