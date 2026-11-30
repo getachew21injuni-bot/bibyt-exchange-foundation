@@ -229,12 +229,13 @@ export function bindWalletEvents(root, notify, getUser) {
       button.disabled = false;
     }
   });
-  if (root.dataset.depositStandalone === 'true') {
+  const standaloneDeposit = root.dataset.depositStandalone === 'true';
+  if (standaloneDeposit && root.classList.contains('visible')) {
     const [label, markup] = actions.deposit;
     if (title) title.textContent = label;
     if (content) { content.innerHTML = markup; loadSharedDepositAddress(content); }
   }
-  if (root.classList.contains('visible')) loadWalletAccount(root, getUser);
+  if (root.classList.contains('visible') && !standaloneDeposit) loadWalletAccount(root, getUser);
 }
 
 export async function bindHomeDepositQr(content, notify = () => {}) {
