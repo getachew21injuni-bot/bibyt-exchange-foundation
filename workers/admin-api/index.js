@@ -275,7 +275,7 @@ function normalizedNetwork(value) {
 function requireTronUsdtConfiguration(env) {
   const tokenContract = String(env.USDT_TRC20_CONTRACT || "").trim();
   if (!tokenContract) {
-    const error = new Error("USDT TRC20 verification is not configured on the server.");
+    const error = new Error("USDT TRC20 verification is not configured for this network.");
     error.status = 503;
     throw error;
   }
