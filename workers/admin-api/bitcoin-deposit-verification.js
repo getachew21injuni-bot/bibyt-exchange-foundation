@@ -25,7 +25,8 @@ async function getJson(url) {
     if (response.status === 404) fail("The transaction was not found on the Bitcoin network.");
     fail("Bitcoin blockchain verification service is temporarily unavailable.", 502);
   }
-  return response.json();
+  const body = await response.text();
+  try { return JSON.parse(body); } catch { return body; }
 }
 
 /**
