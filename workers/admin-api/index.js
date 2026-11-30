@@ -1,4 +1,5 @@
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
+import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -283,24 +284,46 @@ function requireTronUsdtConfiguration(env) {
     ? Math.min(1000, configuredConfirmations) : 20;
   return { tokenContract, minConfirmations, apiKey: env.TRON_PRO_API_KEY || undefined };
 }
+function isBitcoinNetwork(network) {
+  const value = normalizedNetwork(network);
+  return value === "BTC" || value.includes("BITCOIN") || value === "BTCMAINNET";
+}
+function isUsdtTronNetwork(asset, network) {
+  const value = normalizedNetwork(network);
+  return String(asset || "").toUpperCase() === "USDT" && value.includes("TRON") && value.includes("TRC20");
+}
+function isDepositVerificationSupported(asset, network, env) {
+  if (String(asset || "").toUpperCase() === "BTC" && isBitcoinNetwork(network)) return true;
+  return isUsdtTronNetwork(asset, network) && Boolean(String(env.USDT_TRC20_CONTRACT || "").trim());
+}
 async function verifyStoredDeposit(env, request) {
-  if (String(request.asset || "").toUpperCase() !== "USDT" ||
-      !normalizedNetwork(request.network).includes("TRON") ||
-      !normalizedNetwork(request.network).includes("TRC20")) {
-    const error = new Error("Automatic verification is not yet available for this asset and network.");
-    error.status = 409;
-    throw error;
+  const asset = String(request.asset || "").toUpperCase();
+  if (asset === "BTC" && isBitcoinNetwork(request.network)) {
+    const configuredConfirmations = Number(env.BTC_MIN_CONFIRMATIONS || 2);
+    const minConfirmations = Number.isInteger(configuredConfirmations) && configuredConfirmations >= 1
+      ? Math.min(1000, configuredConfirmations) : 2;
+    return verifyBitcoinDeposit({
+      txid: request.txid,
+      expectedAddress: request.depositAddress,
+      expectedAmount: request.amount,
+      minConfirmations
+    });
   }
-  const config = requireTronUsdtConfiguration(env);
-  return verifyUsdtTrc20Deposit({
-    txid: request.txid,
-    expectedAddress: request.depositAddress,
-    expectedAmount: request.amount,
-    tokenContract: config.tokenContract,
-    tokenDecimals: 6,
-    minConfirmations: config.minConfirmations,
-    apiKey: config.apiKey
-  });
+  if (isUsdtTronNetwork(asset, request.network)) {
+    const config = requireTronUsdtConfiguration(env);
+    return verifyUsdtTrc20Deposit({
+      txid: request.txid,
+      expectedAddress: request.depositAddress,
+      expectedAmount: request.amount,
+      tokenContract: config.tokenContract,
+      tokenDecimals: 6,
+      minConfirmations: config.minConfirmations,
+      apiKey: config.apiKey
+    });
+  }
+  const error = new Error("Automatic verification is not yet available for this asset and network.");
+  error.status = 409;
+  throw error;
 }
 async function getPublicConversionPrice(asset) {
   const symbol = String(asset || "").trim().toUpperCase();
@@ -512,7 +535,7 @@ async function handleWalletUser(request, env, url, claims) {
     const amount = String(body.amount ?? "").trim();
     const txid = String(body.txid || body.transactionId || "").trim().toLowerCase();
     if (!asset || !network || !amount || !txid) throw new Error("Asset, network, amount and transaction ID are required.");
-    if (asset !== "USDT" || !normalizedNetwork(network).includes("TRON") || !normalizedNetwork(network).includes("TRC20")) {
+    if (!isDepositVerificationSupported(asset, network, env)) {
       const error = new Error("This asset and network do not yet have an active blockchain verification adapter. No deposit request was created.");
       error.status = 409;
       throw error;
@@ -1476,7 +1499,7 @@ async function handleAdmin(request, env, url, admin) {
             requiredConfirmations: verification.requiredConfirmations,
             updatedAt: new Date().toISOString()
           });
-          const waiting = new Error("The transaction is still confirming on TRON. The wallet has not been credited.");
+          const waiting = new Error("The transaction is still confirming on its blockchain network. The wallet has not been credited.");
           waiting.status = 409;
           throw waiting;
         }
@@ -1490,7 +1513,7 @@ async function handleAdmin(request, env, url, admin) {
         }
         const wallet = existingWallets[0] || null;
         const walletId = wallet?.id || (current.uid + "_" + asset);
-        const decimals = 6;
+        const decimals = asset === "BTC" ? 8 : 6;
         const amountUnits = decimalAmountToUnits(current.amount, decimals);
         // Only the canonical "balance" field may be used for financial writes.
         // Legacy available/total fields must be explicitly migrated before credits
@@ -1632,9 +1655,7 @@ export default {
         const items = await listDocuments(env, "depositAddresses", 100);
         return json({ success: true, items: items.filter(item => item.enabled === true).map(({id,asset,network,address}) => ({
           id, asset, network, address,
-          verificationAvailable: String(asset || "").toUpperCase() === "USDT" &&
-            normalizedNetwork(network).includes("TRON") && normalizedNetwork(network).includes("TRC20") &&
-            Boolean(String(env.USDT_TRC20_CONTRACT || "").trim()),
+          verificationAvailable: isDepositVerificationSupported(asset, network, env),
           creditApprovalEnabled: env.ENABLE_VERIFIED_DEPOSIT_CREDITS === "true"
         })) }, 200, origin);
       } catch (error) {
