@@ -386,7 +386,7 @@ async function handleWalletUser(request, env, url, claims) {
     const amountText = String(body.amount ?? "").trim();
     if (!/^[A-Z0-9]{2,15}$/.test(asset)) throw new Error("Choose a valid asset.");
     if (!/^[A-Za-z0-9][A-Za-z0-9 .()/_-]{1,39}$/.test(network)) throw new Error("Enter a valid withdrawal network.");
-    if (address.length < 12 || address.length > 200 || /\\s/.test(address) || !/^[A-Za-z0-9:_-]+$/.test(address)) throw new Error("Enter a valid destination address.");
+    if (address.length < 12 || address.length > 200 || /\s/.test(address) || !/^[A-Za-z0-9:_-]+$/.test(address)) throw new Error("Enter a valid destination address.");
     const decimals = asset === "USDT" ? 6 : 8;
     const amountUnits = decimalAmountToUnits(amountText, decimals);
     if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
@@ -940,7 +940,9 @@ async function handleAdmin(request, env, url, admin) {
           return { success: true, id, status: "rejected", fundsReleased: true };
         }
         const payoutTxid = String(body.payoutTxid || body.txid || "").trim();
-        if (payoutTxid.length < 12 || payoutTxid.length > 200 || /\\s/.test(payoutTxid) || !/^[A-Za-z0-9:_-]+$/.test(payoutTxid)) throw new Error("Enter the blockchain transaction ID after the payout has been sent.");
+        if (payoutTxid.length < 12 || payoutTxid.length > 200 || /\s/.test(payoutTxid) || !/^[A-Za-z0-9:_-]+$/.test(payoutTxid)) throw new Error("Enter the blockchain transaction ID after the payout has been sent.");
+        const txKey = await sha256Hex(normalizedNetwork(current.network) + ":" + payoutTxid.toLowerCase());
+        if (await getDocument(env, "withdrawalTxIndex", txKey)) { const e = new Error("This payout transaction ID has already been used."); e.status = 409; throw e; }
         const nextBalance = balanceUnits - amountUnits, nextReserved = reservedUnits - amountUnits;
         const balanceAfter = Number(nextBalance)/(10**decimals), amount = Number(amountUnits)/(10**decimals);
         const ledgerId = "wd_" + id;
@@ -948,6 +950,7 @@ async function handleAdmin(request, env, url, admin) {
           updateFirestoreWrite("walletRequests", id, { status: "approved", reserved: false, reviewedAt: now, reviewedBy: admin.uid, payoutTxid, payoutConfirmedByAdmin: true, balanceAfter, updatedAt: now, adminNote: String(body.adminNote || "").slice(0,500) }, current._updateTime),
           updateFirestoreWrite("wallets", wallet.id, { uid: current.uid, asset: String(current.asset).toUpperCase(), balance: balanceAfter, reserved: Number(nextReserved)/(10**decimals), updatedAt: now }, wallet._updateTime),
           createFirestoreWrite("walletLedger", ledgerId, { uid: current.uid, walletId: wallet.id, type: "withdrawal", asset: String(current.asset).toUpperCase(), amount, signedAmount: -amount, balanceAfter, network: current.network, destinationAddress: current.destinationAddress, txid: payoutTxid, requestId: id, status: "completed", createdAt: now, createdBy: admin.uid }),
+          createFirestoreWrite("withdrawalTxIndex", txKey, { requestId: id, uid: current.uid, network: current.network, txid: payoutTxid, createdAt: now }),
           createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), { actorUid: admin.uid, action: "wallet_request.withdrawal_paid", targetId: id, details: { uid: current.uid, asset: current.asset, amount, payoutTxid }, createdAt: now }),
           createFirestoreWrite("userActivity", crypto.randomUUID(), { uid: current.uid, type: "withdrawal_completed", description: "Your withdrawal was approved and marked paid by BIBYT administration", details: { requestId: id, asset: current.asset, amount, payoutTxid }, createdAt: now }),
           createFirestoreWrite("notifications", crypto.randomUUID(), { uid: current.uid, title: "Withdrawal completed", body: "Your withdrawal was marked paid. Transaction ID: " + payoutTxid, message: "Your withdrawal was completed.", type: "wallet", read: false, relatedId: id, createdAt: now })
