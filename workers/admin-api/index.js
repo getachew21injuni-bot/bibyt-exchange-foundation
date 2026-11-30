@@ -304,6 +304,17 @@ async function verifyStoredDeposit(env, request) {
 }
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/wallet/trading-status" && request.method === "GET") {
+    const stored = await getDocument(env, "platformSettings", "tradeControls");
+    return { success: true, controls: {
+      enabled: stored?.enabled === true,
+      minOrderUsdt: stored?.minOrderUsdt ?? 100,
+      maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
+      allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
+      executionMode: "planning_only",
+      updatedAt: stored?.updatedAt || null
+    } };
+  }
   if (path === "/wallet/account" && request.method === "GET") {
     const [profile, wallets, walletRequests, walletLedger] = await Promise.all([
       getDocument(env, "users", claims.sub),
