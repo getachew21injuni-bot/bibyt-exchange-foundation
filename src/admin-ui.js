@@ -1,27 +1,27 @@
 const API = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
 
 const sections = [
-  { id: 'overview', label: 'Dashboard', icon: '◉', title: 'Dashboard Overview', endpoint: '/admin/overview', description: 'Platform summary and admin tools.' },
-  { id: 'users', label: 'Users', icon: '♟', title: 'User Accounts', endpoint: '/admin/users', description: 'Manage customer accounts.' },
-  { id: 'login-history', label: 'Login History', icon: '◴', title: 'Login History', endpoint: '/admin/login-history', description: 'Customer sign-in records.' },
-  { id: 'activity', label: 'User Activity', icon: '◷', title: 'User Activity', endpoint: '/admin/activity', description: 'Account and admin activity.' },
-  { id: 'notifications', label: 'Notifications', icon: '♧', title: 'Notifications', endpoint: '/admin/notifications', description: 'Send customer notifications.' },
-  { id: 'kyc', label: 'KYC', icon: '▣', title: 'KYC Submissions', endpoint: '/admin/kyc-requests', description: 'Review identity checks.' },
-  { id: 'email', label: 'Email', icon: '✉', title: 'Email Center', description: 'Email templates, drafts and delivery controls will be connected here.' },
-  { id: 'analytics', label: 'Analytics', icon: '◔', title: 'Platform Analytics', description: 'Platform analytics and reporting will be connected here.' },
-  { id: 'deposits', label: 'Deposits', icon: '↓', title: 'Deposit Requests', endpoint: '/admin/wallet-requests', requestType: 'deposit', description: 'Review deposit requests.' },
-  { id: 'withdrawals', label: 'Withdrawals', icon: '↑', title: 'Withdrawal Requests', endpoint: '/admin/wallet-requests', requestType: 'withdrawal', description: 'Review withdrawals.' },
-  { id: 'transfers', label: 'Internal Transfers', icon: '⇄', title: 'Internal Transfers', description: 'Internal transfer history and controls will be connected here.' },
-  { id: 'addresses', label: 'Addresses', icon: '▰', title: 'Shared Deposit Addresses', endpoint: '/admin/deposit-addresses', description: 'Manage shared deposit addresses.' },
-  { id: 'trades', label: 'Trades', icon: '⌁', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review trade activity.' },
-  { id: 'brokerage', label: 'Brokerage', icon: '▤', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '⚖', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
-  { id: 'assets', label: 'Assets', icon: '◈', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
-  { id: 'wallets', label: 'Wallets', icon: '▣', title: 'Customer Wallets', endpoint: '/admin/wallets', description: 'View customer wallet balances.' },
-  { id: 'support', label: 'Support', icon: '☏', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
-  { id: 'settings', label: 'Settings', icon: '⚙', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
-  { id: 'ledger', label: 'Trade Ledger', icon: '▣', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
-  { id: 'audit', label: 'Audit Log', icon: '◷', title: 'Administrator Audit Log', endpoint: '/admin/audit-logs', description: 'Review admin activity.' }
+  { id: 'overview', label: 'Dashboard', icon: '', title: 'Dashboard Overview', endpoint: '/admin/overview', description: 'Platform summary and admin tools.' },
+  { id: 'users', label: 'Users', icon: '', title: 'User Accounts', endpoint: '/admin/users', description: 'Manage customer accounts.' },
+  { id: 'login-history', label: 'Login History', icon: '', title: 'Login History', endpoint: '/admin/login-history', description: 'Customer sign-in records.' },
+  { id: 'activity', label: 'User Activity', icon: '', title: 'User Activity', endpoint: '/admin/activity', description: 'Account and admin activity.' },
+  { id: 'notifications', label: 'Notifications', icon: '', title: 'Notifications', endpoint: '/admin/notifications', description: 'Send customer notifications.' },
+  { id: 'kyc', label: 'KYC', icon: '', title: 'KYC Submissions', endpoint: '/admin/kyc-requests', description: 'Review identity checks.' },
+  { id: 'email', label: 'Email', icon: '', title: 'Email Center', description: 'Email templates, drafts and delivery controls will be connected here.' },
+  { id: 'analytics', label: 'Analytics', icon: '', title: 'Platform Analytics', description: 'Platform analytics and reporting will be connected here.' },
+  { id: 'deposits', label: 'Deposits', icon: '', title: 'Deposit Requests', endpoint: '/admin/wallet-requests', requestType: 'deposit', description: 'Review deposit requests.' },
+  { id: 'withdrawals', label: 'Withdrawals', icon: '', title: 'Withdrawal Requests', endpoint: '/admin/wallet-requests', requestType: 'withdrawal', description: 'Review withdrawals.' },
+  { id: 'transfers', label: 'Internal Transfers', icon: '', title: 'Internal Transfers', description: 'Internal transfer history and controls will be connected here.' },
+  { id: 'addresses', label: 'Addresses', icon: '', title: 'Shared Deposit Addresses', endpoint: '/admin/deposit-addresses', description: 'Manage shared deposit addresses.' },
+  { id: 'trades', label: 'Trades', icon: '', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review trade activity.' },
+  { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
+  { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
+  { id: 'wallets', label: 'Wallets', icon: '', title: 'Customer Wallets', endpoint: '/admin/wallets', description: 'View customer wallet balances.' },
+  { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
+  { id: 'settings', label: 'Settings', icon: '', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
+  { id: 'ledger', label: 'Trade Ledger', icon: '', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
+  { id: 'audit', label: 'Audit Log', icon: '', title: 'Administrator Audit Log', endpoint: '/admin/audit-logs', description: 'Review admin activity.' }
 ];
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -38,10 +38,10 @@ function overviewMarkup(counts = {}) {
     ['Active Trades', counts.activeTrades]
   ];
   const quick = [
-    ['users','♟','Users'],['activity','◷','User Activity'],['assets','◈','Manage Assets'],
-    ['withdrawals','↑','Withdrawals'],['transfers','⇄','Transfers'],['audit','◴','History']
+    ['users','','Users'],['activity','','User Activity'],['assets','','Manage Assets'],
+    ['withdrawals','','Withdrawals'],['transfers','','Transfers'],['audit','','History']
   ];
-  return `<section class="bibyt-admin-quick"><div class="bibyt-admin-block-title"><div><span class="eyebrow">QUICK ACTIONS</span><h3>Quick access</h3></div></div><div class="bibyt-admin-quick-grid">${quick.map(([id,icon,label])=>`<button type="button" class="bibyt-admin-quick-button" data-admin-tab="${id}"><span>${icon}</span><strong>${label}</strong></button>`).join('')}</div></section>
+  return `<section class="bibyt-admin-quick"><div class="bibyt-admin-block-title"><div><span class="eyebrow">QUICK ACTIONS</span><h3>Quick access</h3></div></div><div class="bibyt-admin-quick-grid">${quick.map(([id,icon,label])=>`<button type="button" class="bibyt-admin-quick-button" data-admin-tab="${id}"><strong>${label}</strong></button>`).join('')}</div></section>
     <div class="admin-metric-grid">${cards.map(([label,value]) => `<article class="admin-metric"><span>${label}</span><strong>${value ?? '—'}</strong><small>Live records returned by BIBYT services</small></article>`).join('')}</div>
     <div class="admin-safe-note"><strong>Live administration connection</strong><span>Counts are read from BIBYT services. Wallet requests and balances are internal records; a displayed request or balance is not proof of on-chain funds or completed payout.</span></div>`;
 }
@@ -96,20 +96,20 @@ function userDetailMarkup(data) {
   const wallet=holdings.map(w=>`<tr><td>${esc(w.asset||w.coin||'—')}</td><td>${fmt(w.balance ?? w.available ?? w.total)}</td><td>${fmt(w.reserved ?? 0)}</td><td>${date(w.updatedAt)}</td></tr>`).join('');
   const usdtBalance=holdings.filter(w=>String(w.asset||w.coin||'').toUpperCase()==='USDT').reduce((sum,w)=>sum+Number(w.balance ?? w.available ?? w.total ?? 0),0);
   const rows=(label,items)=>`<section><h4>${label} (${items.length})</h4><p>${items.length?items.slice(0,20).map(x=>`<span class="admin-detail-chip">${esc(x.status||x.type||x.subject||x.id)} · ${date(x.createdAt)}</span>`).join(''):'No records found.'}</p></section>`;
-  return `<section class="admin-user-detail"><button class="admin-action-button" data-admin-action="users-back">← Back to users</button><h3>${esc(u.displayName||u.email||'Customer')}</h3><p>${esc(u.email||'')} · ${esc(u.uid||u.id)}</p><p>Status: <strong>${esc(u.accountStatus||'active')}</strong> · Email: ${u.emailVerified?'Verified':'Unverified'} · Last sign-in: ${date(u.lastLoginAt)}</p><h4>Recorded wallet holdings</h4><p>Recorded USDT balance: <strong>${fmt(usdtBalance)} USDT</strong> · ${holdings.length} wallet record(s). Other assets remain shown in their own units.</p><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Updated</th></tr></thead><tbody>${wallet||'<tr><td colspan="4">No wallet records are stored for this account.</td></tr>'}</tbody></table></div>${rows('Deposits and withdrawals',data.walletRequests||[])}${rows('Trades',data.trades||[])}${rows('KYC submissions',data.kycRequests||[])}${rows('Support conversations',data.supportThreads||[])}</section>`;
+  return `<section class="admin-user-detail"><button class="admin-action-button" data-admin-action="users-back">Back to users</button><h3>${esc(u.displayName||u.email||'Customer')}</h3><p>${esc(u.email||'')} · ${esc(u.uid||u.id)}</p><p>Status: <strong>${esc(u.accountStatus||'active')}</strong> · Email: ${u.emailVerified?'Verified':'Unverified'} · Last sign-in: ${date(u.lastLoginAt)}</p><h4>Recorded wallet holdings</h4><p>Recorded USDT balance: <strong>${fmt(usdtBalance)} USDT</strong> · ${holdings.length} wallet record(s). Other assets remain shown in their own units.</p><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Updated</th></tr></thead><tbody>${wallet||'<tr><td colspan="4">No wallet records are stored for this account.</td></tr>'}</tbody></table></div>${rows('Deposits and withdrawals',data.walletRequests||[])}${rows('Trades',data.trades||[])}${rows('KYC submissions',data.kycRequests||[])}${rows('Support conversations',data.supportThreads||[])}</section>`;
 }
 function depositAddressesMarkup(items = []) {
   const rows = items.map(item => `<tr><td>${esc(item.asset)}</td><td>${esc(item.network)}</td><td><code>${esc(item.address)}</code></td><td>${item.enabled ? 'Active' : 'Disabled'}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
   return `<section class="admin-notification-composer"><h3>Add or update a shared deposit address</h3><form data-deposit-address><label>Asset symbol<input name="asset" required maxlength="15" pattern="[A-Za-z0-9]{2,15}" placeholder="e.g. BTC, USDT, SOL"></label><label>Network name<input name="network" required maxlength="40" placeholder="e.g. Bitcoin, Solana, Ethereum (ERC20)"></label><label>Public wallet address<input name="address" required maxlength="200" autocomplete="off" placeholder="Paste the public deposit address"></label><label><input type="checkbox" name="enabled" checked> Make this address visible to customers</label><button class="admin-action-button" type="submit">Save shared address</button><small>Use the exact asset symbol and network supported by the receiving wallet. You can add multiple networks for each coin. Confirm ownership, chain and address independently before enabling; this form does not verify chain compatibility.</small></form></section><h3>Configured deposit addresses</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Network</th><th>Address</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No shared deposit addresses configured.</td></tr>'}</tbody></table></div>`;
 }
 function placeholderMarkup(section) {
-  return `<section class="bibyt-admin-placeholder"><span class="bibyt-admin-placeholder-icon">${section.icon}</span><span class="eyebrow">ADMIN</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Not connected yet</div><p class="bibyt-admin-placeholder-note">This section is not connected to customer records or account actions.</p></section>`;
+  return `<section class="bibyt-admin-placeholder"> <span class="eyebrow">ADMIN</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Not connected yet</div><p class="bibyt-admin-placeholder-note">This section is not connected to customer records or account actions.</p></section>`;
 }
 
 export function renderAdminView(user, active = 'overview') {
   const selected = sections.find(s => s.id === active) || sections[0];
   const email = esc(user?.email || 'Authorized administrator');
-  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}"><span>${s.icon}</span>${s.label}</button>`).join('');
+  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}">${s.label}</button>`).join('');
   const initial = selected.id === 'overview'
     ? '<div id="adminDataPanel"><p class="wallet-helper">Loading live administrator summary…</p></div>'
     : '<div id="adminDataPanel"><p class="wallet-helper">Loading protected records…</p></div>';
