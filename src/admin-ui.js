@@ -225,7 +225,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean)
     };
     if (!window.confirm('Save these server-side trade workspace controls? This does not enable live order execution.')) return;
-    const button = form.querySelector('button[type="submit]') || form.querySelector('button[type="submit"]');
+    const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
       const token = await getToken();
