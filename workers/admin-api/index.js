@@ -618,6 +618,7 @@ async function signedKycUrl(env,path) {
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
+  const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/wallet-adjustments" && request.method === "POST") {
     const body = await readBody(request);
     const uid = String(body.uid || "").trim();
@@ -705,7 +706,6 @@ async function handleAdmin(request, env, url, admin) {
       return { success: true, id, asset, network, enabled: body.enabled !== false };
     }
   }
-  const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/me" && request.method === "GET") {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
   }
