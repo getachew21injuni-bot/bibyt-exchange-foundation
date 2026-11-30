@@ -584,7 +584,7 @@ async function handleWalletUser(request, env, url, claims) {
     const requestId = "wd_" + crypto.randomUUID().replace(/-/g, "");
     const amount = Number(amountUnits) / (10 ** decimals);
     const walletUpdate = { uid: claims.sub, asset, balance: Number(balanceUnits) / (10 ** decimals), reserved: Number(reservedUnits + amountUnits) / (10 ** decimals), updatedAt: now };
-    const record = { uid: claims.sub, type: "withdrawal", asset, amount: amountText, network, destinationAddress: address, status: "pending", reserved: true, createdAt: now, updatedAt: now };
+    const record = { uid: claims.sub, type: "withdrawal", asset, amount: amountText, network, destinationAddress: address, status: "pending", reserved: true, simulationOnly: true, createdAt: now, updatedAt: now };
     await commitFirestoreWrites(env, [
       updateFirestoreWrite("wallets", wallet.id, walletUpdate, wallet._updateTime),
       createFirestoreWrite("walletRequests", requestId, record),
