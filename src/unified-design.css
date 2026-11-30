@@ -146,3 +146,9 @@ body{background:var(--bibyt-black);color:#f6f7fa}
 /* Unread account notifications stay visible in the header on desktop and mobile. */
 .notification-bell.has-unread{border-color:#ff4354!important;color:#ff6977!important;box-shadow:0 0 0 2px #ff435433,0 0 14px #ff435433}
 .notification-bell.has-unread .notification-count{background:#ff3048;min-width:18px;height:18px;font-size:10px;box-shadow:0 0 10px #ff304888}
+
+
+/* Keep the support launcher visible above the fixed five-item mobile navigation. */
+#supportLauncher.support-launcher{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom));z-index:60;visibility:visible;opacity:1;pointer-events:auto}
+@media(min-width:701px){#supportLauncher.support-launcher{bottom:24px}}
+@media(max-width:700px){#supportLauncher.support-launcher{width:48px;height:48px;bottom:calc(88px + env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right))}}
