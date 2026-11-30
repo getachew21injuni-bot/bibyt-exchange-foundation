@@ -15,7 +15,7 @@ export function renderDepositView(visible = false) {
           <section class="wallet-panel wallet-action-panel">
             <div class="wallet-panel-heading"><div><span class="eyebrow">FUND YOUR ACCOUNT</span><h2 id="walletActionTitle">Deposit</h2></div></div>
             <div id="walletActionContent"></div>
-            <p class="wallet-security-note">BIBYT balances shown here are internal simulated ledger balances, not cash or independently verified crypto reserves.</p>
+            <p class="wallet-security-note">Internal demo-ledger balances; reserve backing has not been independently verified.</p>
           </section>
         </div>
       </div>
@@ -26,7 +26,7 @@ export function renderWithdrawView(visible = false) {
   return `
     <section class="page-section ${visible ? 'visible' : ''}" id="page-withdraw" data-withdraw-standalone="true">
       <div class="page-heading">
-        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Withdraw</h1><p>Submit a withdrawal request. Funds are reserved until administration reviews the request and confirms the external payout.</p></div>
+        <div><div class="eyebrow">PRIVATE ACCOUNT AREA</div><h1>Withdraw</h1><p>Submit a withdrawal request for administrator review. The available balance is reserved while the request is reviewed.</p></div>
         <button class="button button-quiet" type="button" data-page="wallet">Back to Wallet</button>
       </div>
       <div class="wallet-dashboard">
@@ -34,7 +34,7 @@ export function renderWithdrawView(visible = false) {
           <section class="wallet-panel wallet-action-panel">
             <div class="wallet-panel-heading"><div><span class="eyebrow">WITHDRAW FUNDS</span><h2 id="walletActionTitle">Withdraw</h2></div></div>
             <div id="walletActionContent"></div>
-            <p class="wallet-security-note">BIBYT simulated balance only. Admin approval updates the internal ledger; no real-world payout is made.</p>
+            <p class="wallet-security-note">Internal demo-ledger request. Approval updates the BIBYT ledger; external payouts are not enabled.</p>
           </section>
         </div>
       </div>
@@ -261,9 +261,9 @@ export function bindWalletEvents(root, notify, getUser) {
   const title = root.querySelector('#walletActionTitle');
   const content = root.querySelector('#walletActionContent');
   const actions = {
-    deposit: ['Deposit', `<p class="wallet-helper" role="status">Deposit setup is in progress. A receiving address has not yet been assigned to this account.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-deposit-qr" id="depositQrPanel" hidden><span>SCAN TO DEPOSIT</span><img id="depositQrImage" alt="Deposit address QR code" width="200" height="200" loading="lazy"><small>Check the asset and network before sending.</small></div><div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong id="sharedDepositAddress" style="overflow-wrap:anywhere">Loading available address…</strong><button class="button button-quiet wallet-copy-address" type="button" id="copyDepositAddress" disabled>Copy address</button><small id="sharedDepositAddressNote">Use the matching asset and network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
-    withdraw: ['Withdraw', '<p class="wallet-helper">Submit a simulated withdrawal for administrator review. Approval completes the request inside the BIBYT demo ledger only; no cryptocurrency or cash is sent.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><input class="wallet-field" id="withdrawAsset" maxlength="15" placeholder="USDT" autocomplete="off"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" class="wallet-field" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><label class="wallet-field-label" for="withdrawNetwork">Network</label><input class="wallet-field" id="withdrawNetwork" maxlength="40" placeholder="e.g. TRON TRC20"><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" maxlength="200" autocomplete="off" placeholder="Paste your receiving wallet address"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="withdrawal">Submit withdrawal request</button><p id="withdrawSubmitMessage" class="wallet-helper" role="status"></p>'],
-    convert: ['Convert', '<p class="wallet-helper">Convert between supported BIBYT wallet assets using a live public market quote. This updates internal simulated balances only.</p><label class="wallet-field-label" for="convertFromAsset">From</label><select class="wallet-field" id="convertFromAsset"><option value="">Loading balances…</option></select><label class="wallet-field-label" for="convertToAsset">To</label><select class="wallet-field" id="convertToAsset"><option value="USDT">USDT</option></select><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-quiet wallet-submit" type="button" data-wallet-quote>Preview conversion</button><div class="wallet-address-placeholder" id="convertQuote" aria-live="polite"><small>Choose assets and an amount, then preview the live quote.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-submit="convert" disabled>Confirm conversion</button><p id="convertSubmitMessage" class="wallet-helper" role="status"></p>'],
+    deposit: ['Deposit', `<p class="wallet-helper" role="status">Choose an asset and network to view the available deposit details.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-deposit-qr" id="depositQrPanel" hidden><span>SCAN TO DEPOSIT</span><img id="depositQrImage" alt="Deposit address QR code" width="200" height="200" loading="lazy"><small>Check the asset and network before sending.</small></div><div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong id="sharedDepositAddress" style="overflow-wrap:anywhere">Loading available address…</strong><button class="button button-quiet wallet-copy-address" type="button" id="copyDepositAddress" disabled>Copy address</button><small id="sharedDepositAddressNote">Use the matching asset and network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
+    withdraw: ['Withdraw', '<p class="wallet-helper">Submit a withdrawal request for administrator review. This demo flow records the request in your BIBYT ledger; external payouts are not enabled.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><input class="wallet-field" id="withdrawAsset" maxlength="15" placeholder="USDT" autocomplete="off"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" class="wallet-field" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><label class="wallet-field-label" for="withdrawNetwork">Network</label><input class="wallet-field" id="withdrawNetwork" maxlength="40" placeholder="e.g. TRON TRC20"><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" maxlength="200" autocomplete="off" placeholder="Paste your receiving wallet address"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="withdrawal">Submit withdrawal request</button><p id="withdrawSubmitMessage" class="wallet-helper" role="status"></p>'],
+    convert: ['Convert', '<p class="wallet-helper">Convert between supported BIBYT wallet assets using a live public market quote. This updates internal demo-ledger balances.</p><label class="wallet-field-label" for="convertFromAsset">From</label><select class="wallet-field" id="convertFromAsset"><option value="">Loading balances…</option></select><label class="wallet-field-label" for="convertToAsset">To</label><select class="wallet-field" id="convertToAsset"><option value="USDT">USDT</option></select><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-quiet wallet-submit" type="button" data-wallet-quote>Preview conversion</button><div class="wallet-address-placeholder" id="convertQuote" aria-live="polite"><small>Choose assets and an amount, then preview the live quote.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-submit="convert" disabled>Confirm conversion</button><p id="convertSubmitMessage" class="wallet-helper" role="status"></p>'],
     send: ['Send', '<p class="wallet-helper">Send funds to another BIBYT customer by email or account ID. External wallet transfers belong under Withdraw.</p><label class="wallet-field-label" for="sendRecipient">Recipient email or account ID</label><input class="wallet-field" id="sendRecipient" maxlength="254" autocomplete="off" placeholder="Email or account ID"><label class="wallet-field-label" for="sendAsset">Asset</label><input class="wallet-field" id="sendAsset" maxlength="15" autocomplete="off" placeholder="USDT"><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="send">Send</button><p id="sendSubmitMessage" class="wallet-helper" role="status"></p>']
   };
   root.querySelectorAll('[data-wallet-action]').forEach(button => {
@@ -310,7 +310,7 @@ export function bindWalletEvents(root, notify, getUser) {
       if (message) message.textContent = "Submitting your request securely…";
       try {
         const result = await walletApi("/wallet/withdrawal-requests", getUser?.(), { method: "POST", body: JSON.stringify({ asset, amount, network, destinationAddress }) });
-        if (message) message.textContent = "Withdrawal request submitted. Status: pending admin approval. This is an internal BIBYT simulation; no real payout will be sent.";
+        if (message) message.textContent = "Withdrawal request received. Status: pending administrator review. Your request is recorded in the BIBYT ledger.";
         notify("Withdrawal request sent to BIBYT administration.");
         await loadWalletAccount(root, getUser);
       } catch (error) { if (message) message.textContent = error.message; notify(error.message); }
@@ -332,7 +332,7 @@ export function bindWalletEvents(root, notify, getUser) {
         if (message) message.textContent = 'Choose two different assets and enter a valid amount.';
         return;
       }
-      if (!window.confirm('Confirm this internal BIBYT conversion using a fresh market quote? This changes simulated wallet balances only.')) return;
+      if (!window.confirm('Confirm this BIBYT ledger conversion using a fresh market quote?')) return;
       convertButton.disabled = true;
       if (message) message.textContent = 'Getting a fresh market quote and updating your wallet…';
       try {
@@ -340,7 +340,7 @@ export function bindWalletEvents(root, notify, getUser) {
         const result = await walletApi('/wallet/conversions', getUser?.(), {
           method: 'POST', body: JSON.stringify({ fromAsset, toAsset, amount, conversionId })
         });
-        if (message) message.textContent = 'Conversion completed: ' + money(result.conversion?.fromAmount) + ' ' + fromAsset + ' → ' + money(result.conversion?.toAmount) + ' ' + toAsset + '. Internal BIBYT simulation only. Reference: ' + (result.conversion?.id || conversionId);
+        if (message) message.textContent = 'Conversion recorded: ' + money(result.conversion?.fromAmount) + ' ' + fromAsset + ' → ' + money(result.conversion?.toAmount) + ' ' + toAsset + '. BIBYT ledger reference: ' + (result.conversion?.id || conversionId);
         notify('BIBYT conversion completed.');
         await loadWalletAccount(root, getUser);
         await loadConversionForm(content, getUser);
@@ -360,7 +360,7 @@ export function bindWalletEvents(root, notify, getUser) {
         if (message) message.textContent = 'Enter the recipient, asset and a valid amount.';
         return;
       }
-      if (!window.confirm('Confirm this internal BIBYT transfer? The transfer cannot be reversed after completion.')) return;
+      if (!window.confirm('Confirm this BIBYT ledger transfer? Completed transfers cannot be reversed.')) return;
       sendButton.disabled = true;
       if (message) message.textContent = 'Verifying recipient and available balance…';
       try {
@@ -369,7 +369,7 @@ export function bindWalletEvents(root, notify, getUser) {
         const result = await walletApi('/wallet/internal-transfers', getUser?.(), {
           method: 'POST', body: JSON.stringify({ recipient, asset, amount, transferId })
         });
-        if (message) message.textContent = 'Successfully sent within BIBYT simulated balances. No blockchain transfer occurred. Reference: ' + (result.transfer?.id || transferId);
+        if (message) message.textContent = 'Transfer recorded in the BIBYT ledger. No blockchain transaction was created. Reference: ' + (result.transfer?.id || transferId);
         notify('BIBYT transfer completed.');
         sendButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
         await loadWalletAccount(root, getUser);
@@ -398,7 +398,7 @@ export function bindWalletEvents(root, notify, getUser) {
       const result = await walletApi('/wallet/deposit-requests', getUser?.(), {
         method: 'POST', body: JSON.stringify({ asset, network, amount, txid })
       });
-      if (message) message.textContent = 'Transaction submitted. Status: ' + (result.request?.chainStatus || result.request?.status || 'pending') + '. Wallet credit requires administrator approval.';
+      if (message) message.textContent = 'Transaction submitted. Status: ' + (result.request?.chainStatus || result.request?.status || 'pending') + '. Administrator review is required before wallet credit.';
       notify('Deposit transaction submitted for verification.');
       await loadWalletAccount(root, getUser);
     } catch (error) {
