@@ -211,3 +211,53 @@ export function bindWalletEvents(root, notify, getUser) {
   });
   if (root.classList.contains('visible')) loadWalletAccount(root, getUser);
 }
+
+export async function bindHomeDepositQr(content, notify = () => {}) {
+  const assetSelect = content.querySelector('#homeDepositAsset');
+  const networkSelect = content.querySelector('#homeDepositNetwork');
+  const addressNode = content.querySelector('#homeSharedDepositAddress');
+  const noteNode = content.querySelector('#homeDepositAddressNote');
+  const qrPanel = content.querySelector('#homeDepositQrPanel');
+  const qrImage = content.querySelector('#homeDepositQrImage');
+  const copyButton = content.querySelector('#homeCopyDepositAddress');
+  if (!assetSelect || !networkSelect || !addressNode || !qrPanel || !qrImage) return;
+  try {
+    const response = await fetch(API_BASE + '/wallet/deposit-addresses', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok || result.success !== true) throw new Error(result.error || 'Address service unavailable');
+    const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
+    const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
+    assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
+    const updateAddress = () => {
+      const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
+      addressNode.textContent = match?.address || 'No address configured';
+      const canShowQr = Boolean(match?.address && match?.verificationAvailable);
+      qrPanel.hidden = !canShowQr;
+      qrImage.removeAttribute('src');
+      if (canShowQr) {
+        qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(match.address);
+        qrImage.alt = 'QR code for ' + assetSelect.value + ' on ' + networkSelect.value;
+      }
+      if (copyButton) copyButton.disabled = !match?.address;
+      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? 'Verified receiving route. Send only this asset on this exact network. Blockchain verification and administrator approval are required.' : 'Address listed, but automatic blockchain verification is unavailable. Do not send funds.') : 'No address is configured for this asset and network. Do not send funds.';
+    };
+    const updateNetworks = () => {
+      const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">No networks available</option>';
+      updateAddress();
+    };
+    assetSelect.addEventListener('change', updateNetworks);
+    networkSelect.addEventListener('change', updateAddress);
+    copyButton?.addEventListener('click', async () => {
+      const address = addressNode.textContent;
+      if (!address || address === 'No address configured') return;
+      try { await navigator.clipboard.writeText(address); notify('Deposit address copied.'); }
+      catch { notify('Copy is unavailable. Please select and copy the address.'); }
+    });
+    updateNetworks();
+  } catch (error) {
+    addressNode.textContent = 'Address service unavailable';
+    qrPanel.hidden = true;
+    if (noteNode) noteNode.textContent = error.message + ' Do not send funds until a verified address is displayed.';
+  }
+}
