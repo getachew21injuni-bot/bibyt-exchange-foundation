@@ -45,7 +45,7 @@ export function renderWalletView() {
   return `
     <div class="wallet-dashboard">
       <div class="wallet-overview">
-        <div><span class="eyebrow">USDT WALLET BALANCE</span><div class="wallet-total" id="walletTotal">— <small>USDT</small></div><p>Server-saved account balance</p></div>
+        <div><span class="eyebrow">USDT WALLET BALANCE</span><div class="wallet-total" id="walletTotal">— <small>USDT</small></div><p>Account balance</p></div>
         <div class="wallet-overview-mark">B</div>
       </div>
       <div class="wallet-quick-actions" aria-label="Wallet actions">
@@ -139,7 +139,7 @@ async function loadWalletAccount(root, getUser) {
         return '<div class="wallet-history-row"><span>' + escapeHtml(item.type || 'wallet') + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(item.displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
       }).join('') : '<div class="wallet-history-empty">No transaction records to display.</div>';
     }
-    if (notice) notice.textContent = 'Your wallet information is loaded from the BIBYT server account.';
+    if (notice) notice.textContent = 'Your wallet details are up to date.';
   } catch (error) {
     if (holdings) holdings.innerHTML = '<p class="wallet-helper">' + escapeHtml(error.message) + '</p>';
     if (history) history.innerHTML = '<p class="wallet-helper">Account activity could not be loaded.</p>';
