@@ -111,6 +111,20 @@ async function loadSharedDepositAddress(content) {
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
       addressNode.textContent = match?.address || 'No address configured';
+      const qrImage = content.querySelector('#depositQrImage');
+      const qrPanel = content.querySelector('#depositQrPanel');
+      const copyButton = content.querySelector('#copyDepositAddress');
+      if (qrImage && qrPanel) {
+        const canShowQr = Boolean(match?.address && match?.verificationAvailable);
+        qrPanel.hidden = !canShowQr;
+        qrImage.removeAttribute('src');
+        if (canShowQr) {
+          // The address is a public receiving address; no account credentials or private data are sent.
+          qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(match.address);
+          qrImage.alt = 'QR code for ' + assetSelect.value + ' on ' + networkSelect.value;
+        }
+      }
+      if (copyButton) copyButton.disabled = !match?.address;
       const submitButton = content.querySelector('#depositSubmitButton');
       if (submitButton) {
         submitButton.disabled = !match?.verificationAvailable;
@@ -137,7 +151,7 @@ export function bindWalletEvents(root, notify, getUser) {
   const title = root.querySelector('#walletActionTitle');
   const content = root.querySelector('#walletActionContent');
   const actions = {
-    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network, send the funds to the shared address, then submit the transaction ID.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><small id="sharedDepositAddressNote">Only send the selected asset on the matching network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
+    deposit: ['Deposit', `<p class="wallet-helper">Select an asset and network, send the funds to the shared address, then submit the transaction ID.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-address-placeholder"><span>SHARED DEPOSIT ADDRESS</span><strong id="sharedDepositAddress">Loading available address…</strong><button class="button button-quiet wallet-copy-address" type="button" id="copyDepositAddress" disabled>Copy address</button><small id="sharedDepositAddressNote">Only send the selected asset on the matching network.</small></div><div class="wallet-deposit-qr" id="depositQrPanel" hidden><span>SCAN TO DEPOSIT</span><img id="depositQrImage" alt="Deposit address QR code" width="200" height="200" loading="lazy"><small>Confirm the asset and network in your wallet before sending.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
     withdraw: ['Withdraw', '<p class="wallet-helper">Withdrawals are not enabled yet. A secure administrator-controlled payout service must be connected before funds can leave a wallet.</p><button class="button button-primary wallet-submit" type="button" disabled>Withdrawal unavailable</button>'],
     convert: ['Convert', '<p class="wallet-helper">Conversion is not enabled yet. It requires server-side quotes, balance checks and atomic ledger settlement.</p><button class="button button-primary wallet-submit" type="button" disabled>Conversion unavailable</button>'],
     send: ['Send', '<p class="wallet-helper">Transfers are not enabled yet. They require verified recipients, server-side balance checks and ledger settlement.</p><button class="button button-primary wallet-submit" type="button" disabled>Send unavailable</button>']
@@ -156,6 +170,18 @@ export function bindWalletEvents(root, notify, getUser) {
     });
   });
   root.addEventListener('click', async event => {
+    const copyButton = event.target.closest('#copyDepositAddress');
+    if (copyButton) {
+      const address = content.querySelector('#sharedDepositAddress')?.textContent || '';
+      if (!address || address === 'No address configured' || address === 'Address service unavailable') return;
+      try {
+        await navigator.clipboard.writeText(address);
+        notify('Deposit address copied.');
+      } catch {
+        notify('Copy is unavailable on this browser. Please select and copy the address.');
+      }
+      return;
+    }
     const button = event.target.closest('[data-wallet-submit="deposit"]');
     if (!button) return;
     const asset = content.querySelector('#depositAsset')?.value || '';
@@ -184,4 +210,54 @@ export function bindWalletEvents(root, notify, getUser) {
     }
   });
   if (root.classList.contains('visible')) loadWalletAccount(root, getUser);
+}
+
+export async function bindHomeDepositQr(content, notify = () => {}) {
+  const assetSelect = content.querySelector('#homeDepositAsset');
+  const networkSelect = content.querySelector('#homeDepositNetwork');
+  const addressNode = content.querySelector('#homeSharedDepositAddress');
+  const noteNode = content.querySelector('#homeDepositAddressNote');
+  const qrPanel = content.querySelector('#homeDepositQrPanel');
+  const qrImage = content.querySelector('#homeDepositQrImage');
+  const copyButton = content.querySelector('#homeCopyDepositAddress');
+  if (!assetSelect || !networkSelect || !addressNode || !qrPanel || !qrImage) return;
+  try {
+    const response = await fetch(API_BASE + '/wallet/deposit-addresses', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok || result.success !== true) throw new Error(result.error || 'Address service unavailable');
+    const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
+    const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
+    assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
+    const updateAddress = () => {
+      const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
+      addressNode.textContent = match?.address || 'No address configured';
+      const canShowQr = Boolean(match?.address && match?.verificationAvailable);
+      qrPanel.hidden = !canShowQr;
+      qrImage.removeAttribute('src');
+      if (canShowQr) {
+        qrImage.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=' + encodeURIComponent(match.address);
+        qrImage.alt = 'QR code for ' + assetSelect.value + ' on ' + networkSelect.value;
+      }
+      if (copyButton) copyButton.disabled = !match?.address;
+      if (noteNode) noteNode.textContent = match ? (match.verificationAvailable ? 'Verified receiving route. Send only this asset on this exact network. Blockchain verification and administrator approval are required.' : 'Address listed, but automatic blockchain verification is unavailable. Do not send funds.') : 'No address is configured for this asset and network. Do not send funds.';
+    };
+    const updateNetworks = () => {
+      const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">No networks available</option>';
+      updateAddress();
+    };
+    assetSelect.addEventListener('change', updateNetworks);
+    networkSelect.addEventListener('change', updateAddress);
+    copyButton?.addEventListener('click', async () => {
+      const address = addressNode.textContent;
+      if (!address || address === 'No address configured') return;
+      try { await navigator.clipboard.writeText(address); notify('Deposit address copied.'); }
+      catch { notify('Copy is unavailable. Please select and copy the address.'); }
+    });
+    updateNetworks();
+  } catch (error) {
+    addressNode.textContent = 'Address service unavailable';
+    qrPanel.hidden = true;
+    if (noteNode) noteNode.textContent = error.message + ' Do not send funds until a verified address is displayed.';
+  }
 }

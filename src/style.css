@@ -1429,3 +1429,13 @@ html,body{background:#0b0e11;color:#eaecef}
   #page-explore .browser-coin-identity strong{font-size:13px}
   #page-explore .browser-coin-identity small{font-size:10px}
 }
+
+
+/* Deposit QR: show one clean, scannable code for the selected verified address. */
+.wallet-copy-address{align-self:flex-start;margin-top:5px;padding:7px 11px;font-size:10px}
+.wallet-copy-address:disabled{opacity:.45;cursor:not-allowed}
+.wallet-deposit-qr{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:14px;padding:16px;border:1px solid rgba(240,185,11,.28);border-radius:10px;background:#fff;color:#20242b;text-align:center}
+.wallet-deposit-qr[hidden]{display:none}
+.wallet-deposit-qr>span{font-size:9px;font-weight:800;letter-spacing:1px;color:#70520b}
+.wallet-deposit-qr img{display:block;width:200px;height:200px;max-width:100%;padding:7px;border-radius:8px;background:#fff;object-fit:contain}
+.wallet-deposit-qr small{max-width:280px;font-size:9px;line-height:1.5;color:#505762}
