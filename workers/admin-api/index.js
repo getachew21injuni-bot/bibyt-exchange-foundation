@@ -756,6 +756,12 @@ async function signedKycUrl(env,path) {
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/internal-transfers" && request.method === "GET") {
+    const items = await listDocuments(env, "walletTransfers", 500);
+    return { success: true, items: items
+      .filter(item => item.type === "internal_transfer")
+      .sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
   if (path === "/admin/wallet-adjustments" && request.method === "POST") {
     const body = await readBody(request);
     const uid = String(body.uid || "").trim();
