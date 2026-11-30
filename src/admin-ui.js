@@ -17,7 +17,7 @@ const sections = [
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
   { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', description: 'Trading limits and risk controls will be connected here.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
-  { id: 'wallets', label: 'Wallets', icon: '', title: 'Customer Wallets', endpoint: '/admin/wallets', description: 'View customer wallet balances.' },
+  { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
   { id: 'settings', label: 'Settings', icon: '', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
   { id: 'ledger', label: 'Trade Ledger', icon: '', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
@@ -102,6 +102,20 @@ function depositAddressesMarkup(items = []) {
   const rows = items.map(item => `<tr><td>${esc(item.asset)}</td><td>${esc(item.network)}</td><td><code>${esc(item.address)}</code></td><td>${item.enabled ? 'Active' : 'Disabled'}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
   return `<section class="admin-notification-composer"><h3>Add or update a shared deposit address</h3><form data-deposit-address><label>Asset symbol<input name="asset" required maxlength="15" pattern="[A-Za-z0-9]{2,15}" placeholder="e.g. BTC, USDT, SOL"></label><label>Network name<input name="network" required maxlength="40" placeholder="e.g. Bitcoin, Solana, Ethereum (ERC20)"></label><label>Public wallet address<input name="address" required maxlength="200" autocomplete="off" placeholder="Paste the public deposit address"></label><label><input type="checkbox" name="enabled" checked> Make this address visible to customers</label><button class="admin-action-button" type="submit">Save shared address</button><small>Use the exact asset symbol and network supported by the receiving wallet. You can add multiple networks for each coin. Confirm ownership, chain and address independently before enabling; this form does not verify chain compatibility.</small></form></section><h3>Configured deposit addresses</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Network</th><th>Address</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No shared deposit addresses configured.</td></tr>'}</tbody></table></div>`;
 }
+function walletManagementMarkup(items = [], users = [], ledger = []) {
+  const options = users.map(user => '<option value="' + esc(user.uid) + '">' + esc(user.displayName || user.email || user.uid) + ' · ' + esc(user.email || user.uid) + '</option>').join('');
+  const rows = items.map(item => '<tr><td><small>' + esc(item.uid) + '</small></td><td>' + esc(item.email || '—') + '</td><td><strong>' + esc(item.asset || item.coin || '—') + '</strong></td><td>' + fmt(item.balance ?? 0) + '</td><td>' + fmt(item.reserved ?? 0) + '</td><td>' + fmt(Number(item.balance || 0) - Number(item.reserved || 0)) + '</td><td>' + date(item.updatedAt) + '</td></tr>').join('');
+  const history = ledger.slice(0,100).map(item => '<tr><td>' + date(item.createdAt) + '</td><td><small>' + esc(item.uid) + '</small></td><td>' + esc(item.type) + '</td><td>' + fmt(item.amount) + ' ' + esc(item.asset) + '</td><td>' + esc(item.reason || item.txid || item.requestId || '—') + '</td><td>' + esc(item.createdBy || '—') + '</td></tr>').join('');
+  return '<section class="admin-notification-composer"><h3>Adjust customer balance</h3><form data-wallet-adjustment>' +
+    '<label>Customer<select name="uid" required><option value="">Choose customer</option>' + options + '</select></label>' +
+    '<label>Asset<input name="asset" maxlength="15" pattern="[A-Za-z0-9]{2,15}" required placeholder="USDT"></label>' +
+    '<label>Action<select name="operation" required><option value="credit">Credit</option><option value="debit">Debit</option></select></label>' +
+    '<label>Amount<input name="amount" type="number" min="0.00000001" step="0.00000001" required placeholder="0.00"></label>' +
+    '<label>Reason<input name="reason" maxlength="240" required placeholder="Reason for this adjustment"></label>' +
+    '<button class="admin-action-button" type="submit">Review adjustment</button><small>Atomic server-side balance update, wallet ledger and administrator audit record. Reserved funds cannot be debited.</small></form></section>' +
+    '<h3>Customer balances</h3>' + (rows ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>UID</th><th>Email</th><th>Asset</th><th>Balance</th><th>Reserved</th><th>Available</th><th>Updated</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="wallet-helper">No wallet records found.</p>') +
+    '<h3>Wallet ledger · latest 100</h3>' + (history ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Time</th><th>Customer UID</th><th>Entry</th><th>Amount</th><th>Reason / transaction</th><th>Actor</th></tr></thead><tbody>' + history + '</tbody></table></div>' : '<p class="wallet-helper">No ledger entries found.</p>');
+}
 function placeholderMarkup(section) {
   return `<section class="bibyt-admin-placeholder"> <span class="eyebrow">ADMIN</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Not connected yet</div><p class="bibyt-admin-placeholder-note">This section is not connected to customer records or account actions.</p></section>`;
 }
@@ -153,6 +167,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       else if (section.id === 'assets') panel.innerHTML = assetsMarkup(result.items || []);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
+      else if (section.id === 'wallets') panel.innerHTML = walletManagementMarkup(result.items || [], result.users || [], result.ledger || []);
       else {
         let items = result.items || [];
         if (section.requestType) items = items.filter(item => item.type === section.requestType);
