@@ -398,6 +398,169 @@ async function handleWalletUser(request, env, url, claims) {
     }).catch(() => null);
     return { success: true, request: { id: requestId, ...record } };
   }
+  if (path === "/wallet/internal-transfers" && request.method === "POST") {
+    const body = await readBody(request);
+    const recipientInput = String(body.recipient || body.recipientEmail || body.recipientUid || "").trim();
+    const asset = String(body.asset || "").trim().toUpperCase();
+    const amountText = String(body.amount ?? "").trim();
+    const transferId = String(body.transferId || "").trim();
+    if (!recipientInput || recipientInput.length > 254) throw new Error("Enter the recipient's BIBYT email or account ID.");
+    if (!/^[A-Z0-9]{2,15}$/.test(asset)) throw new Error("Choose a valid asset.");
+    if (!/^[A-Za-z0-9_-]{16,80}$/.test(transferId)) throw new Error("Invalid transfer reference. Please try again.");
+    const decimals = asset === "USDT" ? 6 : 8;
+    const amountUnits = decimalAmountToUnits(amountText, decimals);
+    if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
+
+    const transferDocId = "tr_" + transferId;
+    const normalizedInput = recipientInput.toLowerCase();
+    const matchesTransferRequest = record => {
+      try {
+        return record?.senderUid === claims.sub &&
+          String(record.asset || "").toUpperCase() === asset &&
+          decimalAmountToUnits(String(record.amount ?? ""), decimals) === amountUnits &&
+          (record.recipientUid === recipientInput ||
+            String(record.recipientEmail || "").trim().toLowerCase() === normalizedInput);
+      } catch { return false; }
+    };
+    const prior = await getDocument(env, "walletTransfers", transferDocId);
+    if (prior) {
+      if (!matchesTransferRequest(prior)) {
+        const e = new Error("Transfer reference is already used for a different request. Refresh the form before sending."); e.status = 409; throw e;
+      }
+      return { success: true, transfer: { id: transferDocId, ...prior }, alreadyProcessed: true };
+    }
+
+    const lookupToken = await getGoogleAccessToken(env);
+    const lookupBody = recipientInput.includes("@")
+      ? { email: [recipientInput] }
+      : { localId: [recipientInput] };
+    const lookupResponse = await fetch(IDENTITY_ROOT + "/accounts:lookup", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + lookupToken, "Content-Type": "application/json" },
+      body: JSON.stringify(lookupBody)
+    });
+    const lookupData = await lookupResponse.json().catch(() => ({}));
+    if (!lookupResponse.ok) throw new Error(lookupData.error?.message || "Firebase customer lookup failed.");
+    const matches = (lookupData.users || []).map(user => ({
+      uid: user.localId, email: user.email || null, disabled: user.disabled === true
+    }));
+    if (matches.length !== 1 || matches[0].disabled) {
+      const e = new Error("No active BIBYT customer matches that email or account ID."); e.status = 404; throw e;
+    }
+    const recipient = matches[0];
+    if (recipient.uid === claims.sub) { const e = new Error("You cannot send funds to your own account."); e.status = 409; throw e; }
+    // An active Firebase Auth account alone is not sufficient: the recipient
+    // must also have a BIBYT customer profile before a wallet can be credited.
+    const recipientProfile = await getDocument(env, "users", recipient.uid);
+    if (!recipientProfile) {
+      const e = new Error("That account is not registered as a BIBYT customer. No funds were moved.");
+      e.status = 404; throw e;
+    }
+
+    const [senderWallets, recipientWallets] = await Promise.all([
+      queryDocuments(env, "wallets", "uid", claims.sub, 100),
+      queryDocuments(env, "wallets", "uid", recipient.uid, 100)
+    ]);
+    const senderMatches = senderWallets.filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
+    const recipientMatches = recipientWallets.filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
+    if (senderMatches.length !== 1) {
+      const e = new Error(senderMatches.length ? "Your wallet records need reconciliation before sending." : "You do not have a wallet for this asset."); e.status = 409; throw e;
+    }
+    if (recipientMatches.length > 1) { const e = new Error("The recipient's wallet records need reconciliation. No funds were moved."); e.status = 409; throw e; }
+    const senderWallet = senderMatches[0], recipientWallet = recipientMatches[0] || null;
+    if ([senderWallet, recipientWallet].filter(Boolean).some(wallet => wallet.available !== undefined || wallet.total !== undefined)) {
+      const e = new Error("A wallet uses legacy balance fields and must be reconciled before transfers."); e.status = 409; throw e;
+    }
+    const senderBalance = decimalAmountToUnits(String(senderWallet.balance ?? "0"), decimals);
+    const senderReserved = decimalAmountToUnits(String(senderWallet.reserved ?? "0"), decimals);
+    if (senderBalance - senderReserved < amountUnits) { const e = new Error("Insufficient available balance."); e.status = 409; throw e; }
+
+    const recipientBalance = decimalAmountToUnits(String(recipientWallet?.balance ?? "0"), decimals);
+    const recipientReserved = decimalAmountToUnits(String(recipientWallet?.reserved ?? "0"), decimals);
+    if (recipientReserved > recipientBalance) {
+      const e = new Error("The recipient's reserved balance exceeds the recorded balance. No funds were moved; wallet reconciliation is required.");
+      e.status = 409; throw e;
+    }
+    const senderNext = senderBalance - amountUnits;
+    const recipientNext = recipientBalance + amountUnits;
+    if (senderNext > BigInt(Number.MAX_SAFE_INTEGER) || recipientNext > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
+    const now = new Date().toISOString();
+    const amount = Number(amountUnits) / (10 ** decimals);
+    const senderBalanceAfter = Number(senderNext) / (10 ** decimals);
+    const recipientBalanceAfter = Number(recipientNext) / (10 ** decimals);
+    const recipientWalletId = recipientWallet?.id || recipient.uid + "_" + asset;
+    const transfer = {
+      senderUid: claims.sub, senderEmail: claims.email || null,
+      recipientUid: recipient.uid, recipientEmail: recipient.email || null,
+      asset, amount, status: "completed", type: "internal_transfer",
+      senderBalanceAfter, recipientBalanceAfter, createdAt: now, updatedAt: now
+    };
+    const senderLedger = {
+      uid: claims.sub, walletId: senderWallet.id, type: "internal_transfer_sent",
+      asset, amount, signedAmount: -amount, balanceAfter: senderBalanceAfter,
+      transferId: transferDocId, counterpartyUid: recipient.uid,
+      counterpartyEmail: recipient.email || null, status: "completed", createdAt: now
+    };
+    const recipientLedger = {
+      uid: recipient.uid, walletId: recipientWalletId, type: "internal_transfer_received",
+      asset, amount, signedAmount: amount, balanceAfter: recipientBalanceAfter,
+      transferId: transferDocId, counterpartyUid: claims.sub,
+      counterpartyEmail: claims.email || null, status: "completed", createdAt: now
+    };
+    const writes = [
+      updateFirestoreWrite("wallets", senderWallet.id, {
+        uid: claims.sub, asset, balance: senderBalanceAfter,
+        reserved: Number(senderReserved) / (10 ** decimals), updatedAt: now
+      }, senderWallet._updateTime),
+      recipientWallet
+        ? updateFirestoreWrite("wallets", recipientWallet.id, {
+            uid: recipient.uid, asset, balance: recipientBalanceAfter,
+            reserved: Number(recipientReserved) / (10 ** decimals), updatedAt: now
+          }, recipientWallet._updateTime)
+        : createFirestoreWrite("wallets", recipientWalletId, {
+            uid: recipient.uid, asset, balance: recipientBalanceAfter, reserved: 0, updatedAt: now
+          }),
+      createFirestoreWrite("walletTransfers", transferDocId, transfer),
+      createFirestoreWrite("walletLedger", transferDocId + "_s", senderLedger),
+      createFirestoreWrite("walletLedger", transferDocId + "_r", recipientLedger),
+      createFirestoreWrite("notifications", crypto.randomUUID(), {
+        uid: claims.sub, title: "Transfer sent", body: amountText + " " + asset + " sent to " + (recipient.email || "a BIBYT customer") + ".",
+        message: "Your internal transfer was completed.", type: "wallet", read: false, relatedId: transferDocId, createdAt: now
+      }),
+      createFirestoreWrite("notifications", crypto.randomUUID(), {
+        uid: recipient.uid, title: "Funds received", body: amountText + " " + asset + " received from " + (claims.email || "a BIBYT customer") + ".",
+        message: "An internal BIBYT transfer was credited to your wallet.", type: "wallet", read: false, relatedId: transferDocId, createdAt: now
+      }),
+      createFirestoreWrite("userActivity", crypto.randomUUID(), {
+        uid: claims.sub, type: "internal_transfer_sent", description: "Internal BIBYT transfer sent",
+        details: { transferId: transferDocId, recipientUid: recipient.uid, asset, amount }, createdAt: now
+      }),
+      createFirestoreWrite("userActivity", crypto.randomUUID(), {
+        uid: recipient.uid, type: "internal_transfer_received", description: "Internal BIBYT transfer received",
+        details: { transferId: transferDocId, senderUid: claims.sub, asset, amount }, createdAt: now
+      }),
+      createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+        actorUid: claims.sub, action: "wallet.internal_transfer_completed", targetId: transferDocId,
+        details: { senderUid: claims.sub, recipientUid: recipient.uid, asset, amount }, createdAt: now
+      })
+    ];
+    try {
+      await commitFirestoreWrites(env, writes);
+    } catch (error) {
+      const committed = await getDocument(env, "walletTransfers", transferDocId).catch(() => null);
+      if (committed) {
+        if (matchesTransferRequest(committed)) return { success: true, transfer: { id: transferDocId, ...committed }, alreadyProcessed: true };
+        const conflict = new Error("Transfer reference is already used for a different request. No additional funds were moved.");
+        conflict.status = 409; throw conflict;
+      }
+      if (error.status === 409 || error.status === 412) {
+        const conflict = new Error("A wallet changed while this transfer was being processed. Refresh your wallet and try again.");
+        conflict.status = 409; throw conflict;
+      }
+      throw error;
+    }
+    return { success: true, transfer: { id: transferDocId, ...transfer } };
+  }
   if (path === "/wallet/withdrawal-requests" && request.method === "POST") {
     const body = await readBody(request);
     const asset = String(body.asset || "").trim().toUpperCase();
@@ -639,6 +802,12 @@ async function signedKycUrl(env,path) {
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/internal-transfers" && request.method === "GET") {
+    const items = await listDocuments(env, "walletTransfers", 500);
+    return { success: true, items: items
+      .filter(item => item.type === "internal_transfer")
+      .sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
   if (path === "/admin/wallet-adjustments" && request.method === "POST") {
     const body = await readBody(request);
     const uid = String(body.uid || "").trim();
@@ -846,7 +1015,7 @@ async function handleAdmin(request, env, url, admin) {
   const listMatch = path.match(/^\/admin\/(users|wallets|wallet-requests|kyc-requests|support-threads|trades|trade-ledger|audit-logs)$/);
   if (listMatch && request.method === "GET") {
     const collection = ({
-      users: "users", wallets: "wallets", "wallet-requests": "walletRequests",
+      users: "users", wallets: "wallets", "wallet-requests": "walletRequests", "wallet-transfers": "walletTransfers",
       "kyc-requests": "kyc_submissions", "support-threads": "supportThreads",
       trades: "trades", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
     })[listMatch[1]];

@@ -194,7 +194,7 @@ export function bindWalletEvents(root, notify, getUser) {
     deposit: ['Deposit', `<p class="wallet-helper">Choose an asset and network. Send to the shared address, then submit the transaction ID.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-deposit-qr" id="depositQrPanel" hidden><span>SCAN TO DEPOSIT</span><img id="depositQrImage" alt="Deposit address QR code" width="200" height="200" loading="lazy"><small>Check the asset and network before sending.</small></div><div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong id="sharedDepositAddress" style="overflow-wrap:anywhere">Loading available address…</strong><button class="button button-quiet wallet-copy-address" type="button" id="copyDepositAddress" disabled>Copy address</button><small id="sharedDepositAddressNote">Use the matching asset and network.</small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
     withdraw: ['Withdraw', '<p class="wallet-helper">Submit a withdrawal for administrator review. The amount will be reserved until approved or rejected.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><input class="wallet-field" id="withdrawAsset" maxlength="15" placeholder="USDT" autocomplete="off"><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" class="wallet-field" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><label class="wallet-field-label" for="withdrawNetwork">Network</label><input class="wallet-field" id="withdrawNetwork" maxlength="40" placeholder="e.g. TRON TRC20"><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" maxlength="200" autocomplete="off" placeholder="Paste your receiving wallet address"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="withdrawal">Submit withdrawal request</button><p id="withdrawSubmitMessage" class="wallet-helper" role="status"></p>'],
     convert: ['Convert', '<p class="wallet-helper">Conversion is not available yet.</p><button class="button button-primary wallet-submit" type="button" disabled>Conversion unavailable</button>'],
-    send: ['Send', '<p class="wallet-helper">Transfers are not available yet.</p><button class="button button-primary wallet-submit" type="button" disabled>Send unavailable</button>']
+    send: ['Send', '<p class="wallet-helper">Send funds to another BIBYT customer by email or account ID. External wallet transfers belong under Withdraw.</p><label class="wallet-field-label" for="sendRecipient">Recipient email or account ID</label><input class="wallet-field" id="sendRecipient" maxlength="254" autocomplete="off" placeholder="Email or account ID"><label class="wallet-field-label" for="sendAsset">Asset</label><input class="wallet-field" id="sendAsset" maxlength="15" autocomplete="off" placeholder="USDT"><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="send">Send</button><p id="sendSubmitMessage" class="wallet-helper" role="status"></p>']
   };
   root.querySelectorAll('[data-wallet-action]').forEach(button => {
     button.setAttribute('aria-expanded', 'false');
@@ -206,6 +206,10 @@ export function bindWalletEvents(root, notify, getUser) {
       const [label, markup] = actions[button.dataset.walletAction];
       title.textContent = label;
       content.innerHTML = markup;
+      if (button.dataset.walletAction === 'send') {
+        const sendFormButton = content.querySelector('[data-wallet-submit="send"]');
+        if (sendFormButton) sendFormButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
+      }
       if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content);
     });
   });
@@ -240,6 +244,37 @@ export function bindWalletEvents(root, notify, getUser) {
         await loadWalletAccount(root, getUser);
       } catch (error) { if (message) message.textContent = error.message; notify(error.message); }
       finally { withdrawalButton.disabled = false; }
+      return;
+    }
+    const sendButton = event.target.closest('[data-wallet-submit="send"]');
+    if (sendButton) {
+      const recipient = (content.querySelector('#sendRecipient')?.value || '').trim();
+      const asset = (content.querySelector('#sendAsset')?.value || '').trim().toUpperCase();
+      const amount = content.querySelector('#sendAmount')?.value || '';
+      const message = content.querySelector('#sendSubmitMessage');
+      if (!recipient || !asset || !(Number(amount) > 0)) {
+        if (message) message.textContent = 'Enter the recipient, asset and a valid amount.';
+        return;
+      }
+      if (!window.confirm('Confirm this internal BIBYT transfer? The transfer cannot be reversed after completion.')) return;
+      sendButton.disabled = true;
+      if (message) message.textContent = 'Verifying recipient and available balance…';
+      try {
+        const transferId = sendButton.dataset.transferId || crypto.randomUUID().replace(/-/g, '');
+        sendButton.dataset.transferId = transferId;
+        const result = await walletApi('/wallet/internal-transfers', getUser?.(), {
+          method: 'POST', body: JSON.stringify({ recipient, asset, amount, transferId })
+        });
+        if (message) message.textContent = 'Transfer completed. Reference: ' + (result.transfer?.id || transferId);
+        notify('BIBYT transfer completed.');
+        sendButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
+        await loadWalletAccount(root, getUser);
+      } catch (error) {
+        if (message) message.textContent = error.message;
+        notify(error.message);
+      } finally {
+        sendButton.disabled = false;
+      }
       return;
     }
     const button = event.target.closest('[data-wallet-submit="deposit"]');
