@@ -140,9 +140,9 @@ async function setAdminSupportPresence(id, getToken, typing = false, online = tr
     });
   } catch (error) { console.warn('BIBYT admin support presence update failed:',error); }
 }
-function stopAdminSupportLive() {
+function stopAdminSupportLive(getToken) {
   clearInterval(adminSupportPresenceTimer); clearInterval(adminSupportPollTimer); clearTimeout(adminSupportTypingTimer);
-  if (activeAdminSupportThread) void setAdminSupportPresence(activeAdminSupportThread, window.__bibytGetAdminToken || (async()=>''), false, false);
+  if (activeAdminSupportThread && getToken) void setAdminSupportPresence(activeAdminSupportThread, getToken, false, false);
   adminSupportPresenceTimer=null; adminSupportPollTimer=null; adminSupportTypingTimer=null; activeAdminSupportThread=null;
 }
 function startAdminSupportLive(id, getToken, panel) {
@@ -458,7 +458,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
         startAdminSupportLive(button.dataset.id,getToken,panel);
         return;
       }
-      if (action === 'support-back') { stopAdminSupportLive(); await load(); return; }
+      if (action === 'support-back') { stopAdminSupportLive(getToken); await load(); return; }
       if (action === 'support-edit') {
         const token = await getToken();
         const response = await fetch(API + '/admin/support-threads/' + encodeURIComponent(panel.querySelector('[data-support-thread]')?.dataset.supportThread) + '/messages', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
