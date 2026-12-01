@@ -126,9 +126,51 @@ function rowsMarkup(section, items = []) {
 }
 
 
+function supportMessagesMarkup(thread, messages = []) {
+  return messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : esc(thread.customerName || 'Customer')}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('') || '<p class="wallet-helper">No messages yet.</p>';
+}
+let adminSupportPresenceTimer = null, adminSupportPollTimer = null, adminSupportTypingTimer = null, activeAdminSupportThread = null;
+async function setAdminSupportPresence(id, getToken, typing = false, online = true) {
+  if (!id) return;
+  try {
+    const token = await getToken();
+    await fetch(API + `/admin/support-threads/${encodeURIComponent(id)}/presence`, {
+      method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({typing:!!typing,online:!!online}), cache:'no-store'
+    });
+  } catch (error) { console.warn('BIBYT admin support presence update failed:',error); }
+}
+function stopAdminSupportLive() {
+  clearInterval(adminSupportPresenceTimer); clearInterval(adminSupportPollTimer); clearTimeout(adminSupportTypingTimer);
+  if (activeAdminSupportThread) void setAdminSupportPresence(activeAdminSupportThread, window.__bibytGetAdminToken || (async()=>''), false, false);
+  adminSupportPresenceTimer=null; adminSupportPollTimer=null; adminSupportTypingTimer=null; activeAdminSupportThread=null;
+}
+function startAdminSupportLive(id, getToken, panel) {
+  clearInterval(adminSupportPresenceTimer); clearInterval(adminSupportPollTimer);
+  activeAdminSupportThread=id;
+  void setAdminSupportPresence(id,getToken,false,true);
+  adminSupportPresenceTimer=setInterval(()=>setAdminSupportPresence(id,getToken,false,true),15000);
+  adminSupportPollTimer=setInterval(async()=>{
+    if(activeAdminSupportThread!==id || document.visibilityState!=='visible')return;
+    try{
+      const token=await getToken();
+      const response=await fetch(API+`/admin/support-threads/${encodeURIComponent(id)}/messages`,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      const data=await response.json();if(!response.ok||data.success!==true)return;
+      const messages=panel.querySelector('.admin-support-messages');
+      if(messages)messages.innerHTML=supportMessagesMarkup(data.thread,data.messages||[]);
+      const presence=panel.querySelector('#bibyt-admin-support-presence');
+      if(presence){
+        const online=!!data.thread?.userLastSeen&&Date.now()-Date.parse(data.thread.userLastSeen)<45000;
+        presence.textContent=data.thread?.userTyping?'Customer is typing…':online?'Customer · Online':'Customer · Offline';
+        presence.style.color=online?'#27b86a':'#8795a5';
+      }
+    }catch(error){console.warn('BIBYT admin support live refresh failed:',error);}
+  },2000);
+}
 function supportConversationMarkup(thread, messages = []) {
-  const items = messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : esc(thread.customerName || 'Customer')}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('');
-  return `<section class="admin-support-conversation" data-support-thread="${esc(thread.id)}"><div class="admin-support-conversation-head"><div><span class="eyebrow">CUSTOMER CONVERSATION</span><h3>Dear ${esc(thread.customerName || 'Customer')}</h3><small>${esc(thread.email || thread.uid)} · ${esc(thread.subject || 'Support request')} · ${esc(thread.status)}</small></div><button class="admin-action-button" data-admin-action="support-back">Back to requests</button></div><div class="admin-support-messages">${items || '<p class="wallet-helper">No messages yet.</p>'}</div><form class="admin-support-reply" data-support-reply="${esc(thread.id)}"><label>Reply to customer<textarea name="message" maxlength="4000" required placeholder="Write a clear response…"></textarea></label><button class="admin-action-button" type="submit">Send reply</button></form></section>`;
+  const online=!!thread?.userLastSeen&&Date.now()-Date.parse(thread.userLastSeen)<45000;
+  const status=thread?.userTyping?'Customer is typing…':online?'Customer · Online':'Customer · Offline';
+  return `<section class="admin-support-conversation" data-support-thread="${esc(thread.id)}"><div class="admin-support-conversation-head"><div><span class="eyebrow">CUSTOMER CONVERSATION</span><h3>Dear ${esc(thread.customerName || 'Customer')}</h3><small>${esc(thread.email || thread.uid)} · ${esc(thread.subject || 'Support request')} · ${esc(thread.status)}</small><p id="bibyt-admin-support-presence" style="font-size:12px;color:${online?'#27b86a':'#8795a5'}">${status}</p></div><button class="admin-action-button" data-admin-action="support-back">Back to requests</button></div><div class="admin-support-messages">${supportMessagesMarkup(thread,messages)}</div><form class="admin-support-reply" data-support-reply="${esc(thread.id)}"><label>Reply to customer<textarea name="message" maxlength="4000" required placeholder="Write a clear response…"></textarea></label><button class="admin-action-button" type="submit">Send reply</button><small id="bibyt-admin-typing" style="display:block;margin-top:8px;color:#8795a5">Live support connection</small></form></section>`;
 }
 function notificationComposerMarkup(items = [], users = []) {
   return `<section class="admin-notification-composer"><h3>Send a BIBYT notification</h3><form data-admin-notification><label>Audience<select name="audience"><option value="user">One customer</option><option value="all">All active customers</option></select></label><label>Choose customer<select name="uid"><option value="">Select a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Title<input name="title" maxlength="120" required placeholder="Notification title"></label><label>Message<textarea name="message" maxlength="4000" required placeholder="Write the notification for the customer inbox"></textarea></label><button class="admin-action-button" type="submit">Send notification</button><small>Broadcast sends one inbox notification to each active account. This does not send email.</small></form></section><h3>Recent notifications</h3>${rowsMarkup('notifications',items)}`;
@@ -246,6 +288,21 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   panel?.addEventListener('input', event => {
     const form = event.target.closest('[data-wallet-adjustment]');
     if (form) delete form.dataset.adjustmentId;
+  });
+  panel?.addEventListener('input', event => {
+    const area=event.target.closest('[data-support-reply] textarea[name="message"]');
+    if(!area)return;
+    const id=area.closest('[data-support-reply]')?.dataset.supportReply;
+    if(!id)return;
+    void setAdminSupportPresence(id,getToken,true,true);
+    clearTimeout(adminSupportTypingTimer);
+    adminSupportTypingTimer=setTimeout(()=>setAdminSupportPresence(id,getToken,false,true),1600);
+  });
+  panel?.addEventListener('focusout', event => {
+    if(event.target.matches('[data-support-reply] textarea[name="message"]')){
+      clearTimeout(adminSupportTypingTimer);
+      if(activeAdminSupportThread)void setAdminSupportPresence(activeAdminSupportThread,getToken,false,true);
+    }
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-wallet-adjustment]');
@@ -373,6 +430,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       const refreshed = await fetch(API + `/admin/support-threads/${encodeURIComponent(id)}/messages`, { headers:{Authorization:'Bearer '+token}, cache:'no-store' });
       const data = await refreshed.json();
       panel.innerHTML = supportConversationMarkup(data.thread, data.messages || []);
+      if(activeAdminSupportThread)void setAdminSupportPresence(activeAdminSupportThread,getToken,false,true);
       notify('Reply sent to the customer.');
     } catch (error) { notify(error.message || 'Could not send reply.'); button.disabled = false; }
   });
@@ -397,9 +455,10 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
         if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not open support conversation');
         await fetch(API + `/admin/support-threads/${encodeURIComponent(button.dataset.id)}/read`, {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
         panel.innerHTML = supportConversationMarkup(result.thread, result.messages || []);
+        startAdminSupportLive(button.dataset.id,getToken,panel);
         return;
       }
-      if (action === 'support-back') { await load(); return; }
+      if (action === 'support-back') { stopAdminSupportLive(); await load(); return; }
       if (action === 'support-edit') {
         const token = await getToken();
         const response = await fetch(API + '/admin/support-threads/' + encodeURIComponent(panel.querySelector('[data-support-thread]')?.dataset.supportThread) + '/messages', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
