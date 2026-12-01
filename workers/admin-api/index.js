@@ -1,6 +1,9 @@
 import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
 import { planCustomerOrderReservation } from "./customer-order-reservation.js";
 import { planCustomerOrderCancellation } from "./customer-order-cancellation.js";
+import { matchLimitOrder } from "./internal-matching-engine.js";
+import { calculateFillSettlement } from "./internal-order-accounting.js";
+import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -366,6 +369,162 @@ async function getWalletConversionQuote(fromAsset, toAsset, amountText) {
   }
   return { fromAsset: from, toAsset: to, fromPriceUsdt: fromPrice, toPriceUsdt: toPrice, rate, amount, toAmount, quoteAt: new Date().toISOString(), source: "Binance public spot market data" };
 }
+async function processCustomerOrderMatching(env, orderDocId) {
+  const summary = { fills: [], matchingDeferred: false };
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const incoming = await getDocument(env, "orders", orderDocId);
+    if (!incoming || incoming.executionMode !== "internal_customer_book" ||
+        !["open", "partially_filled"].includes(incoming.status) ||
+        !(Number(incoming.remainingQuantity) > 0)) break;
+    const [openOrders, partialOrders] = await Promise.all([
+      queryDocuments(env, "orders", "status", "open", 100),
+      queryDocuments(env, "orders", "status", "partially_filled", 100)
+    ]);
+    const resting = [...new Map([...openOrders, ...partialOrders]
+      .filter(item => item.id !== orderDocId && item.executionMode === "internal_customer_book")
+      .map(item => [item.id, item])).values()];
+    const candidatePlan = matchLimitOrder(incoming, resting);
+    const candidateFill = candidatePlan.fills[0];
+    if (!candidateFill) break;
+    const maker = await getDocument(env, "orders", candidateFill.makerOrderId);
+    if (!maker || maker.executionMode !== "internal_customer_book" ||
+        !["open", "partially_filled"].includes(maker.status)) continue;
+    const freshPlan = matchLimitOrder(incoming, [maker]);
+    const fill = freshPlan.fills[0];
+    if (!fill) continue;
+    const buyOrder = incoming.side === "buy" ? incoming : maker;
+    const sellOrder = incoming.side === "sell" ? incoming : maker;
+    const settlement = calculateFillSettlement({
+      buyOrder, sellOrder, quantity: fill.quantity, executionPrice: fill.price
+    });
+    const [buyerWallets, sellerWallets] = await Promise.all([
+      queryDocuments(env, "wallets", "uid", fill.buyerUid, 100),
+      queryDocuments(env, "wallets", "uid", fill.sellerUid, 100)
+    ]);
+    const walletSets = new Map([[fill.buyerUid, buyerWallets], [fill.sellerUid, sellerWallets]]);
+    const now = new Date().toISOString();
+    const walletWrites = [];
+    const walletLedgerWrites = [];
+    try {
+      for (let index = 0; index < settlement.wallets.length; index += 1) {
+        const delta = settlement.wallets[index];
+        const asset = String(delta.asset).toUpperCase();
+        const matches = (walletSets.get(delta.uid) || [])
+          .filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
+        if (matches.length > 1) {
+          const error = new Error("Duplicate customer wallets must be reconciled before this fill can settle.");
+          error.status = 409; throw error;
+        }
+        let balanceAfter, reservedAfter;
+        if (matches.length === 0) {
+          const creditUnits = decimalAmountToUnits(String(delta.balanceDelta), asset === "USDT" ? 6 : 8);
+          if (creditUnits <= 0n || decimalAmountToUnits(String(delta.reservedDelta).replace(/^-/, ""), asset === "USDT" ? 6 : 8) !== 0n) {
+            const error = new Error("A required customer wallet is missing for this settlement.");
+            error.status = 409; throw error;
+          }
+          const decimals = asset === "USDT" ? 6 : 8;
+          if (creditUnits > BigInt(Number.MAX_SAFE_INTEGER)) {
+            const error = new Error("Settlement credit exceeds the safe wallet limit.");
+            error.status = 409; throw error;
+          }
+          balanceAfter = Number(creditUnits) / (10 ** decimals);
+          reservedAfter = 0;
+          const walletId = delta.uid + "_" + asset;
+          walletWrites.push(createFirestoreWrite("wallets", walletId, {
+            uid: delta.uid, asset, balance: balanceAfter, reserved: 0, updatedAt: now
+          }));
+        } else {
+          const wallet = matches[0];
+          const planned = planCustomerFillWalletUpdate({ wallet, delta, now });
+          balanceAfter = Number(planned.balanceAfter);
+          reservedAfter = Number(planned.reservedAfter);
+          walletWrites.push(updateFirestoreWrite("wallets", wallet.id, planned.walletUpdate, planned.expectedUpdateTime));
+        }
+        const ledgerId = "fill_" + (await sha256Hex([
+          orderDocId, maker.id, String(incoming.filledQuantity || "0"),
+          String(maker.filledQuantity || "0")
+        ].join("|"))).slice(0, 40) + "_w" + index;
+        const ledger = {
+          uid: delta.uid, type: "trade_fill_settlement", asset,
+          amount: Number(delta.balanceDelta), balanceDelta: Number(delta.balanceDelta),
+          reservedDelta: Number(delta.reservedDelta), balanceAfter, reservedAfter,
+          relatedId: ledgerId.slice(0, -3), orderId: delta.uid === fill.buyerUid ? buyOrder.id : sellOrder.id,
+          status: "settled", createdAt: now
+        };
+        walletLedgerWrites.push(createFirestoreWrite("walletLedger", ledgerId, ledger));
+      }
+      const incomingUpdate = planCustomerFillOrderUpdate({ order: incoming, fillQuantity: fill.quantity, now });
+      const makerUpdate = planCustomerFillOrderUpdate({ order: maker, fillQuantity: fill.quantity, now });
+      const fillId = "fill_" + (await sha256Hex([
+        orderDocId, maker.id, String(incoming.filledQuantity || "0"),
+        String(maker.filledQuantity || "0")
+      ].join("|"))).slice(0, 40);
+      const fillRecord = {
+        makerOrderId: maker.id, takerOrderId: incoming.id,
+        makerUid: maker.uid, takerUid: incoming.uid,
+        buyerUid: fill.buyerUid, sellerUid: fill.sellerUid,
+        market: fill.market, price: fill.price, quantity: fill.quantity,
+        quoteAmount: fill.quoteAmount, status: "settled", executionMode: "internal_customer_matching",
+        createdAt: now
+      };
+      const writes = [
+        ...walletWrites,
+        updateFirestoreWrite("orders", incoming.id, incomingUpdate.updatedOrder, incomingUpdate.expectedUpdateTime),
+        updateFirestoreWrite("orders", maker.id, makerUpdate.updatedOrder, makerUpdate.expectedUpdateTime),
+        createFirestoreWrite("tradeFills", fillId, fillRecord),
+        ...walletLedgerWrites,
+        createFirestoreWrite("tradeLedger", fillId, {
+          type: "customer_trade_settlement", fillId, ...fillRecord, createdAt: now
+        }),
+        createFirestoreWrite("userActivity", crypto.randomUUID(), {
+          uid: fill.buyerUid, type: "trade_fill_bought", description: "Customer limit order filled",
+          details: { fillId, market: fill.market, quantity: fill.quantity, price: fill.price, quoteAmount: fill.quoteAmount },
+          createdAt: now
+        }),
+        createFirestoreWrite("userActivity", crypto.randomUUID(), {
+          uid: fill.sellerUid, type: "trade_fill_sold", description: "Customer limit order filled",
+          details: { fillId, market: fill.market, quantity: fill.quantity, price: fill.price, quoteAmount: fill.quoteAmount },
+          createdAt: now
+        }),
+        createFirestoreWrite("notifications", crypto.randomUUID(), {
+          uid: fill.buyerUid, title: "Buy order filled",
+          body: fill.quantity + " " + fill.market.split("/")[0] + " purchased at " + fill.price + " USDT.",
+          message: "Your customer-to-customer limit order has settled.", type: "trade",
+          read: false, relatedId: fillId, createdAt: now
+        }),
+        createFirestoreWrite("notifications", crypto.randomUUID(), {
+          uid: fill.sellerUid, title: "Sell order filled",
+          body: fill.quantity + " " + fill.market.split("/")[0] + " sold at " + fill.price + " USDT.",
+          message: "Your customer-to-customer limit order has settled.", type: "trade",
+          read: false, relatedId: fillId, createdAt: now
+        }),
+        createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+          actorUid: "system", action: "trade.customer_fill_settled", targetId: fillId,
+          details: { buyerUid: fill.buyerUid, sellerUid: fill.sellerUid, market: fill.market, quantity: fill.quantity, price: fill.price },
+          createdAt: now
+        })
+      ];
+      await commitFirestoreWrites(env, writes);
+      summary.fills.push({ id: fillId, ...fillRecord });
+    } catch (error) {
+      if (error.status === 409 || error.status === 412) {
+        summary.matchingDeferred = true;
+        summary.reason = "A customer order or wallet changed during matching; the open orders remain protected.";
+        break;
+      }
+      throw error;
+    }
+  }
+  const latest = await getDocument(env, "orders", orderDocId);
+  summary.order = latest;
+  if (latest && ["open", "partially_filled"].includes(latest.status) &&
+      Number(latest.remainingQuantity) > 0 && summary.fills.length >= 10) {
+    summary.matchingDeferred = true;
+    summary.reason = "Additional eligible customer orders remain for the next matching cycle.";
+  }
+  return summary;
+}
+
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
@@ -388,7 +547,12 @@ async function handleWalletUser(request, env, url, claims) {
         const conflict = new Error("This order reference is already used for a different request. No new reservation was made.");
         conflict.status = 409; throw conflict;
       }
-      return { success: true, order: { id: orderDocId, ...prior }, alreadyProcessed: true };
+      const matching = await processCustomerOrderMatching(env, orderDocId);
+      return {
+        success: true, order: { id: orderDocId, ...(matching.order || prior) },
+        fills: matching.fills, matchingDeferred: matching.matchingDeferred === true,
+        alreadyProcessed: true
+      };
     }
     const reservationAsset = order.side === "buy" ? "USDT" : order.baseAsset;
     const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
@@ -445,7 +609,14 @@ async function handleWalletUser(request, env, url, claims) {
     } catch (error) {
       const committed = await getDocument(env, "orders", orderDocId).catch(() => null);
       if (committed) {
-        if (matchesRequest(committed)) return { success: true, order: { id: orderDocId, ...committed }, alreadyProcessed: true };
+        if (matchesRequest(committed)) {
+          const matching = await processCustomerOrderMatching(env, orderDocId);
+          return {
+            success: true, order: { id: orderDocId, ...(matching.order || committed) },
+            fills: matching.fills, matchingDeferred: matching.matchingDeferred === true,
+            alreadyProcessed: true
+          };
+        }
         const conflict = new Error("This order reference is already used. No additional reservation was made.");
         conflict.status = 409; throw conflict;
       }
@@ -455,7 +626,11 @@ async function handleWalletUser(request, env, url, claims) {
       }
       throw error;
     }
-    return { success: true, order: { id: orderDocId, ...record } };
+    const matching = await processCustomerOrderMatching(env, orderDocId);
+    return {
+      success: true, order: { id: orderDocId, ...(matching.order || record) },
+      fills: matching.fills, matchingDeferred: matching.matchingDeferred === true
+    };
   }
   if (path === "/wallet/orders/cancel" && request.method === "POST") {
     const body = await readBody(request);
