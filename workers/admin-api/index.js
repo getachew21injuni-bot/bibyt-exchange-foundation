@@ -1381,6 +1381,14 @@ async function signedKycUrl(env,path) {
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/trades" && request.method === "GET") {
+    const items = await listDocuments(env, "trades", 1000);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
+  if (path === "/admin/trade-ledger" && request.method === "GET") {
+    const items = await listDocuments(env, "tradeLedger", 1000);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
   if (path === "/admin/orders" && request.method === "GET") {
     const items = await listDocuments(env, "orders", 1000);
     return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };

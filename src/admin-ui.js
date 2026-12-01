@@ -13,9 +13,11 @@ const sections = [
   { id: 'withdrawals', label: 'Withdrawals', icon: '', title: 'Withdrawal Requests', endpoint: '/admin/wallet-requests', requestType: 'withdrawal', description: 'Review withdrawals.' },
   { id: 'transfers', label: 'Internal Transfers', icon: '', title: 'Internal Transfers', endpoint: '/admin/internal-transfers', description: 'Review completed customer-to-customer wallet transfers.' },
   { id: 'addresses', label: 'Addresses', icon: '', title: 'Shared Deposit Addresses', endpoint: '/admin/deposit-addresses', description: 'Manage shared deposit addresses.' },
-  { id: 'trades', label: 'Trades', icon: '', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review trade activity.' },
+  { id: 'trades', label: 'Trades', icon: '', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review recorded trade activity.' },
+  { id: 'orders', label: 'Orders', icon: '', title: 'Customer Orders', endpoint: '/admin/orders', description: 'Review customer limit orders, remaining quantities and reserved assets.' },
+  { id: 'trade-fills', label: 'Trade Fills', icon: '', title: 'Customer Trade Fills', endpoint: '/admin/trade-fills', description: 'Review completed customer-to-customer matches and settlement records.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure BIBYT trade workspace limits. This does not execute exchange orders.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure customer order limits and workspace access. Worker execution switches remain separate.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
@@ -74,14 +76,14 @@ function tradeControlsMarkup(controls = {}) {
   return `<section class="admin-notification-composer">
     <h3>Trade workspace controls</h3>
     <form data-trade-controls>
-      <label><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Enable customer trade planning workspace</label>
-      <label>Minimum planning amount (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
-      <label>Maximum planning amount (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
+      <label><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Enable the customer order workspace</label>
+      <label>Minimum order value (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
+      <label>Maximum order value (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
       <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required></label>
       <button class="admin-action-button" type="submit">Save trade controls</button>
-      <small>Saved controls. Mode: planning only. This setting does not submit orders, reserve balances, settle trades or connect a brokerage.</small>
+      <small>This admin setting controls workspace access and order limits. Customer orders also require both verified Worker safety switches.</small>
     </form>
-    <div class="admin-safe-note"><strong>Planning mode is active</strong><span>Live order execution can be enabled after a provider is configured and tested, with secure settlement controls in place. This panel currently records planning activity only.</span></div>
+    <div class="admin-safe-note"><strong>Customer matching safety controls</strong><span>When enabled, customer orders reserve the required asset and settle only against another BIBYT customer. Worker placement and matching switches remain separate and are not changed by this panel.</span></div>
   </section>`;
 }
 
@@ -98,7 +100,9 @@ function rowsMarkup(section, items = []) {
     if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)} ${item.unreadByAdmin ? '<span class="admin-unread-tag">NEW</span>' : ''} </td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
     if (section === 'wallets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${esc(item.asset || item.coin || '—')}</td><td>${fmt(item.balance ?? item.available ?? item.total)}</td><td>${fmt(item.reserved)}</td><td>${date(item.updatedAt)}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
-    if (section === 'ledger') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td>${esc(item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
+    if (section === 'orders') return `<tr><td><strong>${esc(item.market || '—')}</strong><small>${esc(item.id)}</small></td><td>${esc(String(item.side || '—').toUpperCase())}</td><td>${fmt(item.limitPrice)} USDT</td><td>${fmt(item.originalQuantity)} ${esc(item.baseAsset || '')}</td><td>${fmt(item.remainingQuantity)} ${esc(item.baseAsset || '')}</td><td>${esc(item.status || '—')}</td><td>${esc(item.reservedAsset || '—')} · ${fmt(item.reservedAmount)}</td><td><small>${esc(item.uid || '—')}</small></td><td>${date(item.createdAt)}</td></tr>`;
+    if (section === 'trade-fills') return `<tr><td><strong>${esc(item.market || '—')}</strong><small>${esc(item.id)}</small></td><td>${fmt(item.price)} USDT</td><td>${fmt(item.quantity)} ${esc(String(item.market || '').split('/')[0] || '')}</td><td>${fmt(item.quoteAmount)} USDT</td><td><small>Buyer: ${esc(item.buyerUid || '—')}</small><small>Seller: ${esc(item.sellerUid || '—')}</small></td><td>${esc(item.status || '—')}</td><td>${date(item.createdAt)}</td></tr>`;
+    if (section === 'ledger') return `<tr><td><small>${esc(item.uid || (item.buyerUid || item.sellerUid ? 'Buyer: '+(item.buyerUid || '—')+' · Seller: '+(item.sellerUid || '—') : '—'))}</small></td><td>${esc(item.type || 'Trade entry')}</td><td>${fmt(item.amount ?? item.quoteAmount)} ${esc(item.asset || (item.market ? 'USDT' : ''))}</td><td>${esc(item.orderId || item.fillId || item.tradeId || item.id)}</td><td>${date(item.createdAt)}</td></tr>`;
     return `<tr><td>${esc(item.action)}</td><td><small>${esc(item.actorUid)}</small></td><td>${esc(item.targetId)}</td><td>${date(item.createdAt)}</td></tr>`;
   };
   const heads = {
@@ -113,6 +117,8 @@ function rowsMarkup(section, items = []) {
     support: ['Subject','User','Status','Actions'],
     wallets: ['User UID','Asset','Balance','Reserved','Updated'],
     trades: ['User UID','Asset / side','Amount','Status','Result'],
+    orders: ['Market / reference','Side','Limit price','Original quantity','Remaining','Status','Reserved asset','Customer UID','Created'],
+    'trade-fills': ['Market / fill','Execution price','Quantity','Quote value','Customers','Status','Settled at'],
     ledger: ['User UID','Entry type','Amount','Reference','Created'],
     audit: ['Action','Administrator','Target','Created']
   }[section] || [];
