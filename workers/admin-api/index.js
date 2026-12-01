@@ -1197,6 +1197,19 @@ async function createUserActivity(env, uid, type, description, details = {}) {
 }
 async function handleSupportUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
+  const presenceMatch = path.match(/^\/support\/threads\/([^/]+)\/presence$/);
+  if (presenceMatch && request.method === "POST") {
+    const id = decodeURIComponent(presenceMatch[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread || thread.uid !== claims.sub || thread.status === "closed") { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+    const body = await readBody(request), now = new Date().toISOString();
+    await patchDocument(env, "supportThreads", id, {
+      userOnline: body.online !== false,
+      userTyping: body.online !== false && body.typing === true,
+      userLastSeen: now
+    });
+    return { success:true, online:body.online !== false, typing:body.online !== false && body.typing === true, lastSeen:now };
+  }
   if (path === "/support/threads" && request.method === "GET") {
     const items = await listDocuments(env, "supportThreads", 200);
     return { success: true, items: items.filter(item => item.uid === claims.sub).sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
@@ -1715,6 +1728,20 @@ async function handleAdmin(request, env, url, admin) {
   if (request.method === "POST") {
     const body = await readBody(request);
     let match;
+    const supportPresenceMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/presence$/);
+    if (supportPresenceMatch) {
+      const id = decodeURIComponent(supportPresenceMatch[1]);
+      const thread = await getDocument(env, "supportThreads", id);
+      if (!thread) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+      const now = new Date().toISOString();
+      await patchDocument(env, "supportThreads", id, {
+        adminOnline: body.online !== false,
+        adminTyping: body.online !== false && body.typing === true,
+        adminLastSeen: now,
+        assignedTo: admin.uid
+      });
+      return { success:true, online:body.online !== false, typing:body.online !== false && body.typing === true, lastSeen:now };
+    }
     const supportReadMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/read$/);
     if (supportReadMatch) {
       const id=decodeURIComponent(supportReadMatch[1]);
