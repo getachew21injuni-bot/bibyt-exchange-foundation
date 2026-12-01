@@ -1465,3 +1465,13 @@ html,body{background:#0b0e11;color:#eaecef}
 .order-status-cancelled,.order-status-rejected{color:var(--muted)}
 .customer-orders-status{margin:10px 0 0}
 @media(max-width:760px){.customer-orders-grid{grid-template-columns:1fr}}
+
+.customer-limit-order-card{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start}
+.customer-limit-order-card .customer-orders-head,.customer-limit-order-card>.customer-orders-note,.customer-limit-order-card>.customer-orders-status,.customer-limit-order-card>.customer-limit-submit{grid-column:1/-1}
+.customer-limit-order-card .field-label{margin:2px 0 -6px}
+.customer-limit-order-card .trade-input{width:100%;min-width:0;min-height:40px}
+.customer-limit-submit{width:100%;margin-top:2px}
+.my-order-row{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto auto}
+.order-cancel-button{border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--text);padding:5px 8px;font-size:9px;cursor:pointer}
+.order-cancel-button:disabled{opacity:.5;cursor:wait}
+@media(max-width:760px){.customer-limit-order-card{grid-template-columns:1fr}.customer-limit-order-card .customer-orders-head,.customer-limit-order-card>.customer-orders-note,.customer-limit-order-card>.customer-orders-status,.customer-limit-order-card>.customer-limit-submit{grid-column:1}}
