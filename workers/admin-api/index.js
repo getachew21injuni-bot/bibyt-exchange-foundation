@@ -1197,7 +1197,7 @@ async function createUserActivity(env, uid, type, description, details = {}) {
   });
 }
 function isSupportGreeting(value) {
-  return /^(hi|hey|hello|good morning|good afternoon|good evening)[!.?,\\s]*$/i.test(String(value || "").trim());
+  return /^(hi|hey|hello|good morning|good afternoon|good evening)[!.?,\s]*$/i.test(String(value || "").trim());
 }
 async function createSupportGreetingIfNeeded(env, thread, incomingMessage) {
   if (!thread || !isSupportGreeting(incomingMessage)) return null;
