@@ -549,7 +549,12 @@ async function handleWalletUser(request, env, url, claims) {
         const conflict = new Error("This order reference is already used for a different request. No new reservation was made.");
         conflict.status = 409; throw conflict;
       }
-      return { success: true, order: { id: orderDocId, ...prior }, alreadyProcessed: true };
+      const matching = await processCustomerOrderMatching(env, orderDocId);
+      return {
+        success: true, order: { id: orderDocId, ...(matching.order || prior) },
+        fills: matching.fills, matchingDeferred: matching.matchingDeferred === true,
+        alreadyProcessed: true
+      };
     }
     const reservationAsset = order.side === "buy" ? "USDT" : order.baseAsset;
     const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
@@ -606,7 +611,14 @@ async function handleWalletUser(request, env, url, claims) {
     } catch (error) {
       const committed = await getDocument(env, "orders", orderDocId).catch(() => null);
       if (committed) {
-        if (matchesRequest(committed)) return { success: true, order: { id: orderDocId, ...committed }, alreadyProcessed: true };
+        if (matchesRequest(committed)) {
+          const matching = await processCustomerOrderMatching(env, orderDocId);
+          return {
+            success: true, order: { id: orderDocId, ...(matching.order || committed) },
+            fills: matching.fills, matchingDeferred: matching.matchingDeferred === true,
+            alreadyProcessed: true
+          };
+        }
         const conflict = new Error("This order reference is already used. No additional reservation was made.");
         conflict.status = 409; throw conflict;
       }
@@ -616,7 +628,11 @@ async function handleWalletUser(request, env, url, claims) {
       }
       throw error;
     }
-    return { success: true, order: { id: orderDocId, ...record } };
+    const matching = await processCustomerOrderMatching(env, orderDocId);
+    return {
+      success: true, order: { id: orderDocId, ...(matching.order || record) },
+      fills: matching.fills, matchingDeferred: matching.matchingDeferred === true
+    };
   }
   if (path === "/wallet/orders/cancel" && request.method === "POST") {
     const body = await readBody(request);
