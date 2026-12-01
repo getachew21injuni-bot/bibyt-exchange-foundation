@@ -365,6 +365,34 @@ async function getWalletConversionQuote(fromAsset, toAsset, amountText) {
 }
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/wallet/orders" && request.method === "GET") {
+    const items = await queryDocuments(env, "orders", "uid", claims.sub, 100);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
+  if (path === "/wallet/order-book" && request.method === "GET") {
+    const market = String(url.searchParams.get("market") || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{2,15}\/USDT$/.test(market)) {
+      const error = new Error("Choose a valid BASE/USDT market."); error.status = 400; throw error;
+    }
+    const [open, partial] = await Promise.all([
+      queryDocuments(env, "orders", "status", "open", 100),
+      queryDocuments(env, "orders", "status", "partially_filled", 100)
+    ]);
+    const byId = new Map([...open, ...partial].map(order => [order.id, order]));
+    const items = [...byId.values()].filter(order =>
+      order.market === market && ["buy", "sell"].includes(order.side) &&
+      Number(order.remainingQuantity) > 0 && order.uid !== claims.sub
+    ).sort((a, b) => {
+      const priceA = Number(a.limitPrice), priceB = Number(b.limitPrice);
+      if (priceA !== priceB) return a.side === "buy" ? priceB - priceA : priceA - priceB;
+      return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+    }).slice(0, 100).map(order => ({
+      id: order.id, market: order.market, side: order.side,
+      limitPrice: order.limitPrice, remainingQuantity: order.remainingQuantity,
+      status: order.status, createdAt: order.createdAt || null
+    }));
+    return { success: true, market, items };
+  }
   if (path === "/wallet/trading-status" && request.method === "GET") {
     const stored = await getDocument(env, "platformSettings", "tradeControls");
     return { success: true, controls: {
@@ -999,9 +1027,17 @@ async function signedKycUrl(env,path) {
   const r=await supabaseRequest(env,'/storage/v1/object/sign/kyc-documents/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:300})});
   const u=r.signedURL||r.signedUrl; if(!u) return null; const {base}=supabaseConfig(env); return u.startsWith('http')?u:base+'/storage/v1'+(u.startsWith('/')?u:'/'+u);
 }
-const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "tradeLedger", "adminAuditLogs"]);
+const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/orders" && request.method === "GET") {
+    const items = await listDocuments(env, "orders", 1000);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
+  if (path === "/admin/trade-fills" && request.method === "GET") {
+    const items = await listDocuments(env, "tradeFills", 1000);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
   if (path === "/admin/internal-transfers" && request.method === "GET") {
     const items = await listDocuments(env, "walletTransfers", 500);
     return { success: true, items: items
