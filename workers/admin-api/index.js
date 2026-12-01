@@ -1014,10 +1014,27 @@ async function handleAdmin(request, env, url, admin) {
     const asset = String(body.asset || "").trim().toUpperCase();
     const operation = String(body.operation || "").trim();
     const reason = String(body.reason || "").trim().slice(0, 240);
+    const adjustmentId = String(body.adjustmentId || "").trim();
     if (!uid || !/^[A-Z0-9]{2,15}$/.test(asset) || !["credit", "debit"].includes(operation) || !reason) throw new Error("Customer, asset, action and reason are required.");
+    if (!/^[A-Za-z0-9_-]{16,80}$/.test(adjustmentId)) throw new Error("A valid adjustment reference is required. Refresh the form and try again.");
     const decimals = asset === "USDT" ? 6 : 8;
     const amountUnits = decimalAmountToUnits(body.amount, decimals);
     if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
+    const amount = Number(amountUnits) / (10 ** decimals);
+    const ledgerId = "adm_" + adjustmentId;
+    const expectedType = operation === "credit" ? "admin_credit" : "admin_debit";
+    const replayMatches = record => Boolean(record &&
+      record.uid === uid && String(record.asset || "").toUpperCase() === asset &&
+      record.type === expectedType && Number(record.amount) === amount &&
+      record.reason === reason && record.createdBy === admin.uid);
+    const priorLedger = await getDocument(env, "walletLedger", ledgerId);
+    if (priorLedger) {
+      if (!replayMatches(priorLedger)) {
+        const conflict = new Error("This adjustment reference was already used for a different request. No additional balance change was made.");
+        conflict.status = 409; throw conflict;
+      }
+      return { success: true, uid, asset, operation, amount, balanceAfter: priorLedger.balanceAfter, ledgerId, alreadyProcessed: true };
+    }
     const authUser = (await listAuthUsers(env)).find(user => user.uid === uid);
     if (!authUser || authUser.disabled) { const e = new Error("Customer account not found or disabled."); e.status = 404; throw e; }
     const matches = (await queryDocuments(env, "wallets", "uid", uid, 100)).filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
@@ -1029,18 +1046,31 @@ async function handleAdmin(request, env, url, admin) {
     if (operation === "debit" && balanceUnits - reservedUnits < amountUnits) { const e = new Error("Debit exceeds available funds. Reserved funds cannot be deducted."); e.status = 409; throw e; }
     const nextUnits = operation === "credit" ? balanceUnits + amountUnits : balanceUnits - amountUnits;
     if (nextUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Wallet balance exceeds the safe accounting limit.");
-    const now = new Date().toISOString(), amount = Number(amountUnits) / (10 ** decimals), balanceAfter = Number(nextUnits) / (10 ** decimals);
-    const walletId = wallet?.id || uid + "_" + asset, ledgerId = "adm_" + crypto.randomUUID().replace(/-/g, "");
+    const now = new Date().toISOString(), balanceAfter = Number(nextUnits) / (10 ** decimals);
+    const walletId = wallet?.id || uid + "_" + asset;
     const walletRecord = { uid, asset, balance: balanceAfter, reserved: Number(reservedUnits) / (10 ** decimals), updatedAt: now };
-    const ledger = { uid, walletId, type: operation === "credit" ? "admin_credit" : "admin_debit", asset, amount, signedAmount: operation === "credit" ? amount : -amount, balanceAfter, reason, status: "completed", createdAt: now, createdBy: admin.uid };
-    await commitFirestoreWrites(env, [
+    const ledger = { uid, walletId, type: expectedType, asset, amount, signedAmount: operation === "credit" ? amount : -amount, balanceAfter, reason, status: "completed", createdAt: now, createdBy: admin.uid, adjustmentId };
+    const writes = [
       wallet ? updateFirestoreWrite("wallets", walletId, walletRecord, wallet._updateTime) : createFirestoreWrite("wallets", walletId, walletRecord),
       createFirestoreWrite("walletLedger", ledgerId, ledger),
-      createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), { actorUid: admin.uid, action: "wallet.manual_" + operation, targetId: uid, details: { uid, walletId, asset, amount, reason, balanceAfter, ledgerId }, createdAt: now }),
-      createFirestoreWrite("userActivity", crypto.randomUUID(), { uid, type: "wallet_adjustment", description: "Customer wallet adjusted by administrator", details: { asset, amount, operation, reason, balanceAfter }, createdAt: now }),
-      createFirestoreWrite("notifications", crypto.randomUUID(), { uid, title: "Wallet balance updated", body: "Your " + asset + " balance was updated by BIBYT administration.", message: "Your " + asset + " balance was updated.", type: "wallet", read: false, createdAt: now })
-    ]);
-    return { success: true, uid, asset, operation, amount, balanceAfter, ledgerId };
+      createFirestoreWrite("adminAuditLogs", ledgerId + "_audit", { actorUid: admin.uid, action: "wallet.manual_" + operation, targetId: uid, details: { uid, walletId, asset, amount, reason, balanceAfter, ledgerId, adjustmentId }, createdAt: now }),
+      createFirestoreWrite("userActivity", ledgerId + "_activity", { uid, type: "wallet_adjustment", description: "Customer wallet adjusted by administrator", details: { asset, amount, operation, reason, balanceAfter, adjustmentId }, createdAt: now }),
+      createFirestoreWrite("notifications", ledgerId + "_notice", { uid, title: "Wallet balance updated", body: "Your " + asset + " balance was updated by BIBYT administration.", message: "Your " + asset + " balance was updated.", type: "wallet", read: false, relatedId: ledgerId, createdAt: now })
+    ];
+    try {
+      await commitFirestoreWrites(env, writes);
+    } catch (error) {
+      if (error.status === 409 || error.status === 412) {
+        const committed = await getDocument(env, "walletLedger", ledgerId).catch(() => null);
+        if (replayMatches(committed)) {
+          return { success: true, uid, asset, operation, amount, balanceAfter: committed.balanceAfter, ledgerId, alreadyProcessed: true };
+        }
+        const conflict = new Error("The wallet changed while this adjustment was processing. Refresh the customer balance and verify the ledger before submitting a new adjustment.");
+        conflict.status = 409; throw conflict;
+      }
+      throw error;
+    }
+    return { success: true, uid, asset, operation, amount, balanceAfter, ledgerId, alreadyProcessed: false };
   }
   if (url.pathname.replace(/\/+$/, "") === "/admin/assets") {
     if (request.method === "GET") {
