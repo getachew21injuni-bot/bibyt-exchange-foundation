@@ -538,6 +538,7 @@ async function handleWalletUser(request, env, url, claims) {
     const orderDocId = "ord_" + order.id;
     const prior = await getDocument(env, "orders", orderDocId);
     const matchesRequest = record => Boolean(record &&
+      record.executionMode === "internal_customer_book" &&
       record.uid === claims.sub && record.clientOrderId === order.id &&
       record.market === order.market && record.side === order.side &&
       String(record.limitPrice) === order.limitPrice &&
@@ -645,6 +646,10 @@ async function handleWalletUser(request, env, url, claims) {
       const error = new Error("Order not found for this customer.");
       error.status = 404; throw error;
     }
+    if (order.executionMode !== "internal_customer_book") {
+      const error = new Error("This order is not managed by the BIBYT customer order service.");
+      error.status = 409; throw error;
+    }
     if (order.status === "cancelled") {
       return { success: true, order: { id: orderDocId, ...order }, alreadyProcessed: true };
     }
@@ -724,6 +729,7 @@ async function handleWalletUser(request, env, url, claims) {
     ]);
     const byId = new Map([...open, ...partial].map(order => [order.id, order]));
     const items = [...byId.values()].filter(order =>
+      order.executionMode === "internal_customer_book" &&
       order.market === market && ["buy", "sell"].includes(order.side) &&
       Number(order.remainingQuantity) > 0
     ).sort((a, b) => {
@@ -1375,6 +1381,14 @@ async function signedKycUrl(env,path) {
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/trades" && request.method === "GET") {
+    const items = await listDocuments(env, "trades", 1000);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
+  if (path === "/admin/trade-ledger" && request.method === "GET") {
+    const items = await listDocuments(env, "tradeLedger", 1000);
+    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+  }
   if (path === "/admin/orders" && request.method === "GET") {
     const items = await listDocuments(env, "orders", 1000);
     return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
