@@ -1475,3 +1475,5 @@ html,body{background:#0b0e11;color:#eaecef}
 .order-cancel-button{border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--text);padding:5px 8px;font-size:9px;cursor:pointer}
 .order-cancel-button:disabled{opacity:.5;cursor:wait}
 @media(max-width:760px){.customer-limit-order-card{grid-template-columns:1fr}.customer-limit-order-card .customer-orders-head,.customer-limit-order-card>.customer-orders-note,.customer-limit-order-card>.customer-orders-status,.customer-limit-order-card>.customer-limit-submit{grid-column:1}}
+
+.my-orders-columns{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto auto}
