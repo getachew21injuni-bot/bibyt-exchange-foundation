@@ -1196,6 +1196,25 @@ async function createUserActivity(env, uid, type, description, details = {}) {
     details, createdAt: new Date().toISOString()
   });
 }
+function isSupportGreeting(value) {
+  return /^(hi|hey|hello|good morning|good afternoon|good evening)[!.?,\\s]*$/i.test(String(value || "").trim());
+}
+async function createSupportGreetingIfNeeded(env, thread, incomingMessage) {
+  if (!thread || !isSupportGreeting(incomingMessage)) return null;
+  const messages = (await listDocuments(env, "supportMessages", 1000)).filter(item => item.threadId === thread.id);
+  if (messages.some(item => item.senderRole === "admin" || item.senderRole === "support")) return null;
+  const now = new Date().toISOString();
+  const greeting = "Hey! What can I help you with today?";
+  const saved = await createDocument(env, "supportMessages", {
+    threadId: thread.id, uid: thread.uid, senderUid: "support-system",
+    senderRole: "admin", message: greeting, createdAt: now, edited: false, automated: true
+  });
+  await patchDocument(env, "supportThreads", thread.id, {
+    updatedAt: now, lastMessage: greeting, lastSender: "admin",
+    unreadByAdmin: false, unreadByUser: true
+  });
+  return saved;
+}
 async function handleSupportUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   const presenceMatch = path.match(/^\/support\/threads\/([^/]+)\/presence$/);
@@ -1226,6 +1245,7 @@ async function handleSupportUser(request, env, url, claims) {
       threadId: thread.id, uid: claims.sub, senderUid: claims.sub,
       senderRole: "user", message, createdAt: now, edited: false
     });
+    await createSupportGreetingIfNeeded(env, thread, message);
     await createUserActivity(env, claims.sub, "support_message", "You opened a support conversation", { threadId:thread.id });
     return { success: true, thread };
   }
@@ -1254,6 +1274,7 @@ async function handleSupportUser(request, env, url, claims) {
     const now = new Date().toISOString();
     const saved = await createDocument(env, "supportMessages", { threadId:id, uid:claims.sub, senderUid:claims.sub, senderRole:"user", message, createdAt:now, edited:false });
     await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"user", status:"open", unreadByAdmin:true, unreadByUser:false });
+    await createSupportGreetingIfNeeded(env, thread, message);
     await createUserActivity(env, claims.sub, "support_message", "You sent a support message", { threadId:id });
     return { success:true, message:saved };
   }
