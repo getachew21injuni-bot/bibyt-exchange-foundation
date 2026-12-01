@@ -1,3 +1,6 @@
+import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
+import { planCustomerOrderReservation } from "./customer-order-reservation.js";
+import { planCustomerOrderCancellation } from "./customer-order-cancellation.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -365,6 +368,172 @@ async function getWalletConversionQuote(fromAsset, toAsset, amountText) {
 }
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/wallet/orders" && request.method === "POST") {
+    if (env.ENABLE_CUSTOMER_ORDER_PLACEMENT !== "true" || env.ENABLE_CUSTOMER_ORDER_MATCHING !== "true") {
+      const error = new Error("Customer order placement is not enabled yet. Your funds have not been reserved.");
+      error.status = 403; throw error;
+    }
+    const body = await readBody(request);
+    const controls = await getDocument(env, "platformSettings", "tradeControls");
+    const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls });
+    const orderDocId = "ord_" + order.id;
+    const prior = await getDocument(env, "orders", orderDocId);
+    const matchesRequest = record => Boolean(record &&
+      record.uid === claims.sub && record.clientOrderId === order.id &&
+      record.market === order.market && record.side === order.side &&
+      String(record.limitPrice) === order.limitPrice &&
+      String(record.originalQuantity) === order.originalQuantity);
+    if (prior) {
+      if (!matchesRequest(prior)) {
+        const conflict = new Error("This order reference is already used for a different request. No new reservation was made.");
+        conflict.status = 409; throw conflict;
+      }
+      return { success: true, order: { id: orderDocId, ...prior }, alreadyProcessed: true };
+    }
+    const reservationAsset = order.side === "buy" ? "USDT" : order.baseAsset;
+    const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
+      .filter(item => String(item.asset || item.coin || "").toUpperCase() === reservationAsset);
+    if (wallets.length !== 1) {
+      const error = new Error(wallets.length
+        ? "Duplicate wallet records must be reconciled before placing this order."
+        : "A funded " + reservationAsset + " wallet is required before placing this order.");
+      error.status = 409; throw error;
+    }
+    const now = new Date().toISOString();
+    const reservationPlan = planCustomerOrderReservation({ order, wallet: wallets[0], now });
+    const reservation = reservationPlan.reservation;
+    const amount = Number(reservation.amount);
+    const { id: clientOrderId, ...orderFields } = order;
+    const record = {
+      ...orderFields, clientOrderId, status: "open",
+      filledQuantity: "0", remainingQuantity: order.originalQuantity,
+      reservedAsset: reservation.asset, reservedAmount: reservation.amount,
+      executionMode: "internal_customer_book",
+      createdAt: now, updatedAt: now
+    };
+    const ledgerId = orderDocId + "_reserve";
+    const ledger = {
+      uid: claims.sub, type: "trade_order_reservation", asset: reservation.asset,
+      amount, orderId: orderDocId, balanceAfter: reservationPlan.walletUpdate.balance,
+      reservedAfter: reservationPlan.walletUpdate.reserved, status: "reserved",
+      description: "Funds reserved for BIBYT customer limit order", createdAt: now
+    };
+    const writes = [
+      updateFirestoreWrite("wallets", wallets[0].id, reservationPlan.walletUpdate, reservationPlan.expectedUpdateTime),
+      createFirestoreWrite("orders", orderDocId, record),
+      createFirestoreWrite("walletLedger", ledgerId, ledger),
+      createFirestoreWrite("tradeLedger", ledgerId, { ...ledger, type: "order_reservation" }),
+      createFirestoreWrite("userActivity", crypto.randomUUID(), {
+        uid: claims.sub, type: "trade_order_placed", description: "Customer limit order placed and funds reserved",
+        details: { orderId: orderDocId, market: order.market, side: order.side, limitPrice: order.limitPrice, quantity: order.originalQuantity, reservedAsset: reservation.asset, reservedAmount: reservation.amount },
+        createdAt: now
+      }),
+      createFirestoreWrite("notifications", crypto.randomUUID(), {
+        uid: claims.sub, title: "Limit order received",
+        body: "Your " + order.side + " limit order for " + order.market + " is now in the customer order book.",
+        message: "Funds are reserved while the remaining order is open.",
+        type: "trade", read: false, relatedId: orderDocId, createdAt: now
+      }),
+      createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+        actorUid: claims.sub, action: "trade.customer_order_placed", targetId: orderDocId,
+        details: { market: order.market, side: order.side, reservedAsset: reservation.asset, reservedAmount: reservation.amount },
+        createdAt: now
+      })
+    ];
+    try {
+      await commitFirestoreWrites(env, writes);
+    } catch (error) {
+      const committed = await getDocument(env, "orders", orderDocId).catch(() => null);
+      if (committed) {
+        if (matchesRequest(committed)) return { success: true, order: { id: orderDocId, ...committed }, alreadyProcessed: true };
+        const conflict = new Error("This order reference is already used. No additional reservation was made.");
+        conflict.status = 409; throw conflict;
+      }
+      if (error.status === 409 || error.status === 412) {
+        const conflict = new Error("Your wallet changed while the order was being placed. Refresh your wallet and try again.");
+        conflict.status = 409; throw conflict;
+      }
+      throw error;
+    }
+    return { success: true, order: { id: orderDocId, ...record } };
+  }
+  if (path === "/wallet/orders/cancel" && request.method === "POST") {
+    const body = await readBody(request);
+    const suppliedId = String(body.orderId || body.clientOrderId || "").trim();
+    const orderDocId = suppliedId.startsWith("ord_") ? suppliedId : "ord_" + suppliedId;
+    if (!/^ord_[A-Za-z0-9_-]{16,80}$/.test(orderDocId)) {
+      const error = new Error("A valid order reference is required.");
+      error.status = 400; throw error;
+    }
+    const order = await getDocument(env, "orders", orderDocId);
+    if (!order || order.uid !== claims.sub) {
+      const error = new Error("Order not found for this customer.");
+      error.status = 404; throw error;
+    }
+    if (order.status === "cancelled") {
+      return { success: true, order: { id: orderDocId, ...order }, alreadyProcessed: true };
+    }
+    if (!["open", "partially_filled"].includes(order.status) || Number(order.remainingQuantity) <= 0) {
+      const error = new Error("Only an open order with remaining quantity can be cancelled.");
+      error.status = 409; throw error;
+    }
+    const reservationAsset = String(order.reservedAsset || (order.side === "buy" ? "USDT" : order.baseAsset || "")).toUpperCase();
+    const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
+      .filter(item => String(item.asset || item.coin || "").toUpperCase() === reservationAsset);
+    if (wallets.length !== 1) {
+      const error = new Error("The reserved wallet must be reconciled before this order can be cancelled.");
+      error.status = 409; throw error;
+    }
+    const now = new Date().toISOString();
+    const cancellationPlan = planCustomerOrderCancellation({ order, wallet: wallets[0], now });
+    const released = cancellationPlan.release;
+    const cancelledOrder = {
+      status: "cancelled", remainingQuantity: "0",
+      cancelledRemainingQuantity: String(order.remainingQuantity),
+      reservedAmount: "0", cancelledAt: now, updatedAt: now
+    };
+    const ledgerId = orderDocId + "_cancel";
+    const ledger = {
+      uid: claims.sub, type: "trade_order_cancel_release", asset: released.asset,
+      amount: Number(released.amount), orderId: orderDocId,
+      balanceAfter: cancellationPlan.walletUpdate.balance,
+      reservedAfter: cancellationPlan.walletUpdate.reserved, status: "released",
+      description: "Remaining reserved funds released after order cancellation", createdAt: now
+    };
+    try {
+      await commitFirestoreWrites(env, [
+        updateFirestoreWrite("wallets", wallets[0].id, cancellationPlan.walletUpdate, cancellationPlan.expectedUpdateTime),
+        updateFirestoreWrite("orders", orderDocId, cancelledOrder, order._updateTime),
+        createFirestoreWrite("walletLedger", ledgerId, ledger),
+        createFirestoreWrite("tradeLedger", ledgerId, { ...ledger, type: "order_cancel_release" }),
+        createFirestoreWrite("userActivity", crypto.randomUUID(), {
+          uid: claims.sub, type: "trade_order_cancelled", description: "Customer limit order cancelled; remaining reservation released",
+          details: { orderId: orderDocId, asset: released.asset, releasedAmount: released.amount }, createdAt: now
+        }),
+        createFirestoreWrite("notifications", crypto.randomUUID(), {
+          uid: claims.sub, title: "Limit order cancelled",
+          body: "Your remaining order reservation has been released to your available balance.",
+          message: "No trade was executed by this cancellation.",
+          type: "trade", read: false, relatedId: orderDocId, createdAt: now
+        }),
+        createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+          actorUid: claims.sub, action: "trade.customer_order_cancelled", targetId: orderDocId,
+          details: { asset: released.asset, releasedAmount: released.amount }, createdAt: now
+        })
+      ]);
+    } catch (error) {
+      const latest = await getDocument(env, "orders", orderDocId).catch(() => null);
+      if (latest?.status === "cancelled" && latest.uid === claims.sub) {
+        return { success: true, order: { id: orderDocId, ...latest }, alreadyProcessed: true };
+      }
+      if (error.status === 409 || error.status === 412) {
+        const conflict = new Error("The order or wallet changed while cancellation was processing. Refresh the order and try again.");
+        conflict.status = 409; throw conflict;
+      }
+      throw error;
+    }
+    return { success: true, order: { id: orderDocId, ...order, ...cancelledOrder } };
+  }
   if (path === "/wallet/orders" && request.method === "GET") {
     const items = await queryDocuments(env, "orders", "uid", claims.sub, 100);
     return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
@@ -401,7 +570,7 @@ async function handleWalletUser(request, env, url, claims) {
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      executionMode: "planning_only",
+      executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
       updatedAt: stored?.updatedAt || null
     } };
   }
