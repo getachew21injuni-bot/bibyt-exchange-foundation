@@ -237,12 +237,17 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  panel?.addEventListener('input', event => {
+    const form = event.target.closest('[data-wallet-adjustment]');
+    if (form) delete form.dataset.adjustmentId;
+  });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-wallet-adjustment]');
     if (!form) return;
     event.preventDefault();
     const data = new FormData(form);
-    const payload = { uid:String(data.get('uid')||''), asset:String(data.get('asset')||'').trim().toUpperCase(), operation:String(data.get('operation')||''), amount:String(data.get('amount')||''), reason:String(data.get('reason')||'').trim() };
+    form.dataset.adjustmentId ||= crypto.randomUUID().replace(/-/g, '');
+    const payload = { uid:String(data.get('uid')||''), asset:String(data.get('asset')||'').trim().toUpperCase(), operation:String(data.get('operation')||''), amount:String(data.get('amount')||''), reason:String(data.get('reason')||'').trim(), adjustmentId:form.dataset.adjustmentId };
     if (!window.confirm('Confirm ' + payload.operation + ' of ' + payload.amount + ' ' + payload.asset + ' for customer ' + payload.uid + '? This changes the recorded customer wallet balance.')) return;
     const button = form.querySelector('button[type="submit"]'); button.disabled = true;
     try {
@@ -250,7 +255,10 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       const response = await fetch(API + '/admin/wallet-adjustments', { method:'POST', headers:{ Authorization:'Bearer '+token, 'Content-Type':'application/json' }, body:JSON.stringify(payload), cache:'no-store' });
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Wallet adjustment failed');
-      notify('Wallet updated. New balance: ' + result.balanceAfter + ' ' + payload.asset + '.');
+      delete form.dataset.adjustmentId;
+      notify(result.alreadyProcessed
+        ? 'This adjustment was already recorded. Current recorded balance: ' + result.balanceAfter + ' ' + payload.asset + '.'
+        : 'Wallet updated. New balance: ' + result.balanceAfter + ' ' + payload.asset + '.');
       await load();
     } catch (error) { notify(error.message || 'Wallet adjustment failed.'); button.disabled = false; }
   });
