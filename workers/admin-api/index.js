@@ -405,7 +405,6 @@ async function processCustomerOrderMatching(env, orderDocId) {
     const now = new Date().toISOString();
     const walletWrites = [];
     const walletLedgerWrites = [];
-    const walletLedgerRecords = [];
     try {
       for (let index = 0; index < settlement.wallets.length; index += 1) {
         const delta = settlement.wallets[index];
@@ -452,7 +451,6 @@ async function processCustomerOrderMatching(env, orderDocId) {
           relatedId: ledgerId.slice(0, -3), orderId: delta.uid === fill.buyerUid ? buyOrder.id : sellOrder.id,
           status: "settled", createdAt: now
         };
-        walletLedgerRecords.push(ledger);
         walletLedgerWrites.push(createFirestoreWrite("walletLedger", ledgerId, ledger));
       }
       const incomingUpdate = planCustomerFillOrderUpdate({ order: incoming, fillQuantity: fill.quantity, now });
