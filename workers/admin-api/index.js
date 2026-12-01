@@ -369,7 +369,7 @@ async function getWalletConversionQuote(fromAsset, toAsset, amountText) {
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
-    if (env.ENABLE_CUSTOMER_ORDER_PLACEMENT !== "true") {
+    if (env.ENABLE_CUSTOMER_ORDER_PLACEMENT !== "true" || env.ENABLE_CUSTOMER_ORDER_MATCHING !== "true") {
       const error = new Error("Customer order placement is not enabled yet. Your funds have not been reserved.");
       error.status = 403; throw error;
     }
@@ -570,7 +570,7 @@ async function handleWalletUser(request, env, url, claims) {
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      executionMode: "planning_only",
+      executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
       updatedAt: stored?.updatedAt || null
     } };
   }
