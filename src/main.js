@@ -308,6 +308,12 @@ function render(){
      <div class="trade-main">
       <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
       <div class="trade-chart-orderbook"><div class="trade-chart-frame" id="tradeChartFrame"><div class="chart-loading">Loading market chart…</div></div><aside class="live-orderbook" aria-label="Binance public spot order book"><div class="orderbook-heading"><div><strong>Order book</strong><small id="orderBookVenue">Binance spot · public feed</small></div><span class="book-live-indicator"><i></i> LIVE SNAPSHOT</span></div><div class="orderbook-columns"><span>Price (USDT)</span><span>Amount</span><span>Total</span></div><div class="orderbook-side-label asks-label">Sell orders · asks</div><div id="orderBookAsks" class="orderbook-rows"><p class="orderbook-message">Connecting to order book…</p></div><div class="orderbook-mid-price"><span id="orderBookSpread">Spread —</span><strong id="orderBookMid">—</strong></div><div class="orderbook-side-label bids-label">Buy orders · bids</div><div id="orderBookBids" class="orderbook-rows"><p class="orderbook-message">Waiting for market data…</p></div><p class="orderbook-footnote" id="orderBookStatus">Public exchange depth snapshot. Refreshes every 5 seconds; not an execution feed.</p></aside></div>
+      <section class="customer-orders-panel" aria-label="BIBYT customer order book and order history">
+       <div class="customer-orders-grid">
+        <article class="customer-orders-card"><div class="customer-orders-head"><div><span class="eyebrow">CUSTOMER LIQUIDITY</span><h3>BIBYT order book</h3></div><span class="customer-orders-tag">Customer orders</span></div><p class="customer-orders-note">Limit orders placed by BIBYT customers. Customer identities are never shown.</p><div class="customer-book-columns"><span>Side</span><span>Price (USDT)</span><span>Remaining</span></div><div id="bibytBookAsks" class="customer-book-list"><p class="orderbook-message">Loading customer orders…</p></div><div id="bibytBookBids" class="customer-book-list"><p class="orderbook-message">Loading customer orders…</p></div><p class="customer-orders-status" id="bibytBookStatus">Connecting to BIBYT order book…</p></article>
+        <article class="customer-orders-card"><div class="customer-orders-head"><div><span class="eyebrow">YOUR ACCOUNT</span><h3>My orders</h3></div><span class="customer-orders-tag">Private history</span></div><p class="customer-orders-note">Your own order records and current status.</p><div class="customer-book-columns my-orders-columns"><span>Market / side</span><span>Price</span><span>Status</span></div><div id="myOrderRows" class="my-order-list"><p class="orderbook-message">Loading your orders…</p></div><p class="customer-orders-status" id="myOrderStatus">Retrieving your order history…</p></article>
+       </div>
+      </section>
       <div class="trade-market-info"><div><strong>Market information</strong><span>Public reference data</span></div><p>Market prices, spreads and liquidity vary by venue. Gold currency pairs use indicative spot and FX reference rates.</p></div>
      </div>
      ${renderTradeOrderPanel(current,price,estimate)}
@@ -361,7 +367,7 @@ function render(){
  if(profileMount)profileMount.innerHTML=renderProfileWorkspace({user:state.user,profile:state.profile||{}})
  bindProfileWorkspace({onSaved:async()=>{state.profile=await loadMyProfile();render()}})
  bindEvents()
- if(state.page==='trade'){loadTradeChart();loadTradeOrderBook()}renderHotCoins()
+ if(state.page==='trade'){loadTradeChart();loadTradeOrderBook();void loadCustomerOrderData()}renderHotCoins()
 }
 function openAuth(mode){
  state.authMode=mode;const modal=document.querySelector('#authModal');if(!modal)return;
@@ -599,6 +605,43 @@ async function loadTradeOrderBook(){
   if(mid)mid.textContent='—';if(spread)spread.textContent='Spread —';
  }
 }
+async function loadCustomerOrderData(){
+ const bookAsks=document.querySelector('#bibytBookAsks'),bookBids=document.querySelector('#bibytBookBids'),bookStatus=document.querySelector('#bibytBookStatus'),myRows=document.querySelector('#myOrderRows'),myStatus=document.querySelector('#myOrderStatus');
+ if(!bookAsks||!bookBids||!myRows||!state.user)return;
+ const user=state.user,base=state.selectedAsset,market=base+'/USDT';
+ try{
+  const token=await user.getIdToken();
+  const headers={Authorization:'Bearer '+token};
+  const requests=[fetch(ADMIN_API_URL+'/wallet/orders',{headers,cache:'no-store'})];
+  const supportsBook=/^[A-Z0-9]{2,15}$/.test(base);
+  if(supportsBook)requests.push(fetch(ADMIN_API_URL+'/wallet/order-book?market='+encodeURIComponent(market),{headers,cache:'no-store'}));
+  const responses=await Promise.all(requests);
+  const ownResult=await responses[0].json().catch(()=>({}));
+  const bookResult=supportsBook?await responses[1].json().catch(()=>({})):null;
+  if(state.user?.uid!==user.uid||state.selectedAsset!==base||state.page!=='trade')return;
+  if(!responses[0].ok||ownResult.success!==true)throw new Error(ownResult.error||'Order history is unavailable');
+  const own=(ownResult.items||[]).filter(order=>order.market===market).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,12);
+  myRows.innerHTML=own.length?own.map(order=>'<div class="my-order-row"><span>'+escapeHtml(order.market+' · '+String(order.side||'').toUpperCase())+'</span><span>'+money(Number(order.limitPrice),Number(order.limitPrice)<1?6:2)+'</span><span class="order-status-'+escapeHtml(String(order.status||'').replace(/[^a-z_]/g,''))+'">'+escapeHtml(String(order.status||'').replace(/_/g,' '))+'</span></div>').join(''):'<p class="orderbook-message">You have no orders for '+escapeHtml(market)+'.</p>';
+  if(myStatus)myStatus.textContent=own.length?own.length+' recent order(s) for '+market+'.':'Your order history is up to date.';
+  if(!supportsBook||!bookResult||bookResult.success!==true){
+   bookAsks.innerHTML='<p class="orderbook-message">No customer sell orders are available.</p>';
+   bookBids.innerHTML='<p class="orderbook-message">No customer buy orders are available.</p>';
+   if(bookStatus)bookStatus.textContent=bookResult?.error||'Customer order book is not available for this market.';
+   return;
+  }
+  if(!responses[1].ok)throw new Error(bookResult.error||'Customer order book is unavailable');
+  const levels=bookResult.items||[];
+  const renderLevel=(order)=>'<div class="customer-book-row '+(order.side==='buy'?'customer-bid':'customer-ask')+'"><span>'+(order.side==='buy'?'BUY':'SELL')+'</span><strong>'+money(Number(order.limitPrice),Number(order.limitPrice)<1?6:2)+'</strong><span>'+money(Number(order.remainingQuantity),8)+'</span></div>';
+  const asks=levels.filter(order=>order.side==='sell').slice(0,8),bids=levels.filter(order=>order.side==='buy').slice(0,8);
+  bookAsks.innerHTML=asks.length?asks.map(renderLevel).join(''):'<p class="orderbook-message">No customer sell orders.</p>';
+  bookBids.innerHTML=bids.length?bids.map(renderLevel).join(''):'<p class="orderbook-message">No customer buy orders.</p>';
+  if(bookStatus)bookStatus.textContent=levels.length+' open customer order(s) · '+market+' · Read-only view';
+ }catch(error){
+  if(state.user?.uid!==user.uid)return;
+  if(bookStatus)bookStatus.textContent=error.message||'Customer order book is reconnecting.';
+  if(myStatus)myStatus.textContent=error.message||'Order history is reconnecting.';
+ }
+}
 async function loadMarkets(){
  try{
   const [infoResponse,tickerResponse]=await Promise.all([
@@ -641,4 +684,5 @@ render();
 readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;unsubscribeNotifications?.();unsubscribeNotifications=null;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT admin verification failed:',error)}try{state.profile=await loadMyProfile();unsubscribeNotifications=await subscribeMyNotifications(items=>{if(state.user?.uid!==user.uid)return;state.notifications=items;render()},error=>{console.warn('BIBYT notifications could not be synchronized:',error);showToast('Live notifications are reconnecting. Refresh to update them.')})}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['trade','wallet','profile','admin'].includes(state.page)){state.homeAction='';state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
+window.setInterval(()=>{if(state.page==='trade')void loadCustomerOrderData()},15000);
 window.setInterval(updateTradeCountdown,1000);

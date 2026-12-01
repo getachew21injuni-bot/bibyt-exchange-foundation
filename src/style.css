@@ -1443,3 +1443,25 @@ html,body{background:#0b0e11;color:#eaecef}
 .wallet-deposit-warning{margin:0 0 16px;padding:14px 16px;border:1px solid rgba(239,83,80,.55);border-left:4px solid #ef5350;border-radius:10px;background:rgba(239,83,80,.10);color:inherit}
 .wallet-deposit-warning strong{display:block;margin-bottom:6px;color:#ef5350;font-size:13px;font-weight:800;letter-spacing:.02em}
 .wallet-deposit-warning p{margin:0;font-size:12px;line-height:1.6}
+
+
+.customer-orders-panel{margin-top:14px}
+.customer-orders-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.customer-orders-card{min-width:0;padding:17px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.customer-orders-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.customer-orders-head h3{margin:5px 0 0;font:600 15px 'Space Grotesk'}
+.customer-orders-tag{padding:6px 8px;border-radius:6px;background:#d4a64a18;color:#d8b66e;font-size:9px;font-weight:700}
+.customer-orders-note,.customer-orders-status{font-size:10px;line-height:1.6;color:var(--muted)}
+.customer-book-columns,.customer-book-row,.my-order-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center}
+.customer-book-columns{padding:10px 0;border-bottom:1px solid var(--line);font-size:9px;color:var(--muted);letter-spacing:.4px}
+.customer-book-row,.my-order-row{padding:9px 0;border-bottom:1px solid var(--line);font-size:10px;font-variant-numeric:tabular-nums}
+.customer-book-row strong,.my-order-row span{min-width:0;overflow-wrap:anywhere}
+.customer-ask{color:#f58d93}.customer-bid{color:#4ed6a0}
+.customer-book-list{min-height:34px}
+.my-order-row{font-size:9px}
+.my-order-row span:last-child{text-transform:capitalize}
+.order-status-open,.order-status-partially_filled{color:#d8b66e}
+.order-status-filled{color:#4ed6a0}
+.order-status-cancelled,.order-status-rejected{color:var(--muted)}
+.customer-orders-status{margin:10px 0 0}
+@media(max-width:760px){.customer-orders-grid{grid-template-columns:1fr}}
