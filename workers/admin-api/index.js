@@ -381,9 +381,10 @@ async function handleWalletUser(request, env, url, claims) {
     const byId = new Map([...open, ...partial].map(order => [order.id, order]));
     const items = [...byId.values()].filter(order =>
       order.market === market && ["buy", "sell"].includes(order.side) &&
-      Number(order.remainingQuantity) > 0 && order.uid !== claims.sub
+      Number(order.remainingQuantity) > 0
     ).sort((a, b) => {
       const priceA = Number(a.limitPrice), priceB = Number(b.limitPrice);
+      if (a.side !== b.side) return a.side === "buy" ? -1 : 1;
       if (priceA !== priceB) return a.side === "buy" ? priceB - priceA : priceA - priceB;
       return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
     }).slice(0, 100).map(order => ({
