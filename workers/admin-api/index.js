@@ -403,8 +403,9 @@ async function handleWalletUser(request, env, url, claims) {
     const reservationPlan = planCustomerOrderReservation({ order, wallet: wallets[0], now });
     const reservation = reservationPlan.reservation;
     const amount = Number(reservation.amount);
+    const { id: clientOrderId, ...orderFields } = order;
     const record = {
-      ...order, clientOrderId: order.id, status: "open",
+      ...orderFields, clientOrderId, status: "open",
       filledQuantity: "0", remainingQuantity: order.originalQuantity,
       reservedAsset: reservation.asset, reservedAmount: reservation.amount,
       executionMode: "internal_customer_book",
