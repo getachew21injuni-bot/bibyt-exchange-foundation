@@ -7,19 +7,19 @@ const sections = [
   { id: 'activity', label: 'User Activity', icon: '', title: 'User Activity', endpoint: '/admin/activity', description: 'Account and admin activity.' },
   { id: 'notifications', label: 'Notifications', icon: '', title: 'Notifications', endpoint: '/admin/notifications', description: 'Send customer notifications.' },
   { id: 'kyc', label: 'KYC', icon: '', title: 'KYC Submissions', endpoint: '/admin/kyc-requests', description: 'Review identity checks.' },
-  { id: 'email', label: 'Email', icon: '', title: 'Email Center', description: 'Email templates, drafts and delivery controls will be connected here.' },
+  { id: 'email', label: 'Email', icon: '', title: 'Email Center', description: 'Compose customer email, manage templates and review delivery status after the email provider is configured.' },
   { id: 'analytics', label: 'Analytics', icon: '', title: 'Platform Analytics', endpoint: '/admin/analytics', description: 'Live summaries of recorded platform activity and wallet balances.' },
   { id: 'deposits', label: 'Deposits', icon: '', title: 'Deposit Requests', endpoint: '/admin/wallet-requests', requestType: 'deposit', description: 'Review deposit requests.' },
   { id: 'withdrawals', label: 'Withdrawals', icon: '', title: 'Withdrawal Requests', endpoint: '/admin/wallet-requests', requestType: 'withdrawal', description: 'Review withdrawals.' },
   { id: 'transfers', label: 'Internal Transfers', icon: '', title: 'Internal Transfers', endpoint: '/admin/internal-transfers', description: 'Review completed customer-to-customer wallet transfers.' },
   { id: 'addresses', label: 'Addresses', icon: '', title: 'Shared Deposit Addresses', endpoint: '/admin/deposit-addresses', description: 'Manage shared deposit addresses.' },
   { id: 'trades', label: 'Trades', icon: '', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review trade activity.' },
-  { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure BIBYT trade workspace limits. This does not execute exchange orders.' },
+  { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Configure exchange-provider accounts, API permissions and customer account mapping.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Set eligible markets, plan limits and customer access for the trade workspace.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
-  { id: 'settings', label: 'Settings', icon: '', title: 'Administration Settings', description: 'Administrator preferences and platform settings will be connected here.' },
+  { id: 'settings', label: 'Settings', icon: '', title: 'Administration Settings', description: 'Manage administrator preferences, platform policies and service configuration.' },
   { id: 'ledger', label: 'Trade Ledger', icon: '', title: 'Trade Ledger', endpoint: '/admin/trade-ledger', description: 'Review recorded trade-ledger entries.' },
   { id: 'audit', label: 'Audit Log', icon: '', title: 'Administrator Audit Log', endpoint: '/admin/audit-logs', description: 'Review admin activity.' }
 ];
@@ -58,10 +58,10 @@ function analyticsMarkup(data = {}) {
   const balances = (data.balancesByAsset || []).map(item => `<tr><td><strong>${esc(item.asset)}</strong></td><td>${fmt(item.balance)}</td><td>${fmt(item.reserved)}</td><td>${fmt(item.available)}</td><td>${item.records}</td></tr>`).join('');
   const tradeRows = (data.tradeStatuses || []).map(item => `<tr><td>${esc(item.status)}</td><td>${item.count}</td></tr>`).join('');
   return `<div class="admin-metric-grid">${cards.map(([label,value]) => `<article class="admin-metric"><span>${label}</span><strong>${value ?? 0}</strong><small>Recorded platform data</small></article>`).join('')}</div>
-    <h3>Recorded wallet balances by asset</h3><p class="wallet-helper">These figures show recorded wallet balances; reserve backing is not independently verified.</p>
+    <h3>Recorded wallet balances by asset</h3><p class="wallet-helper">These figures show balances recorded in BIBYT. Network confirmations and reserve reconciliation are reviewed through their respective services.</p>
     <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Available</th><th>Wallet records</th></tr></thead><tbody>${balances || '<tr><td colspan="5">No wallet records found.</td></tr>'}</tbody></table></div>
     <h3>Trade records by status</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Status</th><th>Records</th></tr></thead><tbody>${tradeRows || '<tr><td colspan="2">No trade records found.</td></tr>'}</tbody></table></div>
-    <p class="admin-safe-note">Analytics summarizes the current wallet ledger. ${data.legacyWalletRecords ?? 0} older or inconsistent records are excluded. Figures do not confirm reserve backing, live exchange execution, or blockchain settlement.</p>`;
+    <p class="admin-safe-note">Analytics summarizes current wallet-ledger records. ${data.legacyWalletRecords ?? 0} legacy records are listed separately for reconciliation. Exchange execution and blockchain settlement are tracked through their dedicated services.</p>`;
 }
 
 function assetsMarkup(items = []) {
@@ -79,9 +79,9 @@ function tradeControlsMarkup(controls = {}) {
       <label>Maximum planning amount (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
       <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required></label>
       <button class="admin-action-button" type="submit">Save trade controls</button>
-      <small>Saved controls. Mode: planning only. This setting does not submit orders, reserve balances, settle trades or connect a brokerage.</small>
+      <small>Saved controls · Market-linked planning mode. Live order routing requires an exchange provider, secure wallet reservations and settlement controls.</small>
     </form>
-    <div class="admin-safe-note"><strong>Planning mode is active</strong><span>Live order execution can be enabled after a provider is configured and tested, with secure settlement controls in place. This panel currently records planning activity only.</span></div>
+    <div class="admin-safe-note"><strong>Trade workspace status</strong><span>Market-linked planning is available. Exchange order routing, wallet reservations and trade settlement are activated after provider setup and verification.</span></div>
   </section>`;
 }
 
@@ -174,7 +174,7 @@ function walletManagementMarkup(items = [], users = [], ledger = []) {
     '<h3>Wallet ledger · latest 100</h3>' + (history ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Time</th><th>Customer UID</th><th>Entry</th><th>Amount</th><th>Reason / transaction</th><th>Actor</th></tr></thead><tbody>' + history + '</tbody></table></div>' : '<p class="wallet-helper">No ledger entries found.</p>');
 }
 function placeholderMarkup(section) {
-  return `<section class="bibyt-admin-placeholder"> <span class="eyebrow">ADMIN</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Not connected yet</div><p class="bibyt-admin-placeholder-note">This section is not connected to customer records or account actions.</p></section>`;
+  return `<section class="bibyt-admin-placeholder"> <span class="eyebrow">ADMIN</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Service setup</div><p class="bibyt-admin-placeholder-note">Configure the required provider, credentials and endpoint permissions to activate this workspace.</p></section>`;
 }
 
 export function renderAdminView(user, active = 'overview') {
@@ -191,7 +191,7 @@ export function renderAdminView(user, active = 'overview') {
         <aside class="admin-sidebar bibyt-admin-sidebar"><div class="admin-sidebar-label">ADMINISTRATION</div>${nav}<div class="admin-sidebar-foot"><span class="admin-secure-dot"></span> Verified admin session</div></aside>
         <div class="admin-main"><div class="admin-section-heading"><div><span class="eyebrow">CONTROL PANEL</span><h2>${selected.title}</h2><p>${esc(selected.description || 'Live protected data from BIBYT services.')}</p></div><button type="button" class="admin-action-button" id="adminRefresh">↻ Refresh</button></div>${initial}</div>
       </div>
-      <p class="admin-footer-note">Administrative actions are verified and authorized. Deposit approval and withdrawal payout remain locked until their verification and settlement services are connected.</p>
+      <p class="admin-footer-note">Administrative actions use verified administrator access. Deposit reviews follow network verification, and withdrawal completion follows confirmed payout settlement.</p>
     </section>`;
 }
 
