@@ -101,6 +101,12 @@ function applyTradeControls() {
  if(note)note.textContent=!state.tradeControls?.enabled
   ? 'Trade planning is currently paused by BIBYT administration.'
   : 'Planning only · No exchange order is placed and no wallet balance changes.';
+ const limitButton=document.querySelector('[data-submit-limit-order]');
+ if(limitButton)limitButton.disabled=!(state.user&&state.tradeControls?.enabled===true&&state.tradeControls?.executionMode==='customer_orders');
+ const limitNotice=document.querySelector('#limitOrderNotice');
+ if(limitNotice)limitNotice.textContent=state.tradeControls?.executionMode==='customer_orders'
+  ? 'Customer order matching is enabled. Orders reserve the required asset until filled or cancelled.'
+  : 'Order entry will open after matching and settlement are verified.';
 }
 async function loadTradeControls() {
  if(!state.user||state.page!=='trade')return;
@@ -311,7 +317,8 @@ function render(){
       <section class="customer-orders-panel" aria-label="BIBYT customer order book and order history">
        <div class="customer-orders-grid">
         <article class="customer-orders-card"><div class="customer-orders-head"><div><span class="eyebrow">CUSTOMER LIQUIDITY</span><h3>BIBYT order book</h3></div><span class="customer-orders-tag">Customer orders</span></div><p class="customer-orders-note">Limit orders placed by BIBYT customers. Customer identities are never shown.</p><div class="customer-book-columns"><span>Side</span><span>Price (USDT)</span><span>Remaining</span></div><div id="bibytBookAsks" class="customer-book-list"><p class="orderbook-message">Loading customer orders…</p></div><div id="bibytBookBids" class="customer-book-list"><p class="orderbook-message">Loading customer orders…</p></div><p class="customer-orders-status" id="bibytBookStatus">Connecting to BIBYT order book…</p></article>
-        <article class="customer-orders-card"><div class="customer-orders-head"><div><span class="eyebrow">YOUR ACCOUNT</span><h3>My orders</h3></div><span class="customer-orders-tag">Private history</span></div><p class="customer-orders-note">Your own order records and current status.</p><div class="customer-book-columns my-orders-columns"><span>Market / side</span><span>Price</span><span>Status</span></div><div id="myOrderRows" class="my-order-list"><p class="orderbook-message">Loading your orders…</p></div><p class="customer-orders-status" id="myOrderStatus">Retrieving your order history…</p></article>
+        <article class="customer-orders-card"><div class="customer-orders-head"><div><span class="eyebrow">YOUR ACCOUNT</span><h3>My orders</h3></div><span class="customer-orders-tag">Private history</span></div><p class="customer-orders-note">Your own order records and current status.</p><div class="customer-book-columns my-orders-columns"><span>Market / side</span><span>Price</span><span>Status</span><span>Action</span></div><div id="myOrderRows" class="my-order-list"><p class="orderbook-message">Loading your orders…</p></div><p class="customer-orders-status" id="myOrderStatus">Retrieving your order history…</p></article>
+        <article class="customer-orders-card customer-limit-order-card"><div class="customer-orders-head"><div><span class="eyebrow">CUSTOMER TRADING</span><h3>Place a limit order</h3></div><span class="customer-orders-tag">BIBYT matching</span></div><p class="customer-orders-note">Set your price and quantity. Orders are matched only with other BIBYT customers at the resting customer's price.</p><label class="field-label" for="limitOrderSide">Order side</label><select id="limitOrderSide" class="trade-input"><option value="buy" ${state.side==='buy'?'selected':''}>Buy ${escapeHtml(state.selectedAsset)}</option><option value="sell" ${state.side==='sell'?'selected':''}>Sell ${escapeHtml(state.selectedAsset)}</option></select><label class="field-label" for="limitOrderPrice">Limit price (USDT)</label><input id="limitOrderPrice" class="trade-input" type="number" min="0.000001" step="0.000001" value="${price?escapeHtml(String(price)):''}" placeholder="Enter limit price"><label class="field-label" for="limitOrderQuantity">Quantity (${escapeHtml(state.selectedAsset)})</label><input id="limitOrderQuantity" class="trade-input" type="number" min="0.00000001" step="0.00000001" placeholder="Enter quantity"><p class="customer-orders-status" id="limitOrderNotice">${state.tradeControls?.executionMode==='customer_orders'?'Customer order matching is enabled.':'Order entry will open after matching and settlement are verified.'}</p><button type="button" class="button button-primary customer-limit-submit" data-submit-limit-order ${state.tradeControls?.executionMode==='customer_orders'&&state.user?'':'disabled'}>Place limit order</button></article>
        </div>
       </section>
       <div class="trade-market-info"><div><strong>Market information</strong><span>Public reference data</span></div><p>Market prices, spreads and liquidity vary by venue. Gold currency pairs use indicative spot and FX reference rates.</p></div>
@@ -446,6 +453,34 @@ function bindEvents(){
  document.querySelector('#investmentAmount')?.addEventListener('input',e=>{state.investmentAmount=e.target.value;updateInvestmentPlan()})
  app.querySelector('[data-plan-preview]')?.addEventListener('click',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),risk=Number(document.querySelector('#planRisk')?.value),horizon=document.querySelector('#planHorizon')?.value;if(!(stop>0&&target>0&&risk>0)){showToast('Enter positive stop-loss, target and risk values.');return}const ratio=target/stop;showToast(horizon+' plan · '+risk+'% planned risk · '+ratio.toFixed(2)+':1 reward/risk. No order was placed.')})
  app.querySelectorAll('#planStop,#planTarget').forEach(el=>el.addEventListener('input',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),out=document.querySelector('#planRiskReward'),note=document.querySelector('#planRiskNote');const ratio=stop>0&&target>0?target/stop:null;if(out)out.textContent=ratio?ratio.toFixed(2)+' : 1':'—';if(note)note.textContent=ratio?'A '+stop+'% stop and '+target+'% target imply a '+ratio.toFixed(2)+':1 planned reward-to-risk ratio before fees, slippage and gaps.':'Enter positive stop-loss and target percentages.'}))
+ app.querySelector('[data-submit-limit-order]')?.addEventListener('click',async()=>{
+  if(!state.user){showToast('Sign in to place a customer limit order.');return}
+  if(state.tradeControls?.executionMode!=='customer_orders'||state.tradeControls?.enabled!==true){showToast('Customer order placement is not enabled yet.');return}
+  const side=document.querySelector('#limitOrderSide')?.value;
+  const limitPrice=String(document.querySelector('#limitOrderPrice')?.value||'').trim();
+  const quantity=String(document.querySelector('#limitOrderQuantity')?.value||'').trim();
+  const notional=Number(limitPrice)*Number(quantity);
+  if(!['buy','sell'].includes(side)||!(Number(limitPrice)>0)||!(Number(quantity)>0)||!Number.isFinite(notional)){showToast('Enter a valid limit price and quantity.');return}
+  if(!canUseTradeControls(notional,state.selectedAsset)){showToast('The order value or asset is outside current BIBYT trading limits.');return}
+  const button=document.querySelector('[data-submit-limit-order]'),notice=document.querySelector('#limitOrderNotice');
+  if(button)button.disabled=true;
+  if(notice)notice.textContent='Submitting your order and reserving the required wallet balance…';
+  try{
+   const token=await state.user.getIdToken();
+   const response=await fetch(ADMIN_API_URL+'/wallet/orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({clientOrderId:crypto.randomUUID().replace(/-/g,''),market:state.selectedAsset+'/USDT',side,limitPrice,quantity})});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||result.success!==true)throw new Error(result.error||'Your order could not be submitted.');
+   const count=Array.isArray(result.fills)?result.fills.length:0;
+   showToast(count?'Order submitted and '+count+' customer fill(s) settled.':'Order submitted to the BIBYT customer order book.');
+   await loadCustomerOrderData();
+  }catch(error){
+   if(notice)notice.textContent=error.message||'Order submission could not be completed.';
+   showToast(error.message||'Order submission could not be completed.');
+  }finally{
+   const enabled=state.tradeControls?.executionMode==='customer_orders'&&state.tradeControls?.enabled===true;
+   if(button)button.disabled=!enabled;
+  }
+ });
  app.querySelectorAll('[data-close-chart]').forEach(b=>b.addEventListener('click',closeChart))
  app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;state.tradeStage='configure';state.pendingTrade=null;render()}))
  app.querySelector('[data-trade-cancel]')?.addEventListener('click',()=>{state.tradeStage='choose';state.pendingTrade=null;render()})
@@ -621,7 +656,21 @@ async function loadCustomerOrderData(){
   if(state.user?.uid!==user.uid||state.selectedAsset!==base||state.page!=='trade')return;
   if(!responses[0].ok||ownResult.success!==true)throw new Error(ownResult.error||'Order history is unavailable');
   const own=(ownResult.items||[]).filter(order=>order.market===market).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,12);
-  myRows.innerHTML=own.length?own.map(order=>'<div class="my-order-row"><span>'+escapeHtml(order.market+' · '+String(order.side||'').toUpperCase())+'</span><span>'+money(Number(order.limitPrice),Number(order.limitPrice)<1?6:2)+'</span><span class="order-status-'+escapeHtml(String(order.status||'').replace(/[^a-z_]/g,''))+'">'+escapeHtml(String(order.status||'').replace(/_/g,' '))+'</span></div>').join(''):'<p class="orderbook-message">You have no orders for '+escapeHtml(market)+'.</p>';
+  myRows.innerHTML=own.length?own.map(order=>'<div class="my-order-row"><span>'+escapeHtml(order.market+' · '+String(order.side||'').toUpperCase())+'</span><span>'+money(Number(order.limitPrice),Number(order.limitPrice)<1?6:2)+'</span><span class="order-status-'+escapeHtml(String(order.status||'').replace(/[^a-z_]/g,''))+'">'+escapeHtml(String(order.status||'').replace(/_/g,' '))+'</span>'+(["open","partially_filled"].includes(order.status)?'<button type="button" class="order-cancel-button" data-cancel-order="'+escapeHtml(order.id)+'">Cancel</button>':'<span>—</span>')+'</div>').join(''):'<p class="orderbook-message">You have no orders for '+escapeHtml(market)+'.</p>';
+  myRows.querySelectorAll('[data-cancel-order]').forEach(button=>button.addEventListener('click',async()=>{
+   const orderId=button.dataset.cancelOrder;
+   if(!state.user||!orderId)return;
+   button.disabled=true;
+   if(myStatus)myStatus.textContent='Cancelling order and releasing its remaining reservation…';
+   try{
+    const token=await state.user.getIdToken();
+    const response=await fetch(ADMIN_API_URL+'/wallet/orders/cancel',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({orderId})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||result.success!==true)throw new Error(result.error||'Order cancellation could not be completed.');
+    showToast('Order cancelled. Remaining reserved funds are available in your wallet.');
+    await loadCustomerOrderData();
+   }catch(error){showToast(error.message||'Order cancellation could not be completed.');button.disabled=false;}
+  }));
   if(myStatus)myStatus.textContent=own.length?own.length+' recent order(s) for '+market+'.':'Your order history is up to date.';
   if(!supportsBook||!bookResult||bookResult.success!==true){
    bookAsks.innerHTML='<p class="orderbook-message">No customer sell orders are available.</p>';
