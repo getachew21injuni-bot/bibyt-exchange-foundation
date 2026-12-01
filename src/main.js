@@ -12,6 +12,7 @@ const savedTrade = (() => { try { return JSON.parse(safeStorageGet('sessionStora
 const savedTradeResult = (() => { try { return JSON.parse(safeStorageGet('sessionStorage','bibyt-trade-result') || 'null') } catch { return null } })()
 let supportPending = false;
 let supportMode = 'ai';
+let supportPresenceTimer = null, supportPollTimer = null, supportTypingTimer = null;
 let supportThreadId = null;
 let unsubscribeNotifications = null;
 const state = {
@@ -428,10 +429,14 @@ function bindEvents(){
  document.querySelector('#welcomeLogin')?.addEventListener('click',()=>{dismiss();showAuth('login')});
  document.querySelector('#welcomeSignup')?.addEventListener('click',()=>{dismiss();showAuth('signup')});
  document.querySelector('#supportLauncher')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.toggle('open'));
- document.querySelector('#supportAiMode')?.addEventListener('click',()=>{supportMode='ai';supportThreadId=null;document.querySelector('#supportAiMode')?.classList.add('active');document.querySelector('#supportAgentMode')?.classList.remove('active');const chat=document.querySelector('#supportChat');if(chat)chat.innerHTML='<p class="bot-message">Hello! I am BIBYT AI Support. How can I help?</p>';document.querySelector('#supportInput').placeholder='Ask BIBYT Support…'});
+ document.querySelector('#supportAiMode')?.addEventListener('click',()=>{stopSupportLiveUpdates();supportMode='ai';supportThreadId=null;document.querySelector('#supportAiMode')?.classList.add('active');document.querySelector('#supportAgentMode')?.classList.remove('active');const chat=document.querySelector('#supportChat');if(chat)chat.innerHTML='<p class="bot-message">Hello! I am BIBYT AI Support. How can I help?</p>';document.querySelector('#supportInput').placeholder='Ask BIBYT Support…'});
  document.querySelector('#supportAgentMode')?.addEventListener('click',()=>{if(!state.user){openAuth('login');showToast('Log in to start a private support-agent conversation.');return}supportMode='agent';document.querySelector('#supportAgentMode')?.classList.add('active');document.querySelector('#supportAiMode')?.classList.remove('active');void loadAgentConversation()});
- document.querySelector('#supportClose')?.addEventListener('click',()=>document.querySelector('#supportPanel')?.classList.remove('open'));
+ document.querySelector('#supportClose')?.addEventListener('click',()=>{stopSupportLiveUpdates();document.querySelector('#supportPanel')?.classList.remove('open')});
  document.querySelectorAll('[data-faq]').forEach(b=>b.addEventListener('click',()=>{void supportAnswer(b.dataset.faq)}));
+ document.querySelector('#supportInput')?.addEventListener('input',()=>{if(supportMode!=='agent'||!supportThreadId)return;void updateSupportPresence(true,true);clearTimeout(supportTypingTimer);supportTypingTimer=setTimeout(()=>updateSupportPresence(false,true),1600);});
+ document.querySelector('#supportInput')?.addEventListener('blur',()=>{clearTimeout(supportTypingTimer);void updateSupportPresence(false,true);});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&supportMode==='agent'&&supportThreadId)void updateSupportPresence(false,true);});
+ window.addEventListener('beforeunload',()=>{if(supportThreadId&&auth.currentUser){const url=API+'/support/threads/'+encodeURIComponent(supportThreadId)+'/presence';navigator.sendBeacon?.(url,new Blob([JSON.stringify({online:false,typing:false})],{type:'application/json'}));}});
  document.querySelector('#supportForm')?.addEventListener('submit',e=>{e.preventDefault();const i=document.querySelector('#supportInput');if(i?.value.trim()){const message=i.value.trim();i.value='';if(supportMode==='agent')void sendAgentMessage(message);else void supportAnswer(message)}});
 
  app.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)))
@@ -510,10 +515,32 @@ async function supportApi(path, options = {}) {
  if(!response.ok||result.success!==true)throw new Error(result.error||'Support service is unavailable.');
  return result;
 }
-function renderAgentMessages(messages=[]){
+function renderAgentMessages(messages=[],thread=null){
  const chat=document.querySelector('#supportChat');if(!chat)return;
+ const online=!!thread?.adminLastSeen&&Date.now()-Date.parse(thread.adminLastSeen)<45000;
+ const status=thread?.adminTyping?'Support is typing…':online?'BIBYT Support · Online':'BIBYT Support · Offline';
  chat.innerHTML=messages.map(item=>'<p class="'+(item.senderRole==='user'?'user-message':'bot-message')+'"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.edited?' <small>(edited)</small>':'')+'</p>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
- chat.scrollTop=chat.scrollHeight;
+ const presence=document.createElement('p');presence.id='bibyt-support-presence';presence.style.cssText='font-size:12px;color:'+(online?'#39c979':'#93a5b8')+';margin:8px 0';presence.textContent=status;chat.append(presence);chat.scrollTop=chat.scrollHeight;
+}
+async function updateSupportPresence(typing=false,online=true){
+ if(!supportThreadId||!auth.currentUser)return;
+ try{await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/presence',{method:'POST',body:JSON.stringify({typing:!!typing,online:!!online})});}catch(error){console.warn('BIBYT support presence update failed:',error);}
+}
+function stopSupportLiveUpdates(){
+ clearInterval(supportPresenceTimer);clearInterval(supportPollTimer);clearTimeout(supportTypingTimer);
+ supportPresenceTimer=null;supportPollTimer=null;supportTypingTimer=null;
+ if(supportThreadId)void updateSupportPresence(false,false);
+}
+function startSupportLiveUpdates(){
+ clearInterval(supportPresenceTimer);clearInterval(supportPollTimer);
+ if(!supportThreadId)return;
+ void updateSupportPresence(false,true);
+ supportPresenceTimer=setInterval(()=>updateSupportPresence(false,true),15000);
+ supportPollTimer=setInterval(async()=>{
+  if(!supportThreadId||supportMode!=='agent'||document.visibilityState!=='visible')return;
+  try{const detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');renderAgentMessages(detail.messages||[],detail.thread);}
+  catch(error){console.warn('BIBYT live support refresh failed:',error);}
+ },2000);
 }
 async function loadAgentConversation(){
  const chat=document.querySelector('#supportChat');if(!chat)return;
@@ -522,12 +549,13 @@ async function loadAgentConversation(){
  try{
   const list=await supportApi('/support/threads');
   const thread=(list.items||[]).find(item=>item.status!=='closed')||(list.items||[])[0];
-  if(!thread){supportThreadId=null;renderAgentMessages([]);return}
+  if(!thread){supportThreadId=null;renderAgentMessages([],{adminLastSeen:null});return}
   supportThreadId=thread.id;
   const detail=await supportApi('/support/threads/'+encodeURIComponent(thread.id)+'/messages');
   await supportApi('/support/threads/'+encodeURIComponent(thread.id)+'/read',{method:'POST',body:'{}'});
-  renderAgentMessages(detail.messages||[]);
-  if(detail.thread?.status==='closed'){chat.insertAdjacentHTML('beforeend','<p class="bot-message">This conversation is closed. Send a new message to open a new support request.</p>');supportThreadId=null}
+  renderAgentMessages(detail.messages||[],detail.thread);
+  startSupportLiveUpdates();
+  if(detail.thread?.status==='closed'){stopSupportLiveUpdates();chat.insertAdjacentHTML('beforeend','<p class="bot-message">This conversation is closed. Send a new message to open a new support request.</p>');supportThreadId=null}
  }catch(error){chat.innerHTML='<p class="bot-message">'+escapeHtml(error.message)+'</p>'}
 }
 async function sendAgentMessage(message){
@@ -536,9 +564,10 @@ async function sendAgentMessage(message){
  if(supportPending)return;supportPending=true;if(send)send.disabled=true;if(input)input.disabled=true;
  try{
   let result;
-  if(!supportThreadId){result=await supportApi('/support/threads',{method:'POST',body:JSON.stringify({subject:'Customer support',message})});supportThreadId=result.thread.id}
+  if(!supportThreadId){result=await supportApi('/support/threads',{method:'POST',body:JSON.stringify({subject:'Customer support',message})});supportThreadId=result.thread.id;startSupportLiveUpdates();}
   else await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages',{method:'POST',body:JSON.stringify({message})});
-  const detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');renderAgentMessages(detail.messages||[]);
+  await updateSupportPresence(false,true);
+  const detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');renderAgentMessages(detail.messages||[],detail.thread);
  }catch(error){if(chat)chat.insertAdjacentHTML('beforeend','<p class="bot-message">'+escapeHtml(error.message)+'</p>')}
  finally{supportPending=false;if(send)send.disabled=false;if(input){input.disabled=false;input.focus()}}
 }
