@@ -1,3 +1,4 @@
+import { buildCustomerPresenceUpdate, buildAdminPresenceUpdate } from "./support-presence.js";
 import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
 import { planCustomerOrderReservation } from "./customer-order-reservation.js";
 import { planCustomerOrderCancellation } from "./customer-order-cancellation.js";
@@ -1201,14 +1202,11 @@ async function handleSupportUser(request, env, url, claims) {
   if (presenceMatch && request.method === "POST") {
     const id = decodeURIComponent(presenceMatch[1]);
     const thread = await getDocument(env, "supportThreads", id);
-    if (!thread || thread.uid !== claims.sub || thread.status === "closed") { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
     const body = await readBody(request), now = new Date().toISOString();
-    await patchDocument(env, "supportThreads", id, {
-      userOnline: body.online !== false,
-      userTyping: body.online !== false && body.typing === true,
-      userLastSeen: now
-    });
-    return { success:true, online:body.online !== false, typing:body.online !== false && body.typing === true, lastSeen:now };
+    const update = buildCustomerPresenceUpdate(thread, claims.sub, body, now);
+    if (!update) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+    await patchDocument(env, "supportThreads", id, update);
+    return { success:true, online:update.userOnline, typing:update.userTyping, lastSeen:now };
   }
   if (path === "/support/threads" && request.method === "GET") {
     const items = await listDocuments(env, "supportThreads", 200);
@@ -1732,15 +1730,11 @@ async function handleAdmin(request, env, url, admin) {
     if (supportPresenceMatch) {
       const id = decodeURIComponent(supportPresenceMatch[1]);
       const thread = await getDocument(env, "supportThreads", id);
-      if (!thread) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
       const now = new Date().toISOString();
-      await patchDocument(env, "supportThreads", id, {
-        adminOnline: body.online !== false,
-        adminTyping: body.online !== false && body.typing === true,
-        adminLastSeen: now,
-        assignedTo: admin.uid
-      });
-      return { success:true, online:body.online !== false, typing:body.online !== false && body.typing === true, lastSeen:now };
+      const update = buildAdminPresenceUpdate(thread, admin.uid, body, now);
+      if (!update) { const e = new Error("Support conversation not found"); e.status = 404; throw e; }
+      await patchDocument(env, "supportThreads", id, update);
+      return { success:true, online:update.adminOnline, typing:update.adminTyping, lastSeen:now };
     }
     const supportReadMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/read$/);
     if (supportReadMatch) {
