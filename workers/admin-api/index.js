@@ -1781,7 +1781,7 @@ async function handleAdmin(request, env, url, admin) {
       await patchDocument(env,"supportThreads",id,{unreadByAdmin:false});
       return {success:true,read:true};
     }
-    const userTradeControlMatch = path.match(/^\\/admin\\/trade-controls\\/users\\/([^/]+)$/);
+    const userTradeControlMatch = path.match(/^\/admin\/trade-controls\/users\/([^/]+)$/);
     if (userTradeControlMatch) {
       const uid = decodeURIComponent(userTradeControlMatch[1]);
       const authUser = (await listAuthUsers(env)).find(user => user.uid === uid && !user.disabled);
