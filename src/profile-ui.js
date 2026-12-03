@@ -16,6 +16,19 @@ const defaults = {
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const userRef = () => { if (!auth.currentUser) throw new Error('Please sign in again.'); return doc(db, 'users', auth.currentUser.uid) }
 
+export async function getMyKycSubmissionStatus(user = auth.currentUser) {
+  if (!user) return { submitted: false, status: 'missing' }
+  const token = await user.getIdToken()
+  const response = await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/me', {
+    headers: { Authorization: 'Bearer ' + token }, cache: 'no-store'
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not load identity verification status.')
+  const latest = Array.isArray(result.items) ? result.items[0] : null
+  const status = String(latest?.status || 'missing').toLowerCase()
+  return { submitted: Boolean(latest && ['pending', 'approved'].includes(status)), status }
+}
+
 export async function loadMyProfile() {
   const user = auth.currentUser
   if (!user) return null
@@ -104,7 +117,7 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
   </div>`
 }
 
-export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
+export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, onKycSubmitted = () => {} } = {}) {
   // Accessible single-open accordion. Keep every settings panel closed initially.
   const profileRoot = document.querySelector('.profile-layout-full')
   if (profileRoot && !profileRoot.dataset.accordionReady) {
@@ -135,6 +148,11 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
         }
       })
     })
+  }
+  if (requireKyc) {
+    const kycPanel = profileRoot?.querySelector('#kycSubmissionForm')?.closest('.account-panel')
+    const kycTrigger = kycPanel?.querySelector('.profile-accordion-trigger')
+    if (kycTrigger?.getAttribute('aria-expanded') !== 'true') kycTrigger?.click()
   }
   const kycForm=document.querySelector('#kycSubmissionForm');
   const kycFeedback=document.querySelector('#kycSubmissionFeedback');
@@ -174,6 +192,7 @@ export function bindProfileWorkspace({ onSaved = () => {} } = {}) {
       if(!response.ok||result.success!==true)throw new Error(result.error||'KYC submission failed.');
       kycForm.reset();kycBadge.textContent='Pending';kycBadge.className='account-status status-pending';
       kycFeedback.textContent='Your identity documents were submitted securely and are awaiting review.';
+      await onKycSubmitted(result);
     }catch(error){kycFeedback.textContent=error.message||'Could not submit identity documents.';button.disabled=false}
   });
   document.querySelector('#profilePhotoFile')?.addEventListener('change', async event => {
