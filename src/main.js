@@ -763,7 +763,55 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key=
 const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=(navItems.some(n=>n.id===location.hash.slice(1))||['profile','deposit'].includes(location.hash.slice(1)))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
 render();
-readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;unsubscribeNotifications?.();unsubscribeNotifications=null;state.user=user;state.profile=null;state.isAdmin=false;state.kycSubmitted=false;state.kycStatus='missing';if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT admin verification failed:',error)}if(!state.isAdmin){try{const kyc=await getMyKycSubmissionStatus(user);state.kycSubmitted=kyc.submitted;state.kycStatus=kyc.status}catch(error){state.kycSubmitted=false;state.kycStatus='unavailable';console.warn('BIBYT KYC status unavailable; access remains restricted:',error)}}try{state.profile=await loadMyProfile();unsubscribeNotifications=await subscribeMyNotifications(items=>{if(state.user?.uid!==user.uid)return;state.notifications=items;render()},error=>{console.warn('BIBYT notifications could not be synchronized:',error);showToast('Live notifications are reconnecting. Refresh to update them.')})}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(user&&!state.isAdmin&&!state.kycSubmitted){state.page='profile';history.replaceState({page:'profile'},'',location.pathname+'#profile')}else if(!user&&['trade','wallet','profile','admin'].includes(state.page)){state.homeAction='';state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});if(!user&&['trade','wallet','profile','admin'].includes(state.page)){state.homeAction='';state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
+readyAuth.then(()=>watchAuth(async user=>{
+  const wasSignedIn=!!state.user;
+  unsubscribeNotifications?.();unsubscribeNotifications=null;
+  state.user=user;state.profile=null;state.isAdmin=false;
+  state.kycSubmitted=false;state.kycStatus='missing';
+  if(user){
+    try{await verifyAdminWithWorker(user);state.isAdmin=true}
+    catch(error){state.isAdmin=false;console.warn('BIBYT admin verification failed:',error)}
+    if(!state.isAdmin){
+      try{
+        const kyc=await getMyKycSubmissionStatus(user);
+        state.kycSubmitted=kyc.submitted;state.kycStatus=kyc.status;
+      }catch(error){
+        state.kycSubmitted=false;state.kycStatus='unavailable';
+        console.warn('BIBYT KYC status unavailable; access remains restricted:',error);
+      }
+    }
+    try{
+      state.profile=await loadMyProfile();
+      unsubscribeNotifications=await subscribeMyNotifications(items=>{
+        if(state.user?.uid!==user.uid)return;
+        state.notifications=items;render();
+      },error=>{
+        console.warn('BIBYT notifications could not be synchronized:',error);
+        showToast('Live notifications are reconnecting. Refresh to update them.');
+      });
+    }catch(error){
+      console.warn('BIBYT profile could not be loaded:',error);
+      showToast('Profile settings could not be loaded. Check Firestore setup and security rules.');
+    }
+  }else{
+    state.notifications=[];state.notificationsOpen=false;
+  }
+  state.authReady=true;
+  if(user&&!state.isAdmin&&!state.kycSubmitted){
+    state.page='profile';
+    history.replaceState({page:'profile'},'',location.pathname+'#profile');
+  }else if(!user&&['trade','wallet','profile','admin'].includes(state.page)){
+    state.homeAction='';state.page='home';
+    history.replaceState({page:'home'},'',location.pathname);
+  }
+  if(state.page==='admin'&&!state.isAdmin){
+    state.page='home';history.replaceState({page:'home'},'',location.pathname);
+  }
+  render();
+  if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.');
+})).catch(()=>{
+  state.authReady=true;showToast('Account service is temporarily unavailable.');
+});
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
 window.setInterval(()=>{if(state.page==='trade')void loadCustomerOrderData()},15000);
