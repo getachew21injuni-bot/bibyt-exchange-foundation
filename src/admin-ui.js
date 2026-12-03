@@ -166,9 +166,8 @@ function startAdminSupportLive(id, getToken, panel) {
       }
       const typing=panel.querySelector('#bibyt-admin-typing');
       if(typing)typing.innerHTML=data.thread?.userTyping?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Customer is typing…':'';
-      }
     }catch(error){console.warn('BIBYT admin support live refresh failed:',error);}
-  },2000);
+  },1000);
 }
 const bibytSupportPresenceStyle=document.createElement('style');bibytSupportPresenceStyle.textContent='.bibyt-presence-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#718096;margin-right:4px}.bibyt-presence-dot.online{background:#35c979;box-shadow:0 0 8px #35c97999}.bibyt-typing-dots{display:inline-flex;gap:3px;margin-right:5px;vertical-align:middle}.bibyt-typing-dots i{width:5px;height:5px;border-radius:50%;background:#39c9df;animation:bibytTypingPulse 1s infinite ease-in-out}.bibyt-typing-dots i:nth-child(2){animation-delay:.15s}.bibyt-typing-dots i:nth-child(3){animation-delay:.3s}@keyframes bibytTypingPulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}';document.head.append(bibytSupportPresenceStyle);
 function supportConversationMarkup(thread, messages = []) {
