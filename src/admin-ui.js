@@ -131,12 +131,29 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Unread support count unavailable');
       const items = result.items || [];
-      const unread = items.filter(item => item.unreadByAdmin === true).length;
+      let unread = items.filter(item => item.unreadByAdmin === true).length;
       const badge = root.querySelector('[data-admin-support-unread]');
-      if (badge) { badge.textContent = unread > 99 ? '99+' : String(unread); badge.hidden = unread === 0; }
       const supportButton = root.querySelector('.admin-nav-item[data-admin-tab="support"]');
+      const openConversation = panel?.querySelector('[data-support-thread]');
+      const currentThread = openConversation && items.find(item => item.id === openConversation.dataset.supportThread);
+      if (section.id === 'support' && currentThread?.unreadByAdmin === true) {
+        const threadId = currentThread.id;
+        const tokenForRead = await getToken();
+        const [detailResponse] = await Promise.all([
+          fetch(API + '/admin/support-threads/' + encodeURIComponent(threadId) + '/messages', { headers: { Authorization: 'Bearer ' + tokenForRead }, cache: 'no-store' })
+        ]);
+        const detail = await detailResponse.json();
+        if (detailResponse.ok && detail.success === true) {
+          const draft = panel.querySelector('[data-support-reply] textarea')?.value || '';
+          await fetch(API + '/admin/support-threads/' + encodeURIComponent(threadId) + '/read', { method: 'POST', headers: { Authorization: 'Bearer ' + tokenForRead, 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store' });
+          panel.innerHTML = supportConversationMarkup(detail.thread, detail.messages || []);
+          const newDraft = panel.querySelector('[data-support-reply] textarea');
+          if (newDraft) newDraft.value = draft;
+          unread = Math.max(0, unread - 1);
+        }
+      } else if (section.id === 'support' && panel && !openConversation) panel.innerHTML = rowsMarkup('support', items);
+      if (badge) { badge.textContent = unread > 99 ? '99+' : String(unread); badge.hidden = unread === 0; }
       if (supportButton) supportButton.setAttribute('aria-label', unread ? 'Support, ' + unread + ' unread conversations' : 'Support');
-      if (section.id === 'support' && panel && !panel.querySelector('[data-support-thread]')) panel.innerHTML = rowsMarkup('support', items);
     } catch (error) { console.warn('BIBYT admin unread support refresh failed:', error); }
   };
   const load = async () => {
