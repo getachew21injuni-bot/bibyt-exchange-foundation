@@ -1,5 +1,6 @@
 import './style.css'
 import './unified-design.css'
+import './trade-terminal-theme.css'
 import { renderWalletView, renderDepositView, renderWithdrawView, bindWalletEvents } from './wallet-ui.js'
 import { renderAdminView, bindAdminEvents } from './admin-ui.js'
 import { auth, readyAuth, watchAuth, loginWithEmail, registerWithEmail, signInWithGoogle, startPhoneRegistration, completePhoneRegistration, logoutUser } from './auth.js'
