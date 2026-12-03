@@ -168,7 +168,7 @@ async function loadSharedDepositAddress(content) {
   try {
     const response = await fetch(API_BASE + '/wallet/deposit-addresses', { cache:'no-store' });
     const result = await response.json();
-    if (!response.ok || result.success !== true) throw new Error(result.error || 'Address service unavailable');
+    if (!response.ok || result.success !== true) throw new Error(result.error || 'Wallet address service is reconnecting');
     const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
     const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
     assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
@@ -199,22 +199,22 @@ async function loadSharedDepositAddress(content) {
       if (copyButton) copyButton.disabled = !canUse;
       if (submitButton) {
         submitButton.disabled = !canUse;
-        submitButton.textContent = canUse ? 'Submit transaction for verification' : 'Deposits unavailable on this network';
+        submitButton.textContent = canUse ? 'Submit transaction for verification' : 'Network support is being prepared';
       }
       if (noteNode) noteNode.textContent = canUse
         ? 'Only send ' + assetSelect.value + ' on ' + networkSelect.value + '.'
-        : (address ? 'This asset and network are not ready for deposits yet.' : 'No deposit address is available for this selection.');
+        : (address ? 'Deposit support for this asset and network is being prepared.' : 'A deposit address will appear here once setup is complete.');
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
-      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">No networks available</option>';
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options are being prepared</option>';
       updateAddress();
     };
     assetSelect.addEventListener('change', updateNetworks);
     networkSelect.addEventListener('change', updateAddress);
     updateNetworks();
   } catch (error) {
-    addressNode.textContent = 'Address service unavailable';
+    addressNode.textContent = 'Wallet address service is reconnecting';
     if (noteNode) noteNode.textContent = error.message;
   }
 }
@@ -273,7 +273,7 @@ async function loadSendOptions(content, getUser) {
     assetSelect.addEventListener('change', updateNote);
     updateNote();
   } catch (error) {
-    assetSelect.innerHTML = '<option value="">Wallet unavailable</option>';
+    assetSelect.innerHTML = '<option value="">Wallet data is reconnecting</option>';
   }
 }
 
@@ -290,14 +290,14 @@ async function loadConversionForm(content, getUser) {
     })).filter(w => /^[A-Z0-9]{2,15}$/.test(w.asset) && w.amount > 0);
     from.innerHTML = available.length
       ? available.map(w => '<option value="' + escapeHtml(w.asset) + '">' + escapeHtml(w.asset) + ' · available ' + money(w.amount) + '</option>').join('')
-      : '<option value="">No available asset balance</option>';
+      : '<option value="">Available balance will appear here</option>';
     const destinations = assetOptions([...WALLET_ASSET_CATALOG, ...wallets.map(w => w.asset || w.coin)]);
     to.innerHTML = destinations.map(a => '<option value="' + escapeHtml(a) + '">' + escapeHtml(a) + '</option>').join('');
     if (from.value === to.value) to.value = destinations.find(a => a !== from.value) || '';
     const preview = content.querySelector('[data-wallet-quote]');
     if (preview) preview.disabled = !available.length;
   } catch (error) {
-    from.innerHTML = '<option value="">Wallet unavailable</option>';
+    from.innerHTML = '<option value="">Wallet data is reconnecting</option>';
     const quote = content.querySelector('#convertQuote');
     if (quote) quote.textContent = error.message;
   }
@@ -393,7 +393,7 @@ export function bindWalletEvents(root, notify, getUser) {
     const copyButton = event.target.closest('#copyDepositAddress');
     if (copyButton) {
       const address = content.querySelector('#sharedDepositAddress')?.textContent || '';
-      if (!address || address === 'No address configured' || address === 'Address service unavailable') return;
+      if (!address || address === 'No address configured' || address === 'Wallet address service is reconnecting') return;
       try {
         await navigator.clipboard.writeText(address);
         notify('Deposit address copied.');
@@ -540,7 +540,7 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
   try {
     const response = await fetch(API_BASE + '/wallet/deposit-addresses', { cache: 'no-store' });
     const result = await response.json();
-    if (!response.ok || result.success !== true) throw new Error(result.error || 'Address service unavailable');
+    if (!response.ok || result.success !== true) throw new Error(result.error || 'Wallet address service is reconnecting');
     const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
     const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
     assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
@@ -563,7 +563,7 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
-      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">No networks available</option>';
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options are being prepared</option>';
       updateAddress();
     };
     assetSelect.addEventListener('change', updateNetworks);
@@ -576,7 +576,7 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
     });
     updateNetworks();
   } catch (error) {
-    addressNode.textContent = 'Address service unavailable';
+    addressNode.textContent = 'Wallet address service is reconnecting';
     qrPanel.hidden = true;
     if (noteNode) noteNode.textContent = error.message;
   }
