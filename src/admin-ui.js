@@ -165,7 +165,7 @@ function startAdminSupportLive(id, getToken, panel) {
         presence.style.color=online?'#27b86a':'#8795a5';
       }
       const typing=panel.querySelector('#bibyt-admin-typing');
-      if(typing)typing.innerHTML=data.thread?.userTyping?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Customer is typing…':'';
+      if(typing)typing.innerHTML=(data.thread?.userTyping&&Date.now()-Date.parse(data.thread.userLastSeen)<8000)?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Customer is typing…':'';
     }catch(error){console.warn('BIBYT admin support live refresh failed:',error);}
   },1000);
 }
@@ -173,7 +173,7 @@ const bibytSupportPresenceStyle=document.createElement('style');bibytSupportPres
 function supportConversationMarkup(thread, messages = []) {
   const online=!!thread?.userLastSeen&&Date.now()-Date.parse(thread.userLastSeen)<45000;
   const status='Customer · '+(online?'Online':'Offline');
-  const typing=thread?.userTyping?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Customer is typing…':'';
+  const typing=thread?.userTyping&&Date.now()-Date.parse(thread.userLastSeen)<8000?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Customer is typing…':'';
   return `<section class="admin-support-conversation" data-support-thread="${esc(thread.id)}"><div class="admin-support-conversation-head"><div><span class="eyebrow">CUSTOMER CONVERSATION</span><h3>Dear ${esc(thread.customerName || 'Customer')}</h3><small>${esc(thread.email || thread.uid)} · ${esc(thread.subject || 'Support request')} · ${esc(thread.status)}</small><p id="bibyt-admin-support-presence" style="font-size:12px;color:${online?'#27b86a':'#8795a5'}"><span class="bibyt-presence-dot ${online?'online':''}"></span>${status}</p></div><button class="admin-action-button" data-admin-action="support-back">Back to requests</button></div><div class="admin-support-messages">${supportMessagesMarkup(thread,messages)}</div><form class="admin-support-reply" data-support-reply="${esc(thread.id)}"><label>Reply to customer<textarea name="message" maxlength="4000" required placeholder="Write a clear response…"></textarea></label><button class="admin-action-button" type="submit">Send reply</button><small id="bibyt-admin-typing" style="display:block;margin-top:8px;color:#39c9df;min-height:18px">${typing}</small></form></section>`;
 }
 function notificationComposerMarkup(items = [], users = []) {
