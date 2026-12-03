@@ -1497,3 +1497,16 @@ html,body{background:#0b0e11;color:#eaecef}
 .footer-bottom{grid-column:1/-1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
 .footer-bottom span{font-size:10px;line-height:1.6;color:var(--muted)}
 @media(max-width:600px){.site-footer{grid-template-columns:1fr;gap:15px;padding:24px 0}.footer-links{justify-content:flex-start;gap:12px 20px}.footer-bottom{grid-column:1;flex-direction:column}}
+
+
+/* In-platform KYC document viewer and admin unread counter. */
+.admin-nav-unread{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin-left:auto;padding:0 5px;border-radius:999px;background:#c83d4b;color:#fff;font-size:10px;font-weight:800;line-height:1}
+.admin-nav-item{display:flex;align-items:center;gap:8px}
+.admin-kyc-review{margin:22px 0;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--panel,rgba(128,145,165,.06))}
+.admin-kyc-review-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}.admin-kyc-review-head h3{margin:5px 0}.admin-kyc-review-head p{margin:4px 0}
+.admin-kyc-documents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.admin-kyc-documents article{min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px}.admin-kyc-documents h4{margin:0 0 10px}
+.admin-kyc-image{display:block;width:100%;max-height:560px;object-fit:contain;background:#111;border-radius:8px}.admin-kyc-pdf{width:100%;height:560px;border:0;border-radius:8px;background:#fff}.admin-nav-unread[hidden]{display:none}
+@media(max-width:700px){.admin-kyc-documents{grid-template-columns:1fr}.admin-kyc-review-head{flex-direction:column}.admin-kyc-pdf{height:420px}}
+
+.support-unread-count{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#d93649;color:#fff;font-size:10px;font-weight:900;border:2px solid var(--surface,#101820)}
+.support-unread-count[hidden]{display:none}

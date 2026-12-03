@@ -96,7 +96,7 @@ function rowsMarkup(section, items = []) {
     if (section === 'notifications') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.title || 'Notification')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.body || item.message || '')}</td><td>${item.read ? 'Read' : 'Unread'}</td></tr>`;
     if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small>${item.type === 'deposit' ? `<small>TXID: ${esc(item.txid || '—')}</small><small>Address mode: ${esc(item.addressMode || 'legacy')}</small><small>Chain: ${esc(item.chainStatus || '—')} · confirmations: ${fmt(item.confirmations)}</small>` : `<small>Recipient: ${esc(item.destinationAddress || '—')}</small>`}</td><td>${esc(item.status)}${item.simulationOnly ? '<small>Internal simulation · no payout</small>' : ''}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button>${item.type === 'withdrawal' ? `<button class="admin-action-button" data-admin-action="wallet-approve-withdrawal" data-id="${esc(item.id)}">Approve & complete</button>` : `<button class="admin-action-button" data-admin-action="wallet-approve-deposit" data-id="${esc(item.id)}">Verify & credit</button>`}` : '—'}</td></tr>`;
     if (section === 'transfers') return `<tr><td>${date(item.createdAt)}</td><td><small>${esc(item.senderEmail || item.senderUid || '—')}</small><small>${esc(item.senderUid || '')}</small></td><td><small>${esc(item.recipientEmail || item.recipientUid || '—')}</small><small>${esc(item.recipientUid || '')}</small></td><td>${fmt(item.amount)} ${esc(item.asset || '')}</td><td>${esc(item.status || 'completed')}<small>Internal ledger transfer · no blockchain transaction</small></td><td><code>${esc(item.id || '—')}</code></td></tr>`;
-    if (section === 'kyc') return `<tr><td><strong>${esc(item.legalName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small><small>${esc(item.country || '')} · ${esc(item.documentType || '')}</small></td><td>${esc(item.status)}</td><td><a class="admin-action-button" href="${esc(item.frontUrl || '#')}" target="_blank" rel="noopener noreferrer" ${item.frontUrl ? '' : 'aria-disabled="true"'}>Front document</a>${item.backUrl ? `<a class="admin-action-button" href="${esc(item.backUrl)}" target="_blank" rel="noopener noreferrer">Back document</a>` : ''}</td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
+    if (section === 'kyc') return `<tr><td><strong>${esc(item.legalName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small><small>${esc(item.country || '')} · ${esc(item.documentType || '')}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="kyc-open" data-id="${esc(item.id)}" data-name="${esc(item.legalName || 'Customer')}" data-email="${esc(item.email || '')}" data-country="${esc(item.country || '')}" data-document-type="${esc(item.documentType || '')}" data-submitted="${esc(item.createdAt || '')}" data-front="${esc(item.frontUrl || '')}" data-back="${esc(item.backUrl || '')}">Review documents</button></td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)} ${item.unreadByAdmin ? '<span class="admin-unread-tag">NEW</span>' : ''} </td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
     if (section === 'wallets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${esc(item.asset || item.coin || '—')}</td><td>${fmt(item.balance ?? item.available ?? item.total)}</td><td>${fmt(item.reserved)}</td><td>${date(item.updatedAt)}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
@@ -232,7 +232,7 @@ function placeholderMarkup(section) {
 export function renderAdminView(user, active = 'overview') {
   const selected = sections.find(s => s.id === active) || sections[0];
   const email = esc(user?.email || 'Authorized administrator');
-  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}">${s.label}</button>`).join('');
+  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}">${s.label}${s.id === 'support' ? '<span class="admin-nav-unread" data-admin-support-unread hidden></span>' : ''}</button>`).join('');
   const initial = selected.id === 'overview'
     ? '<div id="adminDataPanel"><p class="wallet-helper">Loading live administrator summary…</p></div>'
     : '<div id="adminDataPanel"><p class="wallet-helper">Loading protected records…</p></div>';
@@ -289,6 +289,23 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  const refreshAdminSupportUnread = async () => {
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/support-threads', { headers:{Authorization:'Bearer '+token}, cache:'no-store' });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) return;
+      const count = (result.items || []).filter(item => item.unreadByAdmin === true).length;
+      const badge = root.querySelector('[data-admin-support-unread]');
+      if (badge) { badge.textContent = count > 99 ? '99+' : String(count); badge.hidden = count === 0; }
+    } catch (error) { console.warn('BIBYT admin unread support refresh failed:', error); }
+  };
+  if (window.__bibytAdminUnreadTimer) window.clearInterval(window.__bibytAdminUnreadTimer);
+  void refreshAdminSupportUnread();
+  window.__bibytAdminUnreadTimer = window.setInterval(() => {
+    if (root.isConnected) void refreshAdminSupportUnread();
+    else window.clearInterval(window.__bibytAdminUnreadTimer);
+  }, 10000);
   panel?.addEventListener('input', event => {
     const form = event.target.closest('[data-wallet-adjustment]');
     if (form) delete form.dataset.adjustmentId;
@@ -443,6 +460,15 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const button = event.target.closest('[data-admin-action]');
     if (!button) return;
     const action = button.dataset.adminAction;
+    if (action === 'kyc-open') {
+      const front = button.dataset.front || '', back = button.dataset.back || '';
+      const renderDocument = (url, label) => !url ? '<p class="wallet-helper">No file was submitted for this side.</p>' : /\.pdf(?:\?|$)/i.test(url) ? `<iframe class="admin-kyc-pdf" title="${label}" src="${esc(url)}"></iframe>` : `<img class="admin-kyc-image" src="${esc(url)}" alt="${label}" loading="lazy">`;
+      panel.querySelector('.admin-kyc-review')?.remove();
+      panel.insertAdjacentHTML('beforeend', `<section class="admin-kyc-review"><div class="admin-kyc-review-head"><div><span class="eyebrow">PRIVATE IDENTITY DOCUMENTS</span><h3>${esc(button.dataset.name || 'Customer')}</h3><p>${esc(button.dataset.email || '')} · ${esc(button.dataset.country || '')} · ${esc(button.dataset.documentType || '')}</p><small>Submitted: ${date(button.dataset.submitted)}</small></div><button type="button" class="admin-action-button" data-admin-action="kyc-close">Close review</button></div><div class="admin-kyc-documents"><article><h4>Front document</h4>${renderDocument(front,'Front identity document')}</article><article><h4>Back document</h4>${renderDocument(back,'Back identity document')}</article></div><p class="wallet-helper">Documents are displayed inside this protected administrator page using temporary private links.</p></section>`);
+      panel.querySelector('.admin-kyc-review')?.scrollIntoView({behavior:'smooth',block:'start'});
+      return;
+    }
+    if (action === 'kyc-close') { panel.querySelector('.admin-kyc-review')?.remove(); return; }
     // Simulated withdrawals are internal ledger requests; no blockchain payout or TXID is expected.
       if (action === 'user-detail') {
         const token=await getToken();
