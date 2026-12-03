@@ -1,5 +1,6 @@
 import './style.css'
 import './unified-design.css'
+import './trade-terminal-theme.css'
 import { renderWalletView, renderDepositView, renderWithdrawView, bindWalletEvents } from './wallet-ui.js'
 import { renderAdminView, bindAdminEvents } from './admin-ui.js'
 import { auth, readyAuth, watchAuth, loginWithEmail, registerWithEmail, signInWithGoogle, startPhoneRegistration, completePhoneRegistration, logoutUser } from './auth.js'
@@ -353,6 +354,15 @@ function render(){
       </article>
       <div class="investment-tier-list">${investmentTiers.map((tier,i)=>'<div class="investment-tier-row"><span class="investment-tier-number">'+(i+1)+'</span><span class="investment-tier-amount">'+tier.label+'</span><strong>'+tier.rate+'%</strong><small>'+tier.seconds+' sec</small></div>').join('')}</div>
      </div>
+    </section>
+    <section class="trade-insights-section">
+     <div class="section-heading"><div><div class="eyebrow">TRADE INSIGHTS</div><h2>Trade insights &amp; recommendations</h2><p>Use these checks to review market conditions before making a decision.</p></div></div>
+     <div class="trade-insights-grid">
+      <article class="trade-insight-card"><span class="trade-insight-number">01</span><strong>Confirm the trend</strong><p>Review the selected market, recent price direction and volume. Avoid relying on a single candle or signal.</p></article>
+      <article class="trade-insight-card"><span class="trade-insight-number">02</span><strong>Wait for a clear setup</strong><p>Define your entry, invalidation level and target before choosing Buy or Sell. Do not chase sudden price moves.</p></article>
+      <article class="trade-insight-card"><span class="trade-insight-number">03</span><strong>Protect your balance</strong><p>Set a maximum acceptable loss, use an amount you can afford to lose and reassess during volatile conditions.</p></article>
+     </div>
+     <p class="trade-insights-disclaimer">General educational information only, not a prediction or a guarantee of results.</p>
     </section>
     <section class="trade-controls-section"><div class="eyebrow">EXECUTION READINESS</div><h2>Before live trading</h2><div class="trade-controls-grid"><article><strong>Risk controls</strong><p>Live orders require secure balance checks, position limits, market validation and auditable execution.</p></article><article><strong>Supported markets</strong><p>Crypto spot pairs and XAU/USD, XAU/EUR and XAU/GBP market references are available for exploration.</p></article><article><strong>Trade history</strong><p>Verified order status and settlement records must be stored securely before live trading is enabled.</p></article></div></section>
    </section>
