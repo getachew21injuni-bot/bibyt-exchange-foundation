@@ -287,8 +287,8 @@ function render(){
   <header class="topbar">
    <a class="brand" href="#home" data-page="home"><span class="brand-mark">B</span><span>BIBYT</span></a>
    <div class="history-nav" role="group" aria-label="Page history">
-    <button class="history-nav-button" id="historyBack" type="button" aria-label="Go back" title="Go back">← <span>Back</span></button>
-    <button class="history-nav-button" id="historyForward" type="button" aria-label="Go forward" title="Go forward"><span>Forward</span> →</button>
+    <button class="history-nav-button" id="historyBack" type="button" aria-label="Go back" title="Go back">‹ <span>Back</span></button>
+    <button class="history-nav-button" id="historyForward" type="button" aria-label="Go forward" title="Go forward"><span>Forward</span> ›</button>
    </div>
    <button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation">☰</button>
    <nav class="main-nav ${state.mobileMenu?'open':''}" aria-label="Main navigation">${navItems.filter(n=>state.user?(n.id!=='admin'||state.isAdmin):['home','markets','explore'].includes(n.id)).map(n=>`<button class="nav-link ${state.page===n.id?'active':''}" data-page="${n.id}">${n.label}</button>`).join('')}</nav>
