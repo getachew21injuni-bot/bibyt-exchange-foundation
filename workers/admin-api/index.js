@@ -7,6 +7,10 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
+function controlsEnabledMode(env, enabled) {
+  return enabled && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" &&
+    env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only";
+}
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -1559,7 +1563,9 @@ async function handleAdmin(request, env, url, admin) {
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      executionMode: "planning_only",
+      executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
+      workerPlacementReady: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
+      workerMatchingReady: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
       updatedAt: stored?.updatedAt || null,
       updatedBy: stored?.updatedBy || null
     } };
@@ -1781,7 +1787,7 @@ async function handleAdmin(request, env, url, admin) {
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
-        executionMode: "planning_only",
+        executionMode: controlsEnabledMode(env, body.enabled === true),
         updatedAt: now,
         updatedBy: admin.uid
       };
