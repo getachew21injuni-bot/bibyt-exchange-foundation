@@ -1069,7 +1069,7 @@ html,body{background:#0b0e11;color:#eaecef}
 
 
 /* Unread support message indicators */
-.support-launcher{position:relative}
+.support-launcher{position:fixed}
 .support-unread-badge,.admin-support-unread-badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#e5484d;color:#fff;font-size:11px;font-weight:800;line-height:1;box-shadow:0 2px 8px #0005}
 .support-unread-badge{position:absolute;right:-3px;top:-4px;z-index:2;border:2px solid var(--surface);min-width:21px;height:21px}
 .admin-support-unread-badge{margin-left:auto;min-width:18px;height:18px;font-size:10px}
