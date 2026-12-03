@@ -1559,7 +1559,9 @@ async function handleAdmin(request, env, url, admin) {
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      executionMode: "planning_only",
+      placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
+      matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
+      executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
       updatedAt: stored?.updatedAt || null,
       updatedBy: stored?.updatedBy || null
     } };
