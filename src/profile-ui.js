@@ -172,7 +172,7 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
         kycFeedback.textContent=status==='approved'?'Your identity verification is approved.':status==='rejected'?'Please review your details and submit updated documents for another review.':'Your documents are awaiting administrator review.';
         if(status!=='rejected')kycForm.querySelector('button[type="submit"]').disabled=true;
       }
-    }catch(error){kycFeedback.textContent=error.message||'We're refreshing your verification status. Please try again shortly.'}
+    }catch(error){kycFeedback.textContent=error.message||"We're refreshing your verification status. Please try again shortly."}
   };
   loadKycStatus();
   kycForm?.addEventListener('submit',async event=>{
