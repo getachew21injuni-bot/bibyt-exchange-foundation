@@ -72,18 +72,30 @@ function assetsMarkup(items = []) {
 }
 function tradeControlsMarkup(controls = {}) {
   const enabled = controls.enabled === true;
+  const placementEnabled = controls.placementEnabled === true;
+  const matchingEnabled = controls.matchingEnabled === true;
+  const executionReady = controls.executionMode === 'customer_orders';
   const assets = Array.isArray(controls.allowedAssets) ? controls.allowedAssets.join(', ') : 'BTC, ETH, BNB, SOL, XRP, DOGE, PAXG, XAUT';
-  return `<section class="admin-notification-composer">
-    <h3>Trade workspace controls</h3>
+  const state = (value, label) => `<div class="admin-trade-status-item"><span>${label}</span><strong class="${value ? 'is-ready' : 'is-off'}">${value ? 'Enabled' : 'Off'}</strong></div>`;
+  return `<section class="admin-notification-composer admin-trade-controls">
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Trade control center</h3><p>Manage customer workspace access, order limits and supported markets.</p></div><span class="admin-trade-mode ${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'CUSTOMER ORDER MODE' : 'PLANNING MODE'}</span></div>
+    <div class="admin-trade-status-grid">
+      ${state(enabled, 'Customer workspace')}
+      ${state(placementEnabled, 'Worker order placement')}
+      ${state(matchingEnabled, 'Worker order matching')}
+      <div class="admin-trade-status-item"><span>Effective mode</span><strong class="${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'Customer orders' : 'Planning only'}</strong></div>
+    </div>
     <form data-trade-controls>
-      <label><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Enable the customer order workspace</label>
-      <label>Minimum order value (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
-      <label>Maximum order value (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
-      <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required></label>
+      <h4>Workspace access</h4>
+      <label class="admin-trade-toggle"><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Enable the customer order workspace</label>
+      <div class="admin-trade-limit-grid">
+        <label>Minimum order value (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
+        <label>Maximum order value (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
+      </div>
+      <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required><small>Separate symbols with commas, for example BTC, ETH, SOL, PAXG.</small></label>
       <button class="admin-action-button" type="submit">Save trade controls</button>
-      <small>This admin setting controls workspace access and order limits. Customer orders also require both verified Worker safety switches.</small>
     </form>
-    <div class="admin-safe-note"><strong>Customer matching safety controls</strong><span>When enabled, customer orders reserve the required asset and settle only against another BIBYT customer. Worker placement and matching switches remain separate and are not changed by this panel.</span></div>
+    <div class="admin-safe-note"><strong>Execution safety</strong><span>The order engine is active only when the workspace and both Worker switches are enabled. This page cannot change Worker secrets. Customer orders match only against other BIBYT customer orders; they are not sent to Binance or an external exchange. No Cloud Functions or billing upgrade is required for this control panel.</span></div>
   </section>`;
 }
 
