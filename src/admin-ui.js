@@ -73,8 +73,13 @@ function assetsMarkup(items = []) {
 function tradeControlsMarkup(controls = {}) {
   const enabled = controls.enabled === true;
   const assets = Array.isArray(controls.allowedAssets) ? controls.allowedAssets.join(', ') : 'BTC, ETH, BNB, SOL, XRP, DOGE, PAXG, XAUT';
+  const mode = controls.executionMode === 'customer_orders' ? 'Customer limit orders active' : 'Planning only';
+  const readiness = controls.executionMode === 'customer_orders'
+    ? 'Both Worker safety switches are enabled. Orders match only with other BIBYT customers.'
+    : 'Customer order placement needs the admin workspace enabled and both Worker safety switches enabled.';
   return `<section class="admin-notification-composer">
     <h3>Trade workspace controls</h3>
+    <div class="admin-safe-note"><strong>Current execution mode: ${esc(mode)}</strong><span>${esc(readiness)}</span></div>
     <form data-trade-controls>
       <label><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Enable the customer order workspace</label>
       <label>Minimum order value (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
