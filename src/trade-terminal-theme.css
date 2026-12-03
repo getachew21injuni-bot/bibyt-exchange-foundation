@@ -147,3 +147,26 @@ html[data-theme=light] #page-trade .customer-orders-card,
 html[data-theme=light] #page-trade .trade-plan-card,
 html[data-theme=light] #page-trade .investment-calculator,
 html[data-theme=light] #page-trade .investment-tier-row{background:linear-gradient(145deg,#191a1f,#0d0e12)!important;color:#f3f4f6!important}
+
+/* Strong, vivid Sell red to balance the bright green Buy action. */
+#page-trade .side-switch button[data-side=sell]{
+  color:#ff3347!important;
+  background:linear-gradient(135deg,#3b080f,#21070b)!important;
+  border:1px solid #ff3347!important;
+  box-shadow:inset 0 0 0 1px #ff334722,0 0 14px #ff173522;
+}
+#page-trade .side-switch button[data-side=sell].active-sell{
+  color:#fff!important;
+  background:linear-gradient(135deg,#ff3347 0%,#f00028 55%,#c90020 100%)!important;
+  border:1px solid #ff6674!important;
+  box-shadow:0 0 0 1px #ff334744,0 8px 24px #ff173566,inset 0 1px 0 #ffffff45!important;
+  text-shadow:0 1px 1px #76000e;
+}
+#page-trade .side-switch button[data-side=sell]:not(.active-sell):hover{
+  color:#fff!important;background:linear-gradient(135deg,#ff4054,#c90020)!important;
+  border-color:#ff7180!important;
+}
+#page-trade .trade-confirm-direction.confirm-sell{
+  color:#ff4358!important;border-color:#ff3347!important;
+  background:#410b14!important;box-shadow:inset 0 0 0 1px #ff334722;
+}
