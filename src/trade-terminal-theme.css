@@ -53,8 +53,8 @@
 #page-trade .trade-confirm-direction.confirm-sell{color:#ff5962;border-color:#ff343f66;background:#ff343f12}
 #page-trade .asks-label{color:#ff5962}
 #page-trade .bids-label{color:#12df68}
-#page-trade .orderbook-ask,.#page-trade .ask-row{color:#ff5962}
-#page-trade .orderbook-bid,.#page-trade .bid-row{color:#12df68}
+#page-trade .orderbook-ask,#page-trade .ask-row{color:#ff5962}
+#page-trade .orderbook-bid,#page-trade .bid-row{color:#12df68}
 #page-trade .orderbook-mid-price{border-color:#4b4026}
 #page-trade .trade-insights-section{margin:30px 0 8px;padding:22px;border:1px solid #6b551d;border-radius:16px;background:radial-gradient(ellipse at 8% 0%,#f3c62f12,transparent 55%),linear-gradient(145deg,#15161a,#090a0d)}
 #page-trade .trade-insights-section .section-heading{margin-bottom:16px}
