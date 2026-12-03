@@ -100,7 +100,7 @@ function placeholderMarkup(section) {
 export function renderAdminView(user, active = 'overview') {
   const selected = sections.find(s => s.id === active) || sections[0];
   const email = esc(user?.email || 'Authorized administrator');
-  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}"><span>${s.icon}</span>${s.label}</button>`).join('');
+  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}"><span>${s.icon}</span>${s.label}${s.id === 'support' ? '<span class="admin-support-unread-badge" data-admin-support-unread hidden></span>' : ''}</button>`).join('');
   const initial = selected.id === 'overview'
     ? '<div id="adminDataPanel"><p class="wallet-helper">Loading live administrator summary…</p></div>'
     : '<div id="adminDataPanel"><p class="wallet-helper">Loading protected records…</p></div>';
@@ -124,6 +124,21 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   const panel = root.querySelector('#adminDataPanel');
   const refresh = root.querySelector('#adminRefresh');
   const section = sections.find(s => s.id === (root.querySelector('.admin-nav-item.active')?.dataset.adminTab || 'overview')) || sections[0];
+  const refreshSupportUnread = async () => {
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/support-threads', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Unread support count unavailable');
+      const items = result.items || [];
+      const unread = items.filter(item => item.unreadByAdmin === true).length;
+      const badge = root.querySelector('[data-admin-support-unread]');
+      if (badge) { badge.textContent = unread > 99 ? '99+' : String(unread); badge.hidden = unread === 0; }
+      const supportButton = root.querySelector('.admin-nav-item[data-admin-tab="support"]');
+      if (supportButton) supportButton.setAttribute('aria-label', unread ? 'Support, ' + unread + ' unread conversations' : 'Support');
+      if (section.id === 'support' && panel && !panel.querySelector('[data-support-thread]')) panel.innerHTML = rowsMarkup('support', items);
+    } catch (error) { console.warn('BIBYT admin unread support refresh failed:', error); }
+  };
   const load = async () => {
     if (!panel) return;
     if (!section.endpoint) {
@@ -152,6 +167,12 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
+  if (window.__bibytAdminSupportUnreadTimer) window.clearInterval(window.__bibytAdminSupportUnreadTimer);
+  void refreshSupportUnread();
+  window.__bibytAdminSupportUnreadTimer = window.setInterval(() => {
+    if (root.isConnected) void refreshSupportUnread();
+    else window.clearInterval(window.__bibytAdminSupportUnreadTimer);
+  }, 10000);
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-admin-notification]');
     if (!form) return;
@@ -189,6 +210,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       const refreshed = await fetch(API + `/admin/support-threads/${encodeURIComponent(id)}/messages`, { headers:{Authorization:'Bearer '+token}, cache:'no-store' });
       const data = await refreshed.json();
       panel.innerHTML = supportConversationMarkup(data.thread, data.messages || []);
+      await refreshSupportUnread();
       notify('Reply sent to the customer.');
     } catch (error) { notify(error.message || 'Could not send reply.'); button.disabled = false; }
   });
@@ -212,6 +234,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
         if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not open support conversation');
         await fetch(API + `/admin/support-threads/${encodeURIComponent(button.dataset.id)}/read`, {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
         panel.innerHTML = supportConversationMarkup(result.thread, result.messages || []);
+        await refreshSupportUnread();
         return;
       }
       if (action === 'support-back') { await load(); return; }
