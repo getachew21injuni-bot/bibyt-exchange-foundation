@@ -3,7 +3,7 @@ import './unified-design.css'
 import { renderWalletView, renderDepositView, renderWithdrawView, bindWalletEvents } from './wallet-ui.js'
 import { renderAdminView, bindAdminEvents } from './admin-ui.js'
 import { auth, readyAuth, watchAuth, loginWithEmail, registerWithEmail, signInWithGoogle, startPhoneRegistration, completePhoneRegistration, logoutUser } from './auth.js'
-import { loadMyProfile, renderProfileWorkspace, bindProfileWorkspace, loadMyNotifications, subscribeMyNotifications, markMyNotificationRead } from './profile-ui.js'
+import { loadMyProfile, renderProfileWorkspace, bindProfileWorkspace, getMyKycSubmissionStatus, loadMyNotifications, subscribeMyNotifications, markMyNotificationRead } from './profile-ui.js'
 
 const app = document.querySelector('#app')
 const safeStorageGet = (storage, key) => { try { return window[storage].getItem(key) } catch { return null } }
@@ -20,7 +20,7 @@ const state = {
   activeTrade: savedTrade, tradeResult: savedTradeResult, settlingTrade: false,
   page: 'home', homeAction: '', browserSearch: '', browserFilter: 'All assets', chartAsset: null, showWelcome: !safeStorageGet('sessionStorage', 'bibyt-visitor-choice'), supportOpen: false, marketFilter: 'All assets', search: '', markets: [],
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
-  user: null, profile: null, notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
+  user: null, profile: null, kycSubmitted: false, kycStatus: 'missing', notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
   selectedAsset: 'BTC', side: 'buy', orderType: 'market', amount: '100',
   quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100', tradeControls: null
 }
@@ -373,7 +373,11 @@ function render(){
  <div class="chart-modal" id="chartModal" aria-hidden="true"><div class="chart-backdrop" data-close-chart></div><div class="chart-dialog"><div class="chart-dialog-head"><div><span class="eyebrow">MARKET CHART</span><h2 id="chartTitle">Asset chart</h2></div><button class="icon-button" data-close-chart>✕</button></div><div id="chartMarketSnapshot" class="chart-market-snapshot"></div><div id="chartMount" class="chart-mount"></div><div class="chart-action-row"><p class="chart-note">Public market chart and 24-hour movement. This is market information, not a trading recommendation.</p><button type="button" class="button button-primary" id="chartBuyCoin">Buy Coin</button></div></div></div><div class="visitor-welcome" id="visitorWelcome"><div class="welcome-backdrop"></div><div class="welcome-card"><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow">WELCOME TO BIBYT</div><h2>Your market journey<br><span>starts here.</span></h2><p>Sign in or create an account for your personal BIBYT experience. Or continue as a visitor to explore public cryptocurrency and gold markets.</p><div class="welcome-actions"><button class="button button-primary" id="welcomeLogin">Log in</button><button class="button button-outline" id="welcomeSignup">Create account</button></div><button class="visitor-continue" id="welcomeGuest">Continue exploring markets ↗</button><div class="welcome-safe">Private account information stays protected.</div></div></div><button class="support-launcher ${state.page==='home'?'support-home-visible':''}" id="supportLauncher" type="button" aria-label="Open BIBYT support" title="BIBYT Support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 19a5 5 0 0 1-5 3h-1"/></svg></button><section class="support-panel" id="supportPanel" aria-label="BIBYT Support chat"><div class="support-head"><strong>BIBYT Support</strong><button id="supportClose" type="button" aria-label="Close support">×</button></div><div class="support-chat" id="supportChat" aria-live="polite"><p class="bot-message">Welcome to BIBYT Support. Send us a message and our team will help you here.</p></div><form class="support-compose" id="supportForm"><input id="supportInput" maxlength="4000" autocomplete="off" placeholder="Ask BIBYT Support…" aria-label="Your support question" required><button type="submit" aria-label="Send message">↑</button></form><small class="support-disclaimer">Never share passwords, one-time codes, private keys or recovery phrases.</small></section><div class="auth-modal" id="authModal" aria-hidden="true"><div class="auth-backdrop" data-close-auth></div><form class="auth-card" id="authForm" novalidate><button type="button" class="auth-close" data-close-auth aria-label="Close">×</button><div class="welcome-brand"><span class="brand-mark">B</span> BIBYT</div><div class="eyebrow" id="authEyebrow">SECURE ACCOUNT ACCESS</div><h2 id="authTitle">Create your BIBYT account</h2><p id="authDescription">Create an account to access your private BIBYT area.</p><div id="authNameFields" class="auth-name-grid"><div><label class="auth-label" for="authFirstName">First name</label><input id="authFirstName" class="auth-input" type="text" autocomplete="given-name" maxlength="60" placeholder="First name"></div><div><label class="auth-label" for="authLastName">Last name</label><input id="authLastName" class="auth-input" type="text" autocomplete="family-name" maxlength="60" placeholder="Last name"></div></div><label class="auth-label" for="authEmail" id="authContactLabel">Email address or phone number</label><input id="authEmail" class="auth-input" type="text" autocomplete="username" required placeholder="name@example.com or +country code"><div id="authPasswordGroup"><label class="auth-label" for="authPassword">Password</label><div class="auth-password-wrap"><input id="authPassword" class="auth-input" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"><button type="button" id="authPasswordToggle" class="auth-password-toggle" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><p class="auth-field-hint" id="authPasswordHint">Use at least 8 characters.</p></div><div id="authReferralGroup"><label class="auth-label" for="authReferral">Referral code <span>(Optional)</span></label><input id="authReferral" class="auth-input" type="text" maxlength="40" autocomplete="off" placeholder="Enter referral code"></div><div id="authPhoneCodeGroup" hidden><label class="auth-label" for="authPhoneCode">Verification code</label><input id="authPhoneCode" class="auth-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter SMS code"></div><div id="recaptcha-container"></div><p class="auth-error" id="authError" role="alert"></p><button class="button button-primary auth-submit" id="authSubmit" type="submit">Create account</button><div class="auth-divider"><span>or</span></div><button type="button" class="auth-google" id="authGoogle"><span class="google-g">G</span><span id="authGoogleLabel">Register with Google</span></button><button class="auth-switch" id="authSwitch" type="button">Already have an account? Log in</button><p class="auth-privacy">Your account is protected by Firebase Authentication. Never share your password.</p></form></div><div class="toast" id="toast" role="status" aria-live="polite"></div>`
  const profileMount=document.querySelector('#profileWorkspace')
  if(profileMount)profileMount.innerHTML=renderProfileWorkspace({user:state.user,profile:state.profile||{}})
- bindProfileWorkspace({onSaved:async()=>{state.profile=await loadMyProfile();render()}})
+ bindProfileWorkspace({
+  requireKyc: Boolean(state.user && !state.isAdmin && !state.kycSubmitted),
+  onSaved:async()=>{state.profile=await loadMyProfile();render()},
+  onKycSubmitted:async()=>{state.kycSubmitted=true;state.kycStatus='pending';state.page='home';state.homeAction='';history.replaceState({page:'home'},'',location.pathname+'#home');render();showToast('Identity documents submitted. You can now explore BIBYT while verification is reviewed.')}
+})
  bindEvents()
  if(state.page==='trade'){loadTradeChart();loadTradeOrderBook();void loadCustomerOrderData()}renderHotCoins()
 }
@@ -619,7 +623,7 @@ function bindBrowserWatchlist(root){
  }));
 }
 function refreshMarketView(){const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('selected',b.dataset.filter===state.marketFilter))}
-async function navigate(page){if(!navItems.some(n=>n.id===page)&&!['profile','deposit','withdraw'].includes(page))return;if(['trade','wallet','profile','deposit','withdraw'].includes(page)&&!state.user){openAuth('login');showToast('Please log in to access this private function.');return}if(page==='admin'){if(!state.user){showToast('Please log in with your administrator account.');return}try{await verifyAdminWithWorker(state.user);state.isAdmin=true}catch(error){state.isAdmin=false;showToast(error.message||'Administrator access could not be verified.');render();return}}state.page=page;state.mobileMenu=false;history.pushState({page},'',`#${page}`);render();window.scrollTo({top:0,behavior:'smooth'})}
+async function navigate(page){if(!navItems.some(n=>n.id===page)&&!['profile','deposit','withdraw'].includes(page))return;if(['trade','wallet','profile','deposit','withdraw'].includes(page)&&!state.user){openAuth('login');showToast('Please log in to access this private function.');return}if(state.user&&!state.isAdmin&&!state.kycSubmitted&&page!=='profile'){state.page='profile';state.mobileMenu=false;history.pushState({page:'profile'},'','#profile');render();showToast('Complete Identity Verification before continuing.');return}if(page==='admin'){if(!state.user){showToast('Please log in with your administrator account.');return}try{await verifyAdminWithWorker(state.user);state.isAdmin=true}catch(error){state.isAdmin=false;showToast(error.message||'Administrator access could not be verified.');render();return}}state.page=page;state.mobileMenu=false;history.pushState({page},'',`#${page}`);render();window.scrollTo({top:0,behavior:'smooth'})}
 async function verifyAdminWithWorker(user){const token=await user.getIdToken(true);const response=await fetch(ADMIN_API_URL+'/admin/me',{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store'});let result={};try{result=await response.json()}catch{}if(!response.ok||result.success!==true||result.admin!==true||result.uid!==user.uid){if(response.status===401||response.status===403)throw new Error(result.error||'Administrator access denied. Check the enabled admins document.');throw new Error(result.error||'BIBYT Admin security service is temporarily unavailable.')}if(result.claimUpdated)await user.getIdToken(true);return result}
 async function performLogout(){try{await logoutUser();state.user=null;state.isAdmin=false;state.homeAction='';state.page='home';state.mobileMenu=false;history.replaceState({page:'home'},'',location.pathname);render();showToast('You have logged out. Private pages are locked.')}catch(e){showToast('Logout could not be completed. Please try again.')}}
 function authErrorMessage(err){const code=err?.code||'';if(code.includes('user-not-found')||code.includes('invalid-credential')||code.includes('wrong-password'))return 'Email or password is incorrect.';if(code.includes('email-already-in-use'))return 'This email already has an account. Please log in.';if(code.includes('weak-password'))return 'Please use a stronger password (at least 6 characters).';if(code.includes('invalid-email'))return 'Please enter a valid email address.';if(code.includes('too-many-requests'))return 'Too many attempts. Please wait before trying again.';if(code.includes('network-request-failed'))return 'BIBYT could not reach Firebase Authentication. Check your internet connection, VPN, firewall or DNS, then try again.';if(code.includes('permission-denied'))return 'Firebase Authentication succeeded, but Firestore blocked saving your profile. The account may already exist: try logging in with the same email and password. The profile permissions need to be updated.';if(code.includes('operation-not-allowed'))return 'This sign-in method is not enabled in Firebase Authentication. Enable the required provider in Firebase Console → Authentication → Sign-in method.';if(code.includes('popup-closed-by-user'))return 'Google sign-in was cancelled. Try again when ready.';if(code.includes('account-exists-with-different-credential'))return 'An account already exists with this email. Sign in using your original method.';if(code.includes('invalid-phone-number'))return 'Enter a valid phone number with its country code.';if(code.includes('captcha-check-failed'))return 'Phone verification could not be completed. Refresh and try again.';if(code.includes('quota-exceeded'))return 'SMS verification is temporarily unavailable. Please try again later.';if(code.includes('invalid-verification-code'))return 'That verification code is incorrect. Please check the SMS and try again.';if(code.includes('unauthorized-domain'))return 'This website domain is not authorized in Firebase Authentication. Add bibyt-exchange.web.app under Authentication → Settings → Authorized domains.';if(code.includes('api-key-not-valid')||code.includes('invalid-api-key'))return 'Firebase rejected the web API key. Check the BIBYT Web App configuration in Firebase Project settings.';if(code.includes('app-not-authorized'))return 'This BIBYT web app is not authorized for Firebase Authentication. Check its Firebase app configuration and authorized domains.';if(code.includes('timeout'))return 'Firebase Authentication timed out. Check your connection and retry.';return `Authentication failed (${code||'unknown error'}). ${err?.message||'Check Firebase Authentication settings and try again.'}`}
@@ -754,12 +758,60 @@ async function loadMarkets(){
  render();
 }
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Log in or create an account to access this function.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}});
-window.addEventListener('popstate',()=>{const p=location.hash.slice(1)||'home';if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Private functions are locked until you log in.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}else{state.page='home';render()}});
+window.addEventListener('popstate',()=>{const p=location.hash.slice(1)||'home';if(state.user&&!state.isAdmin&&!state.kycSubmitted&&p!=='profile'){state.page='profile';history.replaceState({page:'profile'},'',location.pathname+'#profile');render();showToast('Complete Identity Verification before continuing.');return}if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Private functions are locked until you log in.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}else{state.page='home';render()}});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&state.page==='markets'){e.preventDefault();document.querySelector('#marketSearch')?.focus()}});
 const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=(navItems.some(n=>n.id===location.hash.slice(1))||['profile','deposit'].includes(location.hash.slice(1)))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
 render();
-readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;unsubscribeNotifications?.();unsubscribeNotifications=null;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT admin verification failed:',error)}try{state.profile=await loadMyProfile();unsubscribeNotifications=await subscribeMyNotifications(items=>{if(state.user?.uid!==user.uid)return;state.notifications=items;render()},error=>{console.warn('BIBYT notifications could not be synchronized:',error);showToast('Live notifications are reconnecting. Refresh to update them.')})}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['trade','wallet','profile','admin'].includes(state.page)){state.homeAction='';state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
+readyAuth.then(()=>watchAuth(async user=>{
+  const wasSignedIn=!!state.user;
+  unsubscribeNotifications?.();unsubscribeNotifications=null;
+  state.user=user;state.profile=null;state.isAdmin=false;
+  state.kycSubmitted=false;state.kycStatus='missing';
+  if(user){
+    try{await verifyAdminWithWorker(user);state.isAdmin=true}
+    catch(error){state.isAdmin=false;console.warn('BIBYT admin verification failed:',error)}
+    if(!state.isAdmin){
+      try{
+        const kyc=await getMyKycSubmissionStatus(user);
+        state.kycSubmitted=kyc.submitted;state.kycStatus=kyc.status;
+      }catch(error){
+        state.kycSubmitted=false;state.kycStatus='unavailable';
+        console.warn('BIBYT KYC status unavailable; access remains restricted:',error);
+      }
+    }
+    try{
+      state.profile=await loadMyProfile();
+      unsubscribeNotifications=await subscribeMyNotifications(items=>{
+        if(state.user?.uid!==user.uid)return;
+        state.notifications=items;render();
+      },error=>{
+        console.warn('BIBYT notifications could not be synchronized:',error);
+        showToast('Live notifications are reconnecting. Refresh to update them.');
+      });
+    }catch(error){
+      console.warn('BIBYT profile could not be loaded:',error);
+      showToast('Profile settings could not be loaded. Check Firestore setup and security rules.');
+    }
+  }else{
+    state.notifications=[];state.notificationsOpen=false;
+  }
+  state.authReady=true;
+  if(user&&!state.isAdmin&&!state.kycSubmitted){
+    state.page='profile';
+    history.replaceState({page:'profile'},'',location.pathname+'#profile');
+  }else if(!user&&['trade','wallet','profile','admin'].includes(state.page)){
+    state.homeAction='';state.page='home';
+    history.replaceState({page:'home'},'',location.pathname);
+  }
+  if(state.page==='admin'&&!state.isAdmin){
+    state.page='home';history.replaceState({page:'home'},'',location.pathname);
+  }
+  render();
+  if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.');
+})).catch(()=>{
+  state.authReady=true;showToast('Account service is temporarily unavailable.');
+});
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
 window.setInterval(()=>{if(state.page==='trade')void loadCustomerOrderData()},15000);

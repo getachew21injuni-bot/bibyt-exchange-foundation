@@ -56,7 +56,7 @@ export function renderWalletView() {
   return `
     <div class="wallet-dashboard">
       <div class="wallet-overview">
-        <div><span class="eyebrow">USDT WALLET BALANCE</span><div class="wallet-total" id="walletTotal">— <small>USDT</small></div><p>Account balance</p></div>
+        <div><span class="eyebrow">USDT WALLET BALANCE</span><div class="wallet-total-line"><div class="wallet-total" id="walletTotal">— <small>USDT</small></div><button class="wallet-balance-toggle" id="walletBalanceToggle" type="button" aria-label="Hide wallet balance" aria-pressed="false" title="Hide balance">◉</button></div><p>Account balance</p></div>
         <div class="wallet-overview-mark">B</div>
       </div>
       <div class="wallet-quick-actions" aria-label="Wallet actions">
@@ -115,7 +115,8 @@ async function loadWalletAccount(root, getUser) {
     const ledger = Array.isArray(data.transactions) ? data.transactions : [];
     const usdt = wallets.filter(w => String(w.asset || w.coin || '').toUpperCase() === 'USDT')
       .reduce((sum,w) => sum + (Number(w.balance ?? w.available ?? w.total) || 0), 0);
-    if (total) total.innerHTML = money(usdt) + ' <small>USDT</small>';
+    root.dataset.walletBalanceRaw = money(usdt);
+    if (total) total.innerHTML = '<span id="walletBalanceValue">' + (root.dataset.balanceHidden === 'true' ? '••••••' : root.dataset.walletBalanceRaw) + '</span> <small>USDT</small>';
     if (holdings) {
       root.querySelector('#walletAssetCount').textContent = wallets.length + ' assets';
       holdings.innerHTML = wallets.length ? wallets.map(w => {
@@ -326,6 +327,17 @@ async function refreshConversionQuote(content, getUser, notify = () => {}) {
 
 export function bindWalletEvents(root, notify, getUser) {
   if (!root) return;
+  const balanceToggle = root.querySelector('#walletBalanceToggle');
+  balanceToggle?.addEventListener('click', () => {
+    const hidden = root.dataset.balanceHidden !== 'true';
+    root.dataset.balanceHidden = String(hidden);
+    const value = root.querySelector('#walletBalanceValue');
+    if (value) value.textContent = hidden ? '••••••' : (root.dataset.walletBalanceRaw || value.textContent);
+    balanceToggle.textContent = hidden ? '◎' : '◉';
+    balanceToggle.setAttribute('aria-pressed', String(hidden));
+    balanceToggle.setAttribute('aria-label', hidden ? 'Show wallet balance' : 'Hide wallet balance');
+    balanceToggle.title = hidden ? 'Show balance' : 'Hide balance';
+  });
   const title = root.querySelector('#walletActionTitle');
   const content = root.querySelector('#walletActionContent');
   const actions = {
