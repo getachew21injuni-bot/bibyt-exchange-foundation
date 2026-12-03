@@ -405,7 +405,17 @@ async function refreshSupportUnread(){
  if(!auth.currentUser)return;
  try{
   const result=await supportApi('/support/threads');
-  state.supportUnreadCount=(result.items||[]).filter(thread=>thread.unreadByUser===true).length;
+  const threads=result.items||[];
+  state.supportUnreadCount=threads.filter(thread=>thread.unreadByUser===true).length;
+  if(supportMode==='agent'&&supportThreadId&&document.querySelector('#supportPanel')?.classList.contains('open')){
+   const current=threads.find(thread=>thread.id===supportThreadId);
+   if(current?.unreadByUser===true){
+    const detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');
+    await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/read',{method:'POST',body:'{}'});
+    renderAgentMessages(detail.messages||[]);
+    state.supportUnreadCount=Math.max(0,state.supportUnreadCount-1);
+   }
+  }
   const badge=document.querySelector('#supportUnreadBadge');
   if(badge){badge.textContent=state.supportUnreadCount>99?'99+':String(state.supportUnreadCount);badge.hidden=state.supportUnreadCount===0;}
   const launcher=document.querySelector('#supportLauncher');
