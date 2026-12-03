@@ -81,7 +81,7 @@ function tradeControlsMarkup(data = {}) {
   const saved = Array.isArray(data.userControls) ? data.userControls : [];
   const state = (value, label) => `<div class="admin-trade-status-item"><span>${label}</span><strong class="${value ? 'is-ready' : 'is-off'}">${value ? 'Enabled' : 'Off'}</strong></div>`;
   const userOptions = users.map(user => `<option value="${esc(user.uid)}">${esc(user.displayName || user.email || user.uid)} · ${esc(user.uid)}</option>`).join('');
-  const savedRows = saved.map(item => `<tr><td>${esc(item.displayName || item.email || item.uid)}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.tradingEnabled === false ? 'Trading blocked' : 'Inherit / enabled')}</td><td>${item.takeProfitPercent == null ? 'Global' : fmt(item.takeProfitPercent) + '%'}</td><td>${item.maxLossPercent == null ? 'Global' : fmt(item.maxLossPercent) + '%'}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
+  const savedRows = saved.map(item => `<tr><td>${esc(item.displayName || item.email || item.uid)}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.tradingEnabled === false ? 'Marked blocked' : 'Marked allowed')}</td><td>${item.takeProfitPercent == null ? 'Global' : fmt(item.takeProfitPercent) + '%'}</td><td>${item.maxLossPercent == null ? 'Global' : fmt(item.maxLossPercent) + '%'}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Trade control center</h3><p>Configure global workspace access and transparent market-based risk limits.</p></div><span class="admin-trade-mode ${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'CUSTOMER ORDER MODE' : 'PLANNING MODE'}</span></div>
     <div class="admin-trade-status-grid">
@@ -112,7 +112,7 @@ function tradeControlsMarkup(data = {}) {
         <label>Take-profit override (%)<input name="takeProfitPercent" type="number" min="0.01" max="1000" step="0.01" placeholder="Use global setting"></label>
         <label>Maximum-loss override (%)<input name="maxLossPercent" type="number" min="0.01" max="100" step="0.01" placeholder="Use global setting"></label>
       </div>
-      <label class="admin-trade-toggle"><input type="checkbox" name="tradingEnabled" checked> Allow this customer to trade (uncheck to block)</label>
+      <label class="admin-trade-toggle"><input type="checkbox" name="tradingEnabled" checked> Customer trading permission (saved policy; not yet enforced by order placement)</label>
       <button class="admin-action-button" type="submit">Save customer controls</button>
       <small>Leave either percentage blank to inherit the global value. Customer outcome mode remains market-based.</small>
     </form>
