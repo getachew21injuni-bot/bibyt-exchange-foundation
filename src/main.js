@@ -523,9 +523,10 @@ async function supportApi(path, options = {}) {
 function renderAgentMessages(messages=[],thread=null){
  const chat=document.querySelector('#supportChat');if(!chat)return;
  const online=!!thread?.adminLastSeen&&Date.now()-Date.parse(thread.adminLastSeen)<45000;
+ const adminTyping=!!thread?.adminTyping&&Date.now()-Date.parse(thread.adminLastSeen)<8000;
  chat.innerHTML=messages.map(item=>'<p class="'+(item.senderRole==='user'?'user-message':'bot-message')+'"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.edited?' <small>(edited)</small>':'')+'</p>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
  const presence=document.createElement('p');presence.id='bibyt-support-presence';presence.style.cssText='font-size:12px;color:'+(online?'#39c979':'#93a5b8')+';margin:8px 0';presence.innerHTML='<span class="bibyt-presence-dot '+(online?'online':'')+'"></span> BIBYT Support · '+(online?'Online':'Offline');
- const typing=document.createElement('p');typing.id='bibyt-support-typing';typing.style.cssText='font-size:12px;color:#39c9df;min-height:18px;margin:3px 0';typing.innerHTML=thread?.adminTyping?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Support is typing…':'';
+ const typing=document.createElement('p');typing.id='bibyt-support-typing';typing.style.cssText='font-size:12px;color:#39c9df;min-height:18px;margin:3px 0';typing.innerHTML=adminTyping?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Support is typing…':'';
  chat.append(presence,typing);chat.scrollTop=chat.scrollHeight;
 }
 async function updateSupportPresence(typing=false,online=true){
