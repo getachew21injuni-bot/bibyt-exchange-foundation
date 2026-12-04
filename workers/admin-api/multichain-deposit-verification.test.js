@@ -120,7 +120,7 @@ test("verifies a finalized native SOL transfer on Solana mainnet", async () => {
     if (body.method === "getGenesisHash") return json({result:genesis});
     if (body.method === "getTransaction") return json({result:{
       slot:123,meta:{err:null,preBalances:[1000000000],postBalances:[2000000000]},
-      transaction:{message:{accountKeys:["SolanaBIBYTAddress"]}}
+      transaction:{signatures:[signature],message:{accountKeys:["SolanaBIBYTAddress"]}}
     }});
     if (body.method === "getBlockHeight") return json({result:999});
     throw new Error("Unexpected Solana RPC method " + body.method);
