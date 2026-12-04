@@ -13,6 +13,29 @@ The existing Worker must have this encrypted secret:
 
 Never commit this JSON, paste it into GitHub, or expose its private key in browser code.
 
+## Multi-chain deposit verification configuration
+
+The Worker includes read-only verification adapters for:
+- Ethereum mainnet native ETH and configured ERC20 tokens.
+- BNB Smart Chain native BNB and configured BEP20 tokens.
+- Solana native SOL and configured SPL tokens.
+- XRP Ledger native XRP payments.
+- Litecoin (LTC).
+- Dogecoin (DOGE).
+
+New chain adapters are fail-closed: an asset/network pair is not advertised as automatically verifiable until its trusted token contract or mint is configured where applicable. Receiving addresses must also be enabled in the Firestore `depositAddresses` collection. Configure these values as Cloudflare Worker variables (never in browser code or Git):
+
+- `ETH_RPC_URL`, optional; default public Ethereum RPC.
+- `BNB_RPC_URL`, optional; default public BNB Smart Chain RPC.
+- `ETH_USDT_ERC20_CONTRACT` and `BNB_USDT_BEP20_CONTRACT` for USDT on those networks.
+- `ETH_USDT_DECIMALS` / `BNB_USDT_DECIMALS`, optional; default 18. Set the correct token decimals (USDT is commonly 6).
+- `SOLANA_RPC_URL`, optional; default Solana mainnet RPC.
+- `SOLANA_USDT_MINT` (and `SOLANA_USDT_MINT_DECIMALS`, optional; default 6) for USDT SPL deposits.
+- `XRP_RPC_URL`, `LTC_API_URL`, and `DOGE_API_URL`, optional provider overrides.
+- Confirmation variables: `ETH_MIN_CONFIRMATIONS`, `BNB_MIN_CONFIRMATIONS`, `SOLANA_MIN_CONFIRMATIONS`, `XRP_MIN_CONFIRMATIONS`, `LTC_MIN_CONFIRMATIONS`, and `DOGE_MIN_CONFIRMATIONS`.
+
+Native asset symbols are `ETH`, `BNB`, `SOL`, `XRP`, `LTC`, and `DOGE`. Token contracts/mints must be independently verified by the operator before enabling deposits. Public RPC and explorer endpoints may apply rate limits; production use should configure reliable provider endpoints. The verifier only reads chain data; it never signs or broadcasts transactions. A verified chain transfer still remains pending for the existing administrator approval and deposit-credit safety gate.
+
 ## Required Google Cloud IAM permissions
 
 Grant the service account only the permissions required by this Worker:
