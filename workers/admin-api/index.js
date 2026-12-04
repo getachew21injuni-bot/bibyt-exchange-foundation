@@ -534,8 +534,11 @@ async function handleWalletUser(request, env, url, claims) {
       error.status = 403; throw error;
     }
     const body = await readBody(request);
-    const controls = await getDocument(env, "platformSettings", "tradeControls");
-    const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls });
+    const [controls, userControls] = await Promise.all([
+      getDocument(env, "platformSettings", "tradeControls"),
+      getDocument(env, "userTradeControls", claims.sub)
+    ]);
+    const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls, userControls });
     const orderDocId = "ord_" + order.id;
     const prior = await getDocument(env, "orders", orderDocId);
     const matchesRequest = record => Boolean(record &&
