@@ -24,10 +24,10 @@ function result({network, asset, txid, address, amount, blockNumber, confirmatio
   };
 }
 
-async function jsonRequest(url, options = {}, label = "Blockchain provider") {
+async function jsonRequest(url, options = {}, label = "Blockchain provider", fetchImpl = fetch) {
   let response;
   try {
-    response = await fetch(url, options);
+    response = await fetchImpl(url, options);
   } catch {
     fail(label + " is temporarily unavailable. No deposit was credited.", 502);
   }
@@ -195,7 +195,7 @@ async function verifyUtxo({asset, network, txid, expectedAddress, expectedAmount
   const api = isLtc
     ? String(env.LTC_API_URL || "https://litecoinspace.org/api").replace(/\\/$/, "")
     : String(env.DOGE_API_URL || "https://api.blockcypher.com/v1/doge/main").replace(/\\/$/, "");
-  const tx = await jsonRequest(api + (isLtc ? "/tx/" : "/txs/") + txid, {headers:{Accept:"application/json"}}, asset + " blockchain provider");
+  const tx = await jsonRequest(api + (isLtc ? "/tx/" : "/txs/") + txid, {headers:{Accept:"application/json"}}, asset + " blockchain provider", fetchImpl);
   const returnedId = String(tx.txid || tx.hash || "").toLowerCase();
   if (returnedId !== txid.toLowerCase()) fail("The blockchain provider returned a different transaction ID.");
   const required = decimalUnits(expectedAmount, 8);
