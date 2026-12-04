@@ -139,6 +139,7 @@ async function verifySolana({asset, txid, expectedAddress, expectedAmount, env, 
   ]);
   if (genesisHash !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") fail("The configured RPC endpoint is not connected to Solana mainnet.", 503);
   if (!tx || !tx.meta) fail("Transaction was not found or is not finalized on Solana.");
+  if (!(tx.transaction?.signatures || []).includes(txid)) fail("The Solana RPC returned a different transaction signature.");
   if (tx.meta.err) fail("The Solana transaction failed on-chain.");
   const required = decimalUnits(expectedAmount, isNative ? 9 : Number(env[mintKey + "_DECIMALS"] || 6));
   if (required <= 0n) fail("Deposit amount must be greater than zero.");
