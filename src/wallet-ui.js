@@ -253,10 +253,11 @@ async function compressDepositReceipt(file) {
 async function loadDepositRequestHistory(content, getUser) {
   const host = content.querySelector('#depositRequestHistory');
   if (!host) return;
-  const refresh = host.querySelector('#refreshDepositHistory');
-  if (refresh && refresh.dataset.bound !== 'true') {
-    refresh.dataset.bound = 'true';
-    refresh.addEventListener('click', () => void loadDepositRequestHistory(content, getUser));
+  if (host.dataset.bound !== 'true') {
+    host.dataset.bound = 'true';
+    host.addEventListener('click', event => {
+      if (event.target.closest('#refreshDepositHistory')) void loadDepositRequestHistory(content, getUser);
+    });
   }
   try {
     const data = await walletApi('/wallet/deposit-requests', getUser?.());
@@ -266,9 +267,9 @@ async function loadDepositRequestHistory(content, getUser) {
       const color = ['approved','completed'].includes(status) ? '#22c77a' : ['rejected','failed'].includes(status) ? '#ef6262' : '#d9a441';
       return '<div class="wallet-history-row"><span><strong>' + escapeHtml(item.asset || '') + ' · ' + escapeHtml(item.amount || '') + '</strong><small>' + escapeHtml(item.network || '') + ' · TX: ' + escapeHtml(item.txid || '—') + '</small></span><strong style="color:' + color + '">' + escapeHtml(status.toUpperCase()) + '</strong></div>';
     }).join('');
-    host.innerHTML = '<strong>Deposit request history</strong>' + (rows || '<small>No deposit requests yet.</small>');
+    host.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Deposit request history</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div>' + (rows || '<small>No deposit requests yet.</small>');
   } catch (error) {
-    host.innerHTML = '<strong>Deposit request history</strong><small>' + escapeHtml(error.message || 'Could not load your deposit history.') + '</small>';
+    host.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Deposit request history</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div><small>' + escapeHtml(error.message || 'Could not load your deposit history.') + '</small>';
   }
 }
 
