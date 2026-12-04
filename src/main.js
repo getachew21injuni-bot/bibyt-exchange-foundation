@@ -89,7 +89,7 @@ function updateInvestmentPlan(){
 }
 function canUseTradeControls(amount, asset) {
  const controls=state.tradeControls;
- return Boolean(controls?.enabled===true &&
+ return Boolean(controls?.enabled===true && controls?.tradingAllowed!==false &&
   Array.isArray(controls.allowedAssets) && controls.allowedAssets.includes(String(asset||'').toUpperCase()) &&
   Number(amount)>=Number(controls.minOrderUsdt) && Number(amount)<=Number(controls.maxOrderUsdt));
 }
@@ -130,15 +130,19 @@ function applyTradeControls() {
  const start=document.querySelector('[data-trade-start]');
  if(start)start.disabled=!state.tradeControls?.enabled;
  const note=document.querySelector('#tradeControlsNotice');
- if(note)note.textContent=!state.tradeControls?.enabled
-  ? 'Trade planning is currently paused by BIBYT administration.'
-  : 'Planning only · No exchange order is placed and no wallet balance changes.';
+ if(note)note.textContent=state.tradeControls?.tradingAllowed===false
+  ? 'Your BIBYT trading access is paused by administration.'
+  : !state.tradeControls?.enabled
+   ? 'Trade planning is currently paused by BIBYT administration.'
+   : 'Planning only · No exchange order is placed and no wallet balance changes.';
  const limitButton=document.querySelector('[data-submit-limit-order]');
- if(limitButton)limitButton.disabled=!(state.user&&state.tradeControls?.enabled===true&&state.tradeControls?.executionMode==='customer_orders');
+ if(limitButton)limitButton.disabled=!(state.user&&state.tradeControls?.tradingAllowed!==false&&state.tradeControls?.enabled===true&&state.tradeControls?.executionMode==='customer_orders');
  const limitNotice=document.querySelector('#limitOrderNotice');
- if(limitNotice)limitNotice.textContent=state.tradeControls?.executionMode==='customer_orders'
-  ? 'Customer order matching is enabled. Orders reserve the required asset until filled or cancelled.'
-  : 'Order entry will open after matching and settlement are verified.';
+ if(limitNotice)limitNotice.textContent=state.tradeControls?.tradingAllowed===false
+  ? 'Your account is not currently permitted to place customer orders.'
+  : state.tradeControls?.executionMode==='customer_orders'
+   ? 'Customer order matching is enabled. Orders reserve the required asset until filled or cancelled.'
+   : 'Order entry will open after matching and settlement are verified.';
 }
 async function loadTradeControls() {
  if(!state.user||state.page!=='trade')return;
