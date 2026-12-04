@@ -67,7 +67,7 @@ test("verifies XRP only after a validated successful payment to BIBYT", async ()
   const fetchImpl = async () => {
     calls += 1;
     if (calls === 1) return json({result:{
-      validated:true,ledger_index:500,tx_json:{TransactionType:"Payment",Destination:"rBIBYT",Amount:"1000000"},
+      validated:true,hash:"b".repeat(64),ledger_index:500,tx_json:{TransactionType:"Payment",Destination:"rBIBYT",Amount:"1000000"},
       meta:{TransactionResult:"tesSUCCESS",delivered_amount:"1000000"}
     }});
     return json({result:{ledger:{ledger_index:505}}});
