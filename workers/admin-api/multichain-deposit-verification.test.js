@@ -132,3 +132,48 @@ test("verifies a finalized native SOL transfer on Solana mainnet", async () => {
   assert.equal(result.status,"verified");
   assert.equal(result.network,"SOLANA");
 });
+
+test("verifies a BEP20 token transfer on BNB Smart Chain mainnet", async () => {
+  const env = {BNB_USDT_BEP20_CONTRACT:CONTRACT, BNB_USDT_DECIMALS:"18", BNB_MIN_CONFIRMATIONS:"1"};
+  const fetchImpl = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === "eth_chainId") return json({result:"0x38"});
+    if (body.method === "eth_getTransactionReceipt") return json({result:{
+      transactionHash:TX,status:"0x1",blockNumber:"0x64",
+      logs:[{address:CONTRACT,topics:[TRANSFER,"0x"+"0".repeat(64),TOPIC_TO],data:"0xde0b6b3a7640000"}]
+    }});
+    if (body.method === "eth_getTransactionByHash") return json({result:{to:CONTRACT,value:"0x0"}});
+    if (body.method === "eth_blockNumber") return json({result:"0x64"});
+    throw new Error("Unexpected RPC method " + body.method);
+  };
+  const result = await verifyMultiChainDeposit({
+    asset:"USDT",network:"BNB BEP20",txid:TX,expectedAddress:ADDRESS,
+    expectedAmount:"1",env,fetchImpl
+  });
+  assert.equal(result.status,"verified");
+  assert.equal(result.network,"BNB_SMART_CHAIN");
+});
+
+test("verifies an SPL token transfer only for the configured Solana mint", async () => {
+  const signature = "1".repeat(64);
+  const mint = "TrustedUSDTMint";
+  const fetchImpl = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === "getGenesisHash") return json({result:"5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"});
+    if (body.method === "getTransaction") return json({result:{
+      slot:321,meta:{err:null,preTokenBalances:[],postTokenBalances:[
+        {accountIndex:2,mint,owner:"SolanaBIBYTAddress",uiTokenAmount:{amount:"1000000",decimals:6}}
+      ]},
+      transaction:{signatures:[signature],message:{accountKeys:[]}}
+    }});
+    if (body.method === "getBlockHeight") return json({result:1000});
+    throw new Error("Unexpected Solana RPC method " + body.method);
+  };
+  const env = {SOLANA_USDT_MINT:mint,SOLANA_USDT_MINT_DECIMALS:"6"};
+  assert.equal(supportsMultiChainDeposit("USDT","Solana",env),true);
+  const result = await verifyMultiChainDeposit({
+    asset:"USDT",network:"Solana",txid:signature,expectedAddress:"SolanaBIBYTAddress",
+    expectedAmount:"1",env,fetchImpl
+  });
+  assert.equal(result.status,"verified");
+});
