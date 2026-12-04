@@ -75,11 +75,14 @@ async function verifyEvm({asset, network, txid, expectedAddress, expectedAmount,
   if (!/^0x[a-f0-9]{64}$/i.test(txid)) fail("Enter a valid " + chain + " transaction hash.");
   if (!/^0x[a-f0-9]{40}$/i.test(expectedAddress)) fail("The receiving address is invalid for " + chain + ".");
   const rpcUrl = String(env[chain + "_RPC_URL"] || (chain === "ETH" ? "https://ethereum-rpc.publicnode.com" : "https://bsc-dataseed.binance.org")).trim();
-  const [receipt, transaction, latestHex] = await Promise.all([
+  const expectedChainId = chain === "ETH" ? 1 : 56;
+  const [chainIdHex, receipt, transaction, latestHex] = await Promise.all([
+    rpc(rpcUrl, "eth_chainId", [], fetchImpl),
     rpc(rpcUrl, "eth_getTransactionReceipt", [txid], fetchImpl),
     rpc(rpcUrl, "eth_getTransactionByHash", [txid], fetchImpl),
     rpc(rpcUrl, "eth_blockNumber", [], fetchImpl)
   ]);
+  if (Number(BigInt(chainIdHex)) !== expectedChainId) fail("The configured RPC endpoint is not connected to " + (chain === "ETH" ? "Ethereum mainnet" : "BNB Smart Chain mainnet") + ".", 503);
   if (!receipt || !transaction) fail("Transaction was not found on the selected network.");
   if (String(receipt.transactionHash || "").toLowerCase() !== txid.toLowerCase()) fail("The RPC returned a different transaction hash.");
   if (String(receipt.status || "").toLowerCase() !== "0x1") fail("The blockchain transaction did not succeed.");
@@ -130,7 +133,11 @@ async function verifySolana({asset, txid, expectedAddress, expectedAmount, env, 
   const mint = String(env[mintKey] || "").trim();
   if (!isNative && !mint) fail("Automatic Solana verification for " + asset + " requires its trusted SPL token mint to be configured by BIBYT.", 503);
   const url = String(env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com").trim();
-  const tx = await rpc(url, "getTransaction", [txid, {encoding:"jsonParsed", commitment:"finalized", maxSupportedTransactionVersion:0}], fetchImpl);
+  const [genesisHash, tx] = await Promise.all([
+    rpc(url, "getGenesisHash", [], fetchImpl),
+    rpc(url, "getTransaction", [txid, {encoding:"jsonParsed", commitment:"finalized", maxSupportedTransactionVersion:0}], fetchImpl)
+  ]);
+  if (genesisHash !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2gqg") fail("The configured RPC endpoint is not connected to Solana mainnet.", 503);
   if (!tx || !tx.meta) fail("Transaction was not found or is not finalized on Solana.");
   if (tx.meta.err) fail("The Solana transaction failed on-chain.");
   const required = decimalUnits(expectedAmount, isNative ? 9 : Number(env[mintKey + "_DECIMALS"] || 6));
@@ -183,7 +190,7 @@ async function verifyXrp({txid, expectedAddress, expectedAmount, env, fetchImpl}
   const latestResponse = await fetchImpl(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({method:"ledger",params:[{ledger_index:"validated",transactions:false,expand:false}]})});
   if (!latestResponse.ok) fail("Could not read the latest validated XRP ledger.", 502);
   const latestData = await latestResponse.json().catch(() => null);
-  const latest = Number(latestData?.result?.ledger?.ledger_index);
+  const latest = Number(latestData?.result?.ledger_index ?? latestData?.result?.ledger?.ledger_index);
   if (!Number.isSafeInteger(ledger) || !Number.isSafeInteger(latest) || latest < ledger) fail("XRP confirmation status is unavailable.", 502);
   const min = confirmationsSetting(env, "XRP_MIN_CONFIRMATIONS", 1);
   return result({network:"XRP_LEDGER", asset:"XRP", txid:txid.toLowerCase(), address:expectedAddress, amount:expectedAmount, blockNumber:ledger, confirmations:latest-ledger+1, requiredConfirmations:min});
