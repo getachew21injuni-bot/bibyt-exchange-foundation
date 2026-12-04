@@ -19,7 +19,6 @@ test("verifies an exact ERC20 transfer to the configured receiving address", asy
   const fetchImpl = async (_url, options) => {
     const body = JSON.parse(options.body);
     if (body.method === "eth_chainId") return json({result:"0x1"});
-    if (body.method === "eth_chainId") return json({result:"0x1"});
     if (body.method === "eth_getTransactionReceipt") return json({result:{
       transactionHash:TX, status:"0x1", blockNumber:"0x64",
       logs:[{address:CONTRACT,topics:[TRANSFER,"0x"+"0".repeat(64),TOPIC_TO],data:"0x1312d0"}]
@@ -41,6 +40,7 @@ test("rejects an ERC20 transfer when the received amount does not match", async 
   const env = {ETH_USDT_ERC20_CONTRACT:CONTRACT, ETH_USDT_DECIMALS:"6"};
   const fetchImpl = async (_url, options) => {
     const body = JSON.parse(options.body);
+    if (body.method === "eth_chainId") return json({result:"0x1"});
     if (body.method === "eth_getTransactionReceipt") return json({result:{
       transactionHash:TX,status:"0x1",blockNumber:"0x64",
       logs:[{address:CONTRACT,topics:[TRANSFER,"0x"+"0".repeat(64),TOPIC_TO],data:"0x0f4240"}]
