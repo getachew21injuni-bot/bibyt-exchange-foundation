@@ -109,3 +109,24 @@ test("verifies Dogecoin exact output and confirmation depth", async () => {
   assert.equal(result.status,"verified");
   assert.equal(result.confirmations,8);
 });
+
+test("verifies a finalized native SOL transfer on Solana mainnet", async () => {
+  const signature = "1".repeat(64);
+  const genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+  const fetchImpl = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === "getGenesisHash") return json({result:genesis});
+    if (body.method === "getTransaction") return json({result:{
+      slot:123,meta:{err:null,preBalances:[1000000000],postBalances:[2000000000]},
+      transaction:{message:{accountKeys:["SolanaBIBYTAddress"]}}
+    }});
+    if (body.method === "getBlockHeight") return json({result:999});
+    throw new Error("Unexpected Solana RPC method " + body.method);
+  };
+  const result = await verifyMultiChainDeposit({
+    asset:"SOL",network:"Solana",txid:signature,expectedAddress:"SolanaBIBYTAddress",
+    expectedAmount:"1",env:{SOLANA_MIN_CONFIRMATIONS:"1"},fetchImpl
+  });
+  assert.equal(result.status,"verified");
+  assert.equal(result.network,"SOLANA");
+});
