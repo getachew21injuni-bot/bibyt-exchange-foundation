@@ -105,7 +105,7 @@ function updateLimitOrderEstimate() {
  const note=document.querySelector('#limitOrderCalcNote');
  const valid=price>0&&quantity>0&&Number.isFinite(total)&&total>0;
  if(totalLabel)totalLabel.textContent=side==='buy'?'Estimated USDT cost':'Estimated USDT proceeds';
- if(reserveLabel)reserveLabel.textContent=side==='buy'?'USDT balance to reserve':'BTC balance to reserve';
+ if(reserveLabel)reserveLabel.textContent=side==='buy'?'USDT balance to reserve':state.selectedAsset+' balance to reserve';
  if(!valid){
   if(totalValue)totalValue.textContent='—';
   if(reserveValue)reserveValue.textContent='—';
