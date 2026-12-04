@@ -749,8 +749,12 @@ async function handleWalletUser(request, env, url, claims) {
     return { success: true, market, items };
   }
   if (path === "/wallet/trading-status" && request.method === "GET") {
-    const stored = await getDocument(env, "platformSettings", "tradeControls");
+    const [stored, userControls] = await Promise.all([
+      getDocument(env, "platformSettings", "tradeControls"),
+      getDocument(env, "userTradeControls", claims.sub)
+    ]);
     return { success: true, controls: {
+      tradingAllowed: !userControls || userControls.tradingEnabled === true,
       enabled: stored?.enabled === true,
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
