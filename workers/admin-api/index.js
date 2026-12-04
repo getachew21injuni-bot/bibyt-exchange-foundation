@@ -936,7 +936,7 @@ async function handleWalletUser(request, env, url, claims) {
     const receiptImage = String(body.receiptImage || "");
     const receiptFileName = String(body.receiptFileName || "Payment screenshot").trim().slice(0, 120);
     if (!asset || !network || !amount || !txid) throw new Error("Asset, network, amount and transaction ID are required.");
-    if (!/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(receiptImage) || receiptImage.length > 760000) {
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(receiptImage) || receiptImage.length > 760000) {
       throw new Error("Attach a valid compressed JPEG payment screenshot (maximum 760 KB).");
     }
     if (!isDepositVerificationSupported(asset, network, env)) {
