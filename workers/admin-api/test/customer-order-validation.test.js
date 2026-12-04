@@ -36,6 +36,12 @@ test("requires enabled controls and an explicitly allowed asset",()=>{
   assert.throws(()=>validateCustomerLimitOrderRequest(request({market:"SOL/USDT"})),e=>e.status===400);
 });
 
+test("enforces individual customer trading permissions on the server",()=>{
+  assert.throws(()=>validateCustomerLimitOrderRequest({...request(),userControls:{uid:"customer-uid",tradingEnabled:false}}),e=>e.status===403&&/account is paused/.test(e.message));
+  assert.equal(validateCustomerLimitOrderRequest({...request(),userControls:{uid:"customer-uid",tradingEnabled:true}}).id,"customer-order-0001");
+  assert.equal(validateCustomerLimitOrderRequest(request()).id,"customer-order-0001");
+});
+
 test("enforces configured quote notional limits",()=>{
   assert.throws(()=>validateCustomerLimitOrderRequest(request({quantity:"0.0001"})),e=>e.status===400);
   assert.throws(()=>validateCustomerLimitOrderRequest(request({quantity:"3"})),e=>e.status===400);
