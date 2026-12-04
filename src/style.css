@@ -1510,3 +1510,25 @@ html,body{background:#0b0e11;color:#eaecef}
 
 .support-unread-count{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#d93649;color:#fff;font-size:10px;font-weight:900;border:2px solid var(--surface,#101820)}
 .support-unread-count[hidden]{display:none}
+
+/* BIBYT trade control center */
+.admin-trade-controls{display:grid;gap:18px}
+.admin-trade-controls-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.admin-trade-controls-heading h3{margin:5px 0}
+.admin-trade-controls-heading p{margin:0;color:var(--muted)}
+.admin-trade-mode{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:7px 11px;font-size:11px;font-weight:800;letter-spacing:.06em}
+.admin-trade-mode.is-ready{color:#16885d;border-color:#16885d}
+.admin-trade-mode.is-planning{color:#d69b35;border-color:#d69b35}
+.admin-trade-status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.admin-trade-status-item{display:flex;flex-direction:column;gap:9px;padding:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;min-width:0}
+.admin-trade-status-item span{font-size:12px;color:var(--muted)}
+.admin-trade-status-item strong{font-size:15px}
+.admin-trade-status-item .is-ready{color:#16885d}
+.admin-trade-status-item .is-off,.admin-trade-status-item .is-planning{color:#d69b35}
+.admin-trade-controls form{display:grid;gap:14px}
+.admin-trade-controls form h4{margin:0}
+.admin-trade-toggle{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:9px}
+.admin-trade-limit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.admin-trade-controls form label{min-width:0}
+.admin-trade-controls form label small{display:block;color:var(--muted);font-weight:400;margin-top:5px}
+@media(max-width:760px){.admin-trade-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-trade-limit-grid{grid-template-columns:1fr}}
