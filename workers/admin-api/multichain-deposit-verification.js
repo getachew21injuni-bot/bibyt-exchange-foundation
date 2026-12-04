@@ -179,6 +179,8 @@ async function verifyXrp({txid, expectedAddress, expectedAmount, env, fetchImpl}
   const payload = await response.json().catch(() => null);
   const tx = payload?.result;
   if (!tx || tx.status === "error" || !tx.validated) fail("The XRP transaction was not found as a validated ledger transaction.");
+  const returnedHash = String(tx.hash || tx.tx_json?.hash || "").toLowerCase();
+  if (!returnedHash || returnedHash !== txid.toLowerCase()) fail("The XRP Ledger provider returned a different transaction hash.");
   const data = tx.tx_json || tx;
   if (data.TransactionType !== "Payment" || data.Destination !== expectedAddress) fail("This XRP transaction is not a payment to the configured BIBYT receiving address.");
   if (tx.meta?.TransactionResult !== "tesSUCCESS") fail("The XRP payment did not succeed.");
