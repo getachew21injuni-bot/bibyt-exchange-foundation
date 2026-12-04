@@ -8,7 +8,7 @@ function fail(message, status = 400) {
 
 function decimalUnits(value, decimals, label = "deposit amount") {
   const text = String(value ?? "").trim();
-  if (!/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text)) fail("Enter a valid " + label + ".");
+  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text)) fail("Enter a valid " + label + ".");
   const [whole, fraction = ""] = text.split(".");
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) fail("Invalid token decimal configuration.", 503);
   if (fraction.length > decimals) fail("The " + label + " has too many decimal places.");
@@ -186,7 +186,7 @@ async function verifyXrp({txid, expectedAddress, expectedAmount, env, fetchImpl}
   if (data.TransactionType !== "Payment" || data.Destination !== expectedAddress) fail("This XRP transaction is not a payment to the configured BIBYT receiving address.");
   if (tx.meta?.TransactionResult !== "tesSUCCESS") fail("The XRP payment did not succeed.");
   const delivered = tx.meta?.delivered_amount ?? tx.delivered_amount ?? data.Amount;
-  if (typeof delivered !== "string" || !/^\\d+$/.test(delivered)) fail("Only native XRP payments are supported for this XRP receiving address.");
+  if (typeof delivered !== "string" || !/^\d+$/.test(delivered)) fail("Only native XRP payments are supported for this XRP receiving address.");
   const required = decimalUnits(expectedAmount, 6);
   if (BigInt(delivered) !== required || required <= 0n) fail("The verified XRP amount does not match the submitted amount.");
   const ledger = Number(tx.ledger_index);
