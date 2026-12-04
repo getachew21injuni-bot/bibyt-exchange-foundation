@@ -137,7 +137,7 @@ async function verifySolana({asset, txid, expectedAddress, expectedAmount, env, 
     rpc(url, "getGenesisHash", [], fetchImpl),
     rpc(url, "getTransaction", [txid, {encoding:"jsonParsed", commitment:"finalized", maxSupportedTransactionVersion:0}], fetchImpl)
   ]);
-  if (genesisHash !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2gqg") fail("The configured RPC endpoint is not connected to Solana mainnet.", 503);
+  if (genesisHash !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") fail("The configured RPC endpoint is not connected to Solana mainnet.", 503);
   if (!tx || !tx.meta) fail("Transaction was not found or is not finalized on Solana.");
   if (tx.meta.err) fail("The Solana transaction failed on-chain.");
   const required = decimalUnits(expectedAmount, isNative ? 9 : Number(env[mintKey + "_DECIMALS"] || 6));
