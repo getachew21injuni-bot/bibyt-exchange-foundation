@@ -199,9 +199,14 @@ async function verifyXrp({txid, expectedAddress, expectedAmount, env, fetchImpl}
 async function verifyUtxo({asset, network, txid, expectedAddress, expectedAmount, env, fetchImpl}) {
   if (!/^[0-9a-f]{64}$/i.test(txid)) fail("Enter a valid " + asset + " transaction ID.");
   const isLtc = asset === "LTC";
+  const stripTrailingSlash = value => {
+    let text = String(value);
+    while (text.endsWith("/")) text = text.slice(0, -1);
+    return text;
+  };
   const api = isLtc
-    ? String(env.LTC_API_URL || "https://litecoinspace.org/api").replace(/\\/$/, "")
-    : String(env.DOGE_API_URL || "https://api.blockcypher.com/v1/doge/main").replace(/\\/$/, "");
+    ? stripTrailingSlash(env.LTC_API_URL || "https://litecoinspace.org/api")
+    : stripTrailingSlash(env.DOGE_API_URL || "https://api.blockcypher.com/v1/doge/main");
   const tx = await jsonRequest(api + (isLtc ? "/tx/" : "/txs/") + txid, {headers:{Accept:"application/json"}}, asset + " blockchain provider", fetchImpl);
   const returnedId = String(tx.txid || tx.hash || "").toLowerCase();
   if (returnedId !== txid.toLowerCase()) fail("The blockchain provider returned a different transaction ID.");
