@@ -13,7 +13,7 @@ const MARKET_PATTERN = /^([A-Z0-9]{2,15})\/USDT$/;
  * Pure validation for an authenticated customer's limit-order request.
  * It does not reserve funds, persist an order, or match orders.
  */
-export function validateCustomerLimitOrderRequest({ uid, body, controls }) {
+export function validateCustomerLimitOrderRequest({ uid, body, controls, userControls = null }) {
   if (!String(uid || "").trim()) throw new TypeError("An authenticated customer is required.");
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new TypeError("A valid order request is required.");
@@ -28,6 +28,11 @@ export function validateCustomerLimitOrderRequest({ uid, body, controls }) {
   const baseAsset = match[1];
   if (!controls || controls.enabled !== true) {
     const error = new Error("Customer limit orders are currently paused by BIBYT administration.");
+    error.status = 403;
+    throw error;
+  }
+  if (userControls && userControls.tradingEnabled !== true) {
+    const error = new Error("Trading access for this account is paused by BIBYT administration.");
     error.status = 403;
     throw error;
   }

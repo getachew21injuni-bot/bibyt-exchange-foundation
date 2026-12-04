@@ -112,7 +112,7 @@ function tradeControlsMarkup(data = {}) {
         <label>Take-profit override (%)<input name="takeProfitPercent" type="number" min="0.01" max="1000" step="0.01" placeholder="Use global setting"></label>
         <label>Maximum-loss override (%)<input name="maxLossPercent" type="number" min="0.01" max="100" step="0.01" placeholder="Use global setting"></label>
       </div>
-      <label class="admin-trade-toggle"><input type="checkbox" name="tradingEnabled" checked> Customer trading permission (saved policy; not yet enforced by order placement)</label>
+      <label class="admin-trade-toggle"><input type="checkbox" name="tradingEnabled" checked> Customer trading permission (enforced by the order service)</label>
       <button class="admin-action-button" type="submit">Save customer controls</button>
       <small>Leave either percentage blank to inherit the global value. Customer outcome mode remains market-based.</small>
     </form>
