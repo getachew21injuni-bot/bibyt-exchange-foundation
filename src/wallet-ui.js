@@ -159,7 +159,7 @@ async function loadWalletAccount(root, getUser) {
   }
 }
 
-async function loadSharedDepositAddress(content) {
+async function loadSharedDepositAddress(content, getUser) {
   const addressNode = content.querySelector('#sharedDepositAddress');
   const noteNode = content.querySelector('#sharedDepositAddressNote');
   const assetSelect = content.querySelector('#depositAsset');
@@ -213,7 +213,7 @@ async function loadSharedDepositAddress(content) {
     assetSelect.addEventListener('change', updateNetworks);
     networkSelect.addEventListener('change', updateAddress);
     updateNetworks();
-    void loadDepositRequestHistory(content);
+    void loadDepositRequestHistory(content, getUser);
   } catch (error) {
     addressNode.textContent = 'Wallet address service is reconnecting';
     if (noteNode) noteNode.textContent = error.message;
@@ -250,11 +250,11 @@ async function compressDepositReceipt(file) {
   if (jpeg.length > 760000) throw new Error('Screenshot is too large. Choose a smaller image.');
   return jpeg;
 }
-async function loadDepositRequestHistory(content) {
+async function loadDepositRequestHistory(content, getUser) {
   const host = content.querySelector('#depositRequestHistory');
   if (!host) return;
   try {
-    const data = await walletApi('/wallet/deposit-requests', window.__bibytGetUser?.());
+    const data = await walletApi('/wallet/deposit-requests', getUser?.());
     const items = Array.isArray(data.items) ? data.items : [];
     const rows = items.slice(0, 30).map(item => {
       const status = String(item.status || 'pending').toLowerCase();
@@ -411,7 +411,7 @@ export function bindWalletEvents(root, notify, getUser) {
         const sendFormButton = content.querySelector('[data-wallet-submit="send"]');
         if (sendFormButton) sendFormButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
       }
-      if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content);
+      if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content, getUser);
     });
   });
   root.addEventListener('click', async event => {
@@ -572,7 +572,7 @@ export function bindWalletEvents(root, notify, getUser) {
   if (standaloneDeposit && root.classList.contains('visible')) {
     const [label, markup] = actions.deposit;
     if (title) title.textContent = label;
-    if (content) { content.innerHTML = markup; loadSharedDepositAddress(content); }
+    if (content) { content.innerHTML = markup; loadSharedDepositAddress(content, getUser); }
   }
   if (standaloneWithdraw && root.classList.contains('visible')) {
     const [label, markup] = actions.withdraw;
