@@ -159,7 +159,7 @@ async function loadWalletAccount(root, getUser) {
   }
 }
 
-async function loadSharedDepositAddress(content) {
+async function loadSharedDepositAddress(content, getUser) {
   const addressNode = content.querySelector('#sharedDepositAddress');
   const noteNode = content.querySelector('#sharedDepositAddressNote');
   const assetSelect = content.querySelector('#depositAsset');
@@ -213,9 +213,63 @@ async function loadSharedDepositAddress(content) {
     assetSelect.addEventListener('change', updateNetworks);
     networkSelect.addEventListener('change', updateAddress);
     updateNetworks();
+    void loadDepositRequestHistory(content, getUser);
   } catch (error) {
     addressNode.textContent = 'Wallet address service is reconnecting';
     if (noteNode) noteNode.textContent = error.message;
+  }
+}
+
+async function compressDepositReceipt(file) {
+  if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type)) throw new Error('Choose a JPG, PNG or WebP payment screenshot.');
+  if (file.size > 8 * 1024 * 1024) throw new Error('Screenshot must be smaller than 8 MB.');
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read the payment screenshot.'));
+    reader.readAsDataURL(file);
+  });
+  const image = await new Promise((resolve, reject) => {
+    const img = new Image(); img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('The payment screenshot could not be opened.'));
+    img.src = dataUrl;
+  });
+  const scale = Math.min(1, 1100 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  let jpeg = canvas.toDataURL('image/jpeg', .72);
+  if (jpeg.length > 700000) {
+    const smaller = document.createElement('canvas');
+    const ratio = Math.min(.75, 850 / Math.max(canvas.width, canvas.height));
+    smaller.width = Math.max(1, Math.round(canvas.width * ratio));
+    smaller.height = Math.max(1, Math.round(canvas.height * ratio));
+    smaller.getContext('2d').drawImage(canvas, 0, 0, smaller.width, smaller.height);
+    jpeg = smaller.toDataURL('image/jpeg', .58);
+  }
+  if (jpeg.length > 760000) throw new Error('Screenshot is too large. Choose a smaller image.');
+  return jpeg;
+}
+async function loadDepositRequestHistory(content, getUser) {
+  const host = content.querySelector('#depositRequestHistory');
+  if (!host) return;
+  if (host.dataset.bound !== 'true') {
+    host.dataset.bound = 'true';
+    host.addEventListener('click', event => {
+      if (event.target.closest('#refreshDepositHistory')) void loadDepositRequestHistory(content, getUser);
+    });
+  }
+  try {
+    const data = await walletApi('/wallet/deposit-requests', getUser?.());
+    const items = Array.isArray(data.items) ? data.items : [];
+    const rows = items.slice(0, 30).map(item => {
+      const status = String(item.status || 'pending').toLowerCase();
+      const color = ['approved','completed'].includes(status) ? '#22c77a' : ['rejected','failed'].includes(status) ? '#ef6262' : '#d9a441';
+      return '<div class="wallet-history-row"><span><strong>' + escapeHtml(item.asset || '') + ' · ' + escapeHtml(item.amount || '') + '</strong><small>' + escapeHtml(item.network || '') + ' · TX: ' + escapeHtml(item.txid || '—') + '</small></span><strong style="color:' + color + '">' + escapeHtml(status.toUpperCase()) + '</strong></div>';
+    }).join('');
+    host.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Deposit request history</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div>' + (rows || '<small>No deposit requests yet.</small>');
+  } catch (error) {
+    host.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Deposit request history</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div><small>' + escapeHtml(error.message || 'Could not load your deposit history.') + '</small>';
   }
 }
 
@@ -341,7 +395,7 @@ export function bindWalletEvents(root, notify, getUser) {
   const title = root.querySelector('#walletActionTitle');
   const content = root.querySelector('#walletActionContent');
   const actions = {
-    deposit: ['Deposit', `<p class="wallet-helper" role="status">Choose an asset and network to view the available deposit details.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-deposit-qr" id="depositQrPanel" hidden><span>SCAN TO DEPOSIT</span><img id="depositQrImage" alt="Deposit address QR code" width="200" height="200" loading="lazy"><small>Check the deposit address and its network before sending.</small></div><div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong id="sharedDepositAddress" style="overflow-wrap:anywhere">Loading available address…</strong><button class="button button-quiet wallet-copy-address" type="button" id="copyDepositAddress" disabled>Copy address</button><small id="sharedDepositAddressNote"></small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Blockchain transaction ID</label><input class="wallet-field" id="depositTxid" type="text" maxlength="128" autocomplete="off" placeholder="Paste transaction ID"><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p>`],
+    deposit: ['Deposit', `<p class="wallet-helper" role="status">Choose an asset and network to view the available deposit details.</p><label class="wallet-field-label" for="depositAsset">Asset</label><select class="wallet-field" id="depositAsset"><option value="">Loading available assets…</option></select><label class="wallet-field-label" for="depositNetwork">Network</label><select class="wallet-field" id="depositNetwork"><option value="">Loading available networks…</option></select><div class="wallet-deposit-qr" id="depositQrPanel" hidden><span>SCAN TO DEPOSIT</span><img id="depositQrImage" alt="Deposit address QR code" width="200" height="200" loading="lazy"><small>Check the deposit address and its network before sending.</small></div><div class="wallet-address-placeholder"><span>DEPOSIT ADDRESS</span><strong id="sharedDepositAddress" style="overflow-wrap:anywhere">Loading available address…</strong><button class="button button-quiet wallet-copy-address" type="button" id="copyDepositAddress" disabled>Copy address</button><small id="sharedDepositAddressNote"></small></div><label class="wallet-field-label" for="depositAmount">Amount sent</label><input class="wallet-field" id="depositAmount" type="number" min="0.000001" step="0.000001" placeholder="0.00"><label class="wallet-field-label" for="depositTxid">Transaction ID / Hash</label><input class="wallet-field" id="depositTxid" type="text" maxlength="180" autocomplete="off" spellcheck="false" placeholder="Paste transaction hash"><label class="wallet-field-label" for="depositReceiptFile">Payment screenshot</label><input class="wallet-field" id="depositReceiptFile" class="wallet-field" type="file" accept="image/jpeg,image/png,image/webp"><small class="wallet-helper">Attach a screenshot of the completed transfer for administrator review.</small><button class="button button-primary wallet-submit wallet-submit-deposit" type="button" data-wallet-submit="deposit" id="depositSubmitButton" disabled>Loading network status…</button><p id="depositSubmitMessage" class="wallet-helper" role="status"></p><section class="wallet-address-placeholder" id="depositRequestHistory"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Deposit request history</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div><small>Loading your deposit requests…</small></section>`],
     withdraw: ['Withdraw', '<p class="wallet-security-note">Check the address and network before sending.</p><label class="wallet-field-label" for="withdrawAsset">Asset</label><select class="wallet-field" id="withdrawAsset"><option value="">Loading assets…</option></select><label class="wallet-field-label" for="withdrawAmount">Amount</label><input class="wallet-field" id="withdrawAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><label class="wallet-field-label" for="withdrawNetwork">Network</label><select class="wallet-field" id="withdrawNetwork"><option value="">Choose an asset first</option></select><small id="withdrawNetworkNote" class="wallet-helper">Networks update automatically when you select an asset.</small><label class="wallet-field-label" for="withdrawAddress">Destination address</label><input class="wallet-field" id="withdrawAddress" maxlength="200" autocomplete="off" placeholder="Paste your receiving wallet address"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="withdrawal">Submit withdrawal request</button><p id="withdrawSubmitMessage" class="wallet-helper" role="status"></p>'],
     convert: ['Convert', '<p class="wallet-helper">Swap supported assets using a live market quote.</p><label class="wallet-field-label" for="convertFromAsset">From</label><select class="wallet-field" id="convertFromAsset"><option value="">Loading balances…</option></select><div class="wallet-convert-swap-row"><button class="button button-quiet" type="button" data-convert-swap aria-label="Swap">⇅ Swap</button></div><label class="wallet-field-label" for="convertToAsset">To</label><select class="wallet-field" id="convertToAsset"><option value="USDT">USDT</option></select><p id="convertNetworkNote" class="wallet-helper">Choose the assets you want to swap.</p><label class="wallet-field-label" for="convertAmount">Amount</label><input class="wallet-field" id="convertAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-quiet wallet-submit" type="button" data-wallet-quote>Preview conversion</button><div class="wallet-address-placeholder" id="convertQuote" aria-live="polite"><small>Choose assets and an amount, then preview the live quote.</small></div><button class="button button-primary wallet-submit" type="button" data-wallet-submit="convert" disabled>Confirm conversion</button><p id="convertSubmitMessage" class="wallet-helper" role="status"></p>'],
     send: ['Send', '<p class="wallet-helper">Transfer assets to another BIBYT account using an email or account ID.</p><label class="wallet-field-label" for="sendRecipient">Recipient email or account ID</label><input class="wallet-field" id="sendRecipient" maxlength="254" autocomplete="off" placeholder="Email or account ID"><label class="wallet-field-label" for="sendAsset">Asset</label><select class="wallet-field" id="sendAsset"><option value="">Loading wallet assets…</option></select><p id="sendNetworkNote" class="wallet-helper">Select an asset to view its network information. Internal transfers do not use a blockchain network.</p><label class="wallet-field-label" for="sendAmount">Amount</label><input class="wallet-field" id="sendAmount" type="number" min="0.00000001" step="0.00000001" placeholder="0.00"><button class="button button-primary wallet-submit" type="button" data-wallet-submit="send">Send</button><p id="sendSubmitMessage" class="wallet-helper" role="status"></p>']
@@ -363,7 +417,7 @@ export function bindWalletEvents(root, notify, getUser) {
         const sendFormButton = content.querySelector('[data-wallet-submit="send"]');
         if (sendFormButton) sendFormButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
       }
-      if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content);
+      if (button.dataset.walletAction === 'deposit') loadSharedDepositAddress(content, getUser);
     });
   });
   root.addEventListener('click', async event => {
@@ -492,20 +546,26 @@ export function bindWalletEvents(root, notify, getUser) {
     const network = content.querySelector('#depositNetwork')?.value || '';
     const amount = content.querySelector('#depositAmount')?.value || '';
     const txid = content.querySelector('#depositTxid')?.value.trim() || '';
+    const receiptFile = content.querySelector('#depositReceiptFile')?.files?.[0];
     const message = content.querySelector('#depositSubmitMessage');
-    if (!asset || !network || !(Number(amount) > 0) || !txid) {
-      if (message) message.textContent = 'Choose the asset and network, then enter the amount and transaction ID.';
+    if (!asset || !network || !(Number(amount) > 0) || !txid || !receiptFile) {
+      if (message) message.textContent = 'Choose the asset and network, enter the amount and transaction hash, and attach a payment screenshot.';
       return;
     }
     button.disabled = true;
-    if (message) message.textContent = 'Checking the transaction on the blockchain…';
+    if (message) message.textContent = 'Preparing your screenshot and checking the transaction on the blockchain…';
     try {
+      const receiptImage = await compressDepositReceipt(receiptFile);
       const result = await walletApi('/wallet/deposit-requests', getUser?.(), {
-        method: 'POST', body: JSON.stringify({ asset, network, amount, txid })
+        method: 'POST', body: JSON.stringify({ asset, network, amount, txid, receiptImage, receiptFileName: String(receiptFile.name || 'Payment screenshot').slice(0, 120) })
       });
-      if (message) message.textContent = 'Transaction submitted. Status: ' + (result.request?.chainStatus || result.request?.status || 'pending') + '. Administrator review is required before wallet credit.';
-      notify('Deposit transaction submitted for verification.');
+      if (message) message.textContent = 'Deposit submitted. Status: ' + (result.request?.chainStatus || result.request?.status || 'pending') + '. Your request is pending administrator review; no wallet credit is made until approval.';
+      content.querySelector('#depositAmount').value = '';
+      content.querySelector('#depositTxid').value = '';
+      content.querySelector('#depositReceiptFile').value = '';
+      notify('Deposit submitted for verification and administrator review.');
       await loadWalletAccount(root, getUser);
+      await loadDepositRequestHistory(content);
     } catch (error) {
       if (message) message.textContent = error.message;
       notify(error.message);
@@ -518,7 +578,7 @@ export function bindWalletEvents(root, notify, getUser) {
   if (standaloneDeposit && root.classList.contains('visible')) {
     const [label, markup] = actions.deposit;
     if (title) title.textContent = label;
-    if (content) { content.innerHTML = markup; loadSharedDepositAddress(content); }
+    if (content) { content.innerHTML = markup; loadSharedDepositAddress(content, getUser); }
   }
   if (standaloneWithdraw && root.classList.contains('visible')) {
     const [label, markup] = actions.withdraw;

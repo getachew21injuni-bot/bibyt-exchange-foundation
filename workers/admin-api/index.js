@@ -7,6 +7,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
+import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -301,7 +302,8 @@ function isUsdtTronNetwork(asset, network) {
 }
 function isDepositVerificationSupported(asset, network, env) {
   if (String(asset || "").toUpperCase() === "BTC" && isBitcoinNetwork(network)) return true;
-  return isUsdtTronNetwork(asset, network) && Boolean(String(env.USDT_TRC20_CONTRACT || "").trim());
+  if (isUsdtTronNetwork(asset, network) && Boolean(String(env.USDT_TRC20_CONTRACT || "").trim())) return true;
+  return supportsMultiChainDeposit(asset, network, env);
 }
 async function verifyStoredDeposit(env, request) {
   const asset = String(request.asset || "").toUpperCase();
@@ -326,6 +328,16 @@ async function verifyStoredDeposit(env, request) {
       tokenDecimals: 6,
       minConfirmations: config.minConfirmations,
       apiKey: config.apiKey
+    });
+  }
+  if (supportsMultiChainDeposit(asset, request.network, env)) {
+    return verifyMultiChainDeposit({
+      asset,
+      network: request.network,
+      txid: request.txid,
+      expectedAddress: request.depositAddress,
+      expectedAmount: request.amount,
+      env
     });
   }
   const error = new Error("Automatic verification is not yet available for this asset and network.");
@@ -921,7 +933,12 @@ async function handleWalletUser(request, env, url, claims) {
     const network = String(body.network || "").trim();
     const amount = String(body.amount ?? "").trim();
     const txid = String(body.txid || body.transactionId || "").trim().toLowerCase();
+    const receiptImage = String(body.receiptImage || "");
+    const receiptFileName = String(body.receiptFileName || "Payment screenshot").trim().slice(0, 120);
     if (!asset || !network || !amount || !txid) throw new Error("Asset, network, amount and transaction ID are required.");
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(receiptImage) || receiptImage.length > 760000) {
+      throw new Error("Attach a valid compressed JPEG payment screenshot (maximum 760 KB).");
+    }
     if (!isDepositVerificationSupported(asset, network, env)) {
       const error = new Error("This asset and network do not yet have an active blockchain verification adapter. No deposit request was created.");
       error.status = 409;
@@ -956,6 +973,7 @@ async function handleWalletUser(request, env, url, claims) {
     const record = {
       uid: claims.sub, type: "deposit", asset, network: configured.network,
       amount, txid, depositAddress: configured.address,
+      receiptImage, receiptFileName,
       addressMode: assignedUid ? "customer_assigned" : "shared",
       attributionStatus: assignedUid ? "address_assigned" : "requires_admin_confirmation",
       status: "pending", chainStatus: verification.status,
