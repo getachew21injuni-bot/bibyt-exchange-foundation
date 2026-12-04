@@ -464,6 +464,13 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       await load();
     } catch(error) { notify(error.message || 'Could not save asset.'); button.disabled = false; }
   });
+  panel?.addEventListener('reset', event => {
+    if (!event.target.matches('[data-deposit-address]')) return;
+    event.target.elements.asset.readOnly = false;
+    event.target.elements.network.readOnly = false;
+    const submit = event.target.querySelector('button[type="submit"]');
+    if (submit) submit.textContent = 'Save shared address';
+  });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-deposit-address]');
     if (!form) return;
@@ -532,6 +539,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       if (!form) return;
       form.elements.asset.value = button.dataset.asset || '';
       form.elements.network.value = button.dataset.network || '';
+      form.elements.asset.readOnly = true;
+      form.elements.network.readOnly = true;
       form.elements.address.value = button.dataset.address || '';
       form.elements.enabled.checked = button.dataset.enabled === 'true';
       const submit = form.querySelector('button[type="submit"]');
