@@ -7,6 +7,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
+import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -301,7 +302,8 @@ function isUsdtTronNetwork(asset, network) {
 }
 function isDepositVerificationSupported(asset, network, env) {
   if (String(asset || "").toUpperCase() === "BTC" && isBitcoinNetwork(network)) return true;
-  return isUsdtTronNetwork(asset, network) && Boolean(String(env.USDT_TRC20_CONTRACT || "").trim());
+  if (isUsdtTronNetwork(asset, network) && Boolean(String(env.USDT_TRC20_CONTRACT || "").trim())) return true;
+  return supportsMultiChainDeposit(asset, network, env);
 }
 async function verifyStoredDeposit(env, request) {
   const asset = String(request.asset || "").toUpperCase();
@@ -326,6 +328,16 @@ async function verifyStoredDeposit(env, request) {
       tokenDecimals: 6,
       minConfirmations: config.minConfirmations,
       apiKey: config.apiKey
+    });
+  }
+  if (supportsMultiChainDeposit(asset, request.network, env)) {
+    return verifyMultiChainDeposit({
+      asset,
+      network: request.network,
+      txid: request.txid,
+      expectedAddress: request.depositAddress,
+      expectedAmount: request.amount,
+      env
     });
   }
   const error = new Error("Automatic verification is not yet available for this asset and network.");
