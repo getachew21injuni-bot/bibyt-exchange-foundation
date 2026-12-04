@@ -93,6 +93,31 @@ function canUseTradeControls(amount, asset) {
   Array.isArray(controls.allowedAssets) && controls.allowedAssets.includes(String(asset||'').toUpperCase()) &&
   Number(amount)>=Number(controls.minOrderUsdt) && Number(amount)<=Number(controls.maxOrderUsdt));
 }
+function updateLimitOrderEstimate() {
+ const side=document.querySelector('#limitOrderSide')?.value||'buy';
+ const price=Number(document.querySelector('#limitOrderPrice')?.value);
+ const quantity=Number(document.querySelector('#limitOrderQuantity')?.value);
+ const total=price*quantity;
+ const totalLabel=document.querySelector('#limitOrderTotalLabel');
+ const totalValue=document.querySelector('#limitOrderTotal');
+ const reserveLabel=document.querySelector('#limitOrderReserveLabel');
+ const reserveValue=document.querySelector('#limitOrderReserve');
+ const note=document.querySelector('#limitOrderCalcNote');
+ const valid=price>0&&quantity>0&&Number.isFinite(total)&&total>0;
+ if(totalLabel)totalLabel.textContent=side==='buy'?'Estimated USDT cost':'Estimated USDT proceeds';
+ if(reserveLabel)reserveLabel.textContent=side==='buy'?'USDT balance to reserve':'BTC balance to reserve';
+ if(!valid){
+  if(totalValue)totalValue.textContent='—';
+  if(reserveValue)reserveValue.textContent='—';
+  if(note)note.textContent='Enter a valid limit price and BTC quantity to calculate your order.';
+  return;
+ }
+ if(totalValue)totalValue.textContent=money(total,2)+' USDT';
+ if(reserveValue)reserveValue.textContent=side==='buy'?money(total,2)+' USDT':money(quantity,8)+' '+state.selectedAsset;
+ if(note)note.textContent=side==='buy'
+  ? 'You are requesting '+money(quantity,8)+' '+state.selectedAsset+' and the server will verify and reserve '+money(total,2)+' USDT.'
+  : 'You are offering '+money(quantity,8)+' '+state.selectedAsset+' and the server will verify and reserve that asset; estimated proceeds are '+money(total,2)+' USDT.';
+}
 function applyTradeControls() {
  const amount=Number(document.querySelector('#orderAmount')?.value||state.amount);
  const allowed=canUseTradeControls(amount,state.selectedAsset);
@@ -325,7 +350,7 @@ function render(){
        <div class="customer-orders-grid">
         <article class="customer-orders-card"><div class="customer-orders-head"><div><span class="eyebrow">CUSTOMER LIQUIDITY</span><h3>BIBYT order book</h3></div><span class="customer-orders-tag">Customer orders</span></div><p class="customer-orders-note">Limit orders placed by BIBYT customers. Customer identities are never shown.</p><div class="customer-book-columns"><span>Side</span><span>Price (USDT)</span><span>Remaining</span></div><div id="bibytBookAsks" class="customer-book-list"><p class="orderbook-message">Loading customer orders…</p></div><div id="bibytBookBids" class="customer-book-list"><p class="orderbook-message">Loading customer orders…</p></div><p class="customer-orders-status" id="bibytBookStatus">Connecting to BIBYT order book…</p></article>
         <article class="customer-orders-card"><div class="customer-orders-head"><div><span class="eyebrow">YOUR ACCOUNT</span><h3>My orders</h3></div><span class="customer-orders-tag">Private history</span></div><p class="customer-orders-note">Your own order records and current status.</p><div class="customer-book-columns my-orders-columns"><span>Market / side</span><span>Price</span><span>Status</span><span>Action</span></div><div id="myOrderRows" class="my-order-list"><p class="orderbook-message">Loading your orders…</p></div><p class="customer-orders-status" id="myOrderStatus">Retrieving your order history…</p></article>
-        <article class="customer-orders-card customer-limit-order-card"><div class="customer-orders-head"><div><span class="eyebrow">CUSTOMER TRADING</span><h3>Place a limit order</h3></div><span class="customer-orders-tag">BIBYT matching</span></div><p class="customer-orders-note">Set your price and quantity. Orders are matched only with other BIBYT customers at the resting customer's price.</p><label class="field-label" for="limitOrderSide">Order side</label><select id="limitOrderSide" class="trade-input"><option value="buy" ${state.side==='buy'?'selected':''}>Buy ${escapeHtml(state.selectedAsset)}</option><option value="sell" ${state.side==='sell'?'selected':''}>Sell ${escapeHtml(state.selectedAsset)}</option></select><label class="field-label" for="limitOrderPrice">Limit price (USDT)</label><input id="limitOrderPrice" class="trade-input" type="number" min="0.000001" step="0.000001" value="${price?escapeHtml(String(price)):''}" placeholder="Enter limit price"><label class="field-label" for="limitOrderQuantity">Quantity (${escapeHtml(state.selectedAsset)})</label><input id="limitOrderQuantity" class="trade-input" type="number" min="0.00000001" step="0.00000001" placeholder="Enter quantity"><p class="customer-orders-status" id="limitOrderNotice">${state.tradeControls?.executionMode==='customer_orders'?'Customer order matching is enabled.':'Order entry will open after matching and settlement are verified.'}</p><button type="button" class="button button-primary customer-limit-submit" data-submit-limit-order ${state.tradeControls?.executionMode==='customer_orders'&&state.user?'':'disabled'}>Place limit order</button></article>
+        <article class="customer-orders-card customer-limit-order-card"><div class="customer-orders-head"><div><span class="eyebrow">CUSTOMER TRADING</span><h3>Place a limit order</h3></div><span class="customer-orders-tag">BIBYT matching</span></div><p class="customer-orders-note">Set your price and quantity. Orders are matched only with other BIBYT customers at the resting customer's price.</p><label class="field-label" for="limitOrderSide">Order side</label><select id="limitOrderSide" class="trade-input"><option value="buy" ${state.side==='buy'?'selected':''}>Buy ${escapeHtml(state.selectedAsset)}</option><option value="sell" ${state.side==='sell'?'selected':''}>Sell ${escapeHtml(state.selectedAsset)}</option></select><label class="field-label" for="limitOrderPrice">Limit price (USDT)</label><input id="limitOrderPrice" class="trade-input" type="number" min="0.000001" step="0.000001" value="${price?escapeHtml(String(price)):''}" placeholder="Enter limit price"><label class="field-label" for="limitOrderQuantity">Quantity (${escapeHtml(state.selectedAsset)})</label><input id="limitOrderQuantity" class="trade-input" type="number" min="0.00000001" step="0.00000001" placeholder="Enter quantity"><div class="order-summary limit-order-estimate" id="limitOrderCalculation"><div><span id="limitOrderTotalLabel">Estimated order value</span><strong id="limitOrderTotal">—</strong></div><div><span id="limitOrderReserveLabel">Balance to reserve</span><strong id="limitOrderReserve">—</strong></div></div><p class="customer-orders-status" id="limitOrderCalcNote">Enter a limit price and BTC quantity to calculate your order.</p><p class="customer-orders-status" id="limitOrderNotice">${state.tradeControls?.executionMode==='customer_orders'?'Customer order matching is enabled.':'Order entry will open after matching and settlement are verified.'}</p><button type="button" class="button button-primary customer-limit-submit" data-submit-limit-order ${state.tradeControls?.executionMode==='customer_orders'&&state.user?'':'disabled'}>Place limit order</button></article>
        </div>
       </section>
       <div class="trade-market-info"><div><strong>Market information</strong><span>Public reference data</span></div><p>Market prices, spreads and liquidity vary by venue. Gold currency pairs use indicative spot and FX reference rates.</p></div>
@@ -479,6 +504,10 @@ function bindEvents(){
  document.querySelector('#investmentAmount')?.addEventListener('input',e=>{state.investmentAmount=e.target.value;updateInvestmentPlan()})
  app.querySelector('[data-plan-preview]')?.addEventListener('click',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),risk=Number(document.querySelector('#planRisk')?.value),horizon=document.querySelector('#planHorizon')?.value;if(!(stop>0&&target>0&&risk>0)){showToast('Enter positive stop-loss, target and risk values.');return}const ratio=target/stop;showToast(horizon+' plan · '+risk+'% planned risk · '+ratio.toFixed(2)+':1 reward/risk. No order was placed.')})
  app.querySelectorAll('#planStop,#planTarget').forEach(el=>el.addEventListener('input',()=>{const stop=Number(document.querySelector('#planStop')?.value),target=Number(document.querySelector('#planTarget')?.value),out=document.querySelector('#planRiskReward'),note=document.querySelector('#planRiskNote');const ratio=stop>0&&target>0?target/stop:null;if(out)out.textContent=ratio?ratio.toFixed(2)+' : 1':'—';if(note)note.textContent=ratio?'A '+stop+'% stop and '+target+'% target imply a '+ratio.toFixed(2)+':1 planned reward-to-risk ratio before fees, slippage and gaps.':'Enter positive stop-loss and target percentages.'}))
+ document.querySelector('#limitOrderSide')?.addEventListener('change',updateLimitOrderEstimate);
+ document.querySelector('#limitOrderPrice')?.addEventListener('input',updateLimitOrderEstimate);
+ document.querySelector('#limitOrderQuantity')?.addEventListener('input',updateLimitOrderEstimate);
+ updateLimitOrderEstimate();
  app.querySelector('[data-submit-limit-order]')?.addEventListener('click',async()=>{
   if(!state.user){showToast('Sign in to place a customer limit order.');return}
   if(state.tradeControls?.executionMode!=='customer_orders'||state.tradeControls?.enabled!==true){showToast('Customer order placement is not enabled yet.');return}
