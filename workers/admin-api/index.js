@@ -951,7 +951,9 @@ async function handleWalletUser(request, env, url, claims) {
     const asset = String(body.asset || "").trim().toUpperCase();
     const network = String(body.network || "").trim();
     const amount = String(body.amount ?? "").trim();
-    const txid = String(body.txid || body.transactionId || "").trim().toLowerCase();
+    const submittedTxid = String(body.txid || body.transactionId || "").trim();
+    // Solana signatures are base58 and case-sensitive; never lowercase them.
+    const txid = /solana/i.test(network) || normalizedNetwork(network) === "SOL" ? submittedTxid : submittedTxid.toLowerCase();
     const receiptImage = String(body.receiptImage || "");
     const receiptFileName = String(body.receiptFileName || "Payment screenshot").trim().slice(0, 120);
     if (!asset || !network || !amount || !txid) throw new Error("Asset, network, amount and transaction ID are required.");
