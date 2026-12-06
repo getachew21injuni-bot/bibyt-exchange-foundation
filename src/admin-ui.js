@@ -97,9 +97,9 @@ function tradeControlsMarkup(data = {}) {
   const saved = Array.isArray(data.userControls) ? data.userControls : [];
   const state = (value, label) => `<div class="admin-trade-status-item"><span>${label}</span><strong class="${value ? 'is-ready' : 'is-off'}">${value ? 'Enabled' : 'Off'}</strong></div>`;
   const userOptions = users.map(user => `<option value="${esc(user.uid)}">${esc(user.displayName || user.email || user.uid)} · ${esc(user.uid)}</option>`).join('');
-  const savedRows = saved.map(item => `<tr><td>${esc(item.displayName || item.email || item.uid)}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.tradingEnabled === false ? 'Marked blocked' : 'Marked allowed')}</td><td>${item.takeProfitPercent == null ? 'Global' : fmt(item.takeProfitPercent) + '%'}</td><td>${item.maxLossPercent == null ? 'Global' : fmt(item.maxLossPercent) + '%'}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
+  const savedRows = saved.map(item => `<tr><td>${esc(item.displayName || item.email || item.uid)}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.tradingEnabled === false ? 'Blocked' : 'Allowed')}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Trade control center</h3><p>Configure global workspace access and transparent market-based risk limits.</p></div><span class="admin-trade-mode ${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'CUSTOMER ORDER MODE' : 'PLANNING MODE'}</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Trade control center</h3><p>Configure customer limit-order access, order sizes and supported markets.</p></div><span class="admin-trade-mode ${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'CUSTOMER ORDER MODE' : 'PLANNING MODE'}</span></div>
     <div class="admin-trade-status-grid">
       ${state(enabled, 'Customer workspace')}${state(placementEnabled, 'Worker order placement')}${state(matchingEnabled, 'Worker order matching')}
       <div class="admin-trade-status-item"><span>Effective mode</span><strong class="${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'Customer orders' : 'Planning only'}</strong></div>
@@ -112,29 +112,18 @@ function tradeControlsMarkup(data = {}) {
         <label>Maximum order value (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
       </div>
       <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required><small>Separate symbols with commas, for example BTC, ETH, SOL, PAXG.</small></label>
-      <h4>Global market-based risk policy</h4>
-      <p class="wallet-helper">Market mode means outcomes must follow recorded market-price movement. These settings are stored for policy configuration only; they do not settle trades or change wallet balances.</p>
-      <div class="admin-trade-limit-grid">
-        <label>Take-profit target (%)<input name="takeProfitPercent" type="number" min="0.01" max="1000" step="0.01" value="${esc(controls.takeProfitPercent ?? 10)}" required></label>
-        <label>Maximum-loss limit (%)<input name="maxLossPercent" type="number" min="0.01" max="100" step="0.01" value="${esc(controls.maxLossPercent ?? 5)}" required></label>
-      </div>
-      <input type="hidden" name="outcomeMode" value="market">
       <button class="admin-action-button" type="submit">Save global trade controls</button>
     </form>
     <form data-user-trade-control>
       <h4>Individual customer settings</h4>
       <label>Select registered customer<select name="uid" required><option value="">Choose a customer</option>${userOptions}</select></label>
-      <div class="admin-trade-limit-grid">
-        <label>Take-profit override (%)<input name="takeProfitPercent" type="number" min="0.01" max="1000" step="0.01" placeholder="Use global setting"></label>
-        <label>Maximum-loss override (%)<input name="maxLossPercent" type="number" min="0.01" max="100" step="0.01" placeholder="Use global setting"></label>
-      </div>
-      <label class="admin-trade-toggle"><input type="checkbox" name="tradingEnabled" checked> Customer trading permission (enforced by the order service)</label>
+      <label class="admin-trade-toggle"><input type="checkbox" name="tradingEnabled" checked> Customer trading permission</label>
       <button class="admin-action-button" type="submit">Save customer controls</button>
-      <small>Leave either percentage blank to inherit the global value. Customer outcome mode remains market-based.</small>
+      <small>Administrators can pause or restore trading access for an individual customer.</small>
     </form>
     <h4>Saved individual settings</h4>
-    <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Customer</th><th>UID</th><th>Access</th><th>Take profit</th><th>Max loss</th><th>Updated</th></tr></thead><tbody>${savedRows || '<tr><td colspan="6">No individual overrides saved. All customers inherit global policy.</td></tr>'}</tbody></table></div>
-    <div class="admin-safe-note"><strong>Execution safety</strong><span>Worker placement and matching switches remain separate. This panel does not force wins or losses, place trades, settle P/L, reserve funds, or change customer wallet balances. Customer orders match only against other BIBYT customers; no paid services or billing upgrade are required.</span></div>
+    <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Customer</th><th>UID</th><th>Access</th><th>Updated</th></tr></thead><tbody>${savedRows || '<tr><td colspan="4">No individual customer access overrides saved.</td></tr>'}</tbody></table></div>
+    <div class="admin-safe-note"><strong>Execution safety</strong><span>Orders are reserved and settled by the BIBYT Worker only when customer workspace access and both Worker switches are enabled. Customer orders match only against other BIBYT customers. No forced wins or losses and no external exchange order submission.</span></div>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -467,11 +456,9 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const uid = String(data.get('uid') || '').trim();
     if (!uid) return;
     const payload = {
-      takeProfitPercent: String(data.get('takeProfitPercent') || '').trim(),
-      maxLossPercent: String(data.get('maxLossPercent') || '').trim(),
       tradingEnabled: data.get('tradingEnabled') === 'on'
     };
-    if (!window.confirm('Save market-based risk and access settings for this customer? This does not execute or settle trades.')) return;
+    if (!window.confirm('Save this BIBYT customer trading permission?')) return;
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
@@ -499,11 +486,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
-      outcomeMode: 'market',
-      takeProfitPercent: String(data.get('takeProfitPercent') || ''),
-      maxLossPercent: String(data.get('maxLossPercent') || '')
     };
-    if (!window.confirm('Save these trade workspace controls? This does not enable live order execution.')) return;
+    if (!window.confirm('Save these BIBYT customer order settings? Worker placement and matching switches must also be enabled before customers can place orders.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {

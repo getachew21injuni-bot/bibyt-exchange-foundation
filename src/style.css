@@ -1546,3 +1546,11 @@ html,body{background:#0b0e11;color:#eaecef}
 .support-faq-list button:hover,.support-faq-list button:focus-visible{border-color:#dca400;color:var(--text);outline:none}
 .support-panel{height:min(540px,calc(100dvh - 110px))}
 @media(max-width:600px){.support-panel{height:min(560px,calc(100dvh - 88px))}.support-faq{padding:6px 12px}.support-faq-list button{min-height:38px}}
+
+/* Customer trade fills: compact, private execution history. */
+.customer-fill-columns,.my-trade-fill-row{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1fr);gap:8px;align-items:center}
+.customer-fill-columns{padding:10px 0;border-bottom:1px solid var(--line);font-size:9px;color:var(--muted);letter-spacing:.3px}
+.my-trade-fill-row{padding:9px 0;border-bottom:1px solid var(--line);font-size:9px;font-variant-numeric:tabular-nums}
+.my-trade-fill-row span,.my-trade-fill-row strong{min-width:0;overflow-wrap:anywhere}
+.my-trade-fill-row strong{font-weight:700;color:var(--text)}
+@media(max-width:420px){.customer-fill-columns,.my-trade-fill-row{grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,.8fr) minmax(0,.9fr);gap:5px;font-size:8px}}

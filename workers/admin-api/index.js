@@ -735,6 +735,24 @@ async function handleWalletUser(request, env, url, claims) {
     const items = await queryDocuments(env, "orders", "uid", claims.sub, 100);
     return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
   }
+  if (path === "/wallet/trade-fills" && request.method === "GET") {
+    const [buyerFills, sellerFills] = await Promise.all([
+      queryDocuments(env, "tradeFills", "buyerUid", claims.sub, 100),
+      queryDocuments(env, "tradeFills", "sellerUid", claims.sub, 100)
+    ]);
+    const unique = new Map([...buyerFills, ...sellerFills].map(fill => [fill.id, fill]));
+    const items = [...unique.values()]
+      .filter(fill => fill.status === "settled" && (fill.buyerUid === claims.sub || fill.sellerUid === claims.sub))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 100)
+      .map(fill => ({
+        id: fill.id, market: fill.market,
+        side: fill.buyerUid === claims.sub ? "buy" : "sell",
+        price: fill.price, quantity: fill.quantity, quoteAmount: fill.quoteAmount,
+        status: fill.status, createdAt: fill.createdAt || null
+      }));
+    return { success: true, items };
+  }
   if (path === "/wallet/order-book" && request.method === "GET") {
     const market = String(url.searchParams.get("market") || "").trim().toUpperCase();
     if (!/^[A-Z0-9]{2,15}\/USDT$/.test(market)) {
@@ -1686,9 +1704,6 @@ async function handleAdmin(request, env, url, admin) {
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      outcomeMode: "market",
-      takeProfitPercent: stored?.takeProfitPercent ?? 10,
-      maxLossPercent: stored?.maxLossPercent ?? 5,
       placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
       matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
       executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
@@ -1901,22 +1916,14 @@ async function handleAdmin(request, env, url, admin) {
       const uid = decodeURIComponent(userTradeControlMatch[1]);
       const authUser = (await listAuthUsers(env)).find(user => user.uid === uid && !user.disabled);
       if (!authUser) { const e = new Error("Registered customer not found or disabled."); e.status = 404; throw e; }
-      const parseOptionalPercent = (value, label, max) => {
-        if (value === "" || value === null || value === undefined) return null;
-        const n = Number(value);
-        if (!Number.isFinite(n) || n <= 0 || n > max) throw new Error(label + " must be greater than 0 and no more than " + max + "%.");
-        return n;
-      };
-      const takeProfitPercent = parseOptionalPercent(body.takeProfitPercent, "Take-profit override", 1000);
-      const maxLossPercent = parseOptionalPercent(body.maxLossPercent, "Maximum-loss override", 100);
       if (typeof body.tradingEnabled !== "boolean") throw new Error("Choose whether this customer is allowed to trade.");
       const now = new Date().toISOString();
-      const record = { uid, outcomeMode:"market", takeProfitPercent, maxLossPercent, tradingEnabled:body.tradingEnabled, updatedAt:now, updatedBy:admin.uid };
+      const record = { uid, tradingEnabled:body.tradingEnabled, updatedAt:now, updatedBy:admin.uid };
       const existing = await getDocument(env, "userTradeControls", uid);
       if (existing) await patchDocument(env, "userTradeControls", uid, record);
       else await createDocument(env, "userTradeControls", record, uid);
       await createAudit(env, admin.uid, "user_trade_controls.updated", uid, {
-        outcomeMode:"market", takeProfitPercent, maxLossPercent, tradingEnabled:body.tradingEnabled
+        tradingEnabled:body.tradingEnabled
       });
       return { success:true, control:record };
     }
@@ -1926,14 +1933,9 @@ async function handleAdmin(request, env, url, admin) {
       const allowedAssets = Array.isArray(body.allowedAssets)
         ? [...new Set(body.allowedAssets.map(value => String(value).trim().toUpperCase()))]
         : [];
-      if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum planning amount must be between 1 and 10,000,000 USDT.");
-      if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum planning amount must be at least the minimum and no more than 100,000,000 USDT.");
+      if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum order value must be between 1 and 10,000,000 USDT.");
+      if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum order value must be at least the minimum and no more than 100,000,000 USDT.");
       if (!allowedAssets.length || allowedAssets.length > 100 || allowedAssets.some(asset => !/^[A-Z0-9]{2,15}$/.test(asset))) throw new Error("Enter between 1 and 100 valid asset symbols, separated by commas.");
-      const takeProfitPercent = Number(body.takeProfitPercent);
-      const maxLossPercent = Number(body.maxLossPercent);
-      if (body.outcomeMode !== "market") throw new Error("Only transparent market-based outcomes are supported.");
-      if (!Number.isFinite(takeProfitPercent) || takeProfitPercent <= 0 || takeProfitPercent > 1000) throw new Error("Take-profit target must be greater than 0 and no more than 1000%.");
-      if (!Number.isFinite(maxLossPercent) || maxLossPercent <= 0 || maxLossPercent > 100) throw new Error("Maximum-loss limit must be greater than 0 and no more than 100%.");
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
@@ -1941,9 +1943,6 @@ async function handleAdmin(request, env, url, admin) {
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
-        outcomeMode: "market",
-        takeProfitPercent,
-        maxLossPercent,
         executionMode: "planning_only",
         updatedAt: now,
         updatedBy: admin.uid
@@ -1953,7 +1952,7 @@ async function handleAdmin(request, env, url, admin) {
         : createFirestoreWrite("platformSettings", "tradeControls", controls);
       await commitFirestoreWrites(env, [write]);
       await createAudit(env, admin.uid, "trade_controls.updated", "tradeControls", {
-        enabled: controls.enabled, minOrderUsdt, maxOrderUsdt, allowedAssets, outcomeMode:controls.outcomeMode, takeProfitPercent, maxLossPercent, executionMode: controls.executionMode
+        enabled: controls.enabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode
       });
       return { success: true, controls };
     }
