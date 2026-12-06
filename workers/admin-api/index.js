@@ -1394,6 +1394,28 @@ function validKycStoragePath(path, uid) {
     value.length <= 500 && !value.includes("..") &&
     /^kycDocuments\/[A-Za-z0-9_-]+\/[A-Za-z0-9-]+\.(jpg|png|pdf)$/i.test(value);
 }
+function kycStorageUnavailable() {
+  const error = new Error("Private KYC document storage is not connected yet. Please try again later.");
+  error.status = 503;
+  return error;
+}
+async function handleKycAdminDocument(env, id, side) {
+  if (!env.KYC_DOCUMENTS) throw kycStorageUnavailable();
+  if (!["front", "back"].includes(side)) { const e = new Error("Document side must be front or back"); e.status = 400; throw e; }
+  const submission = await getDocument(env, "kycSubmissions", id);
+  if (!submission) { const e = new Error("KYC submission not found"); e.status = 404; throw e; }
+  const key = side === "front" ? submission.frontPath : submission.backPath;
+  if (!validKycStoragePath(key, submission.uid)) { const e = new Error("This KYC document is unavailable"); e.status = 404; throw e; }
+  const object = await env.KYC_DOCUMENTS.get(key);
+  if (!object) { const e = new Error("The private KYC file was not found in document storage"); e.status = 404; throw e; }
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("Cache-Control", "private, no-store, max-age=0");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Disposition", "inline");
+  headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'");
+  return new Response(object.body, { status: 200, headers });
+}
 async function listFirestoreKyc(env, uid = "") {
   const rows = uid
     ? await queryDocuments(env, "kycSubmissions", "uid", uid, 100)
@@ -1409,7 +1431,32 @@ async function handleKycUser(request, env, url, claims) {
       reviewedAt: item.reviewedAt || null
     })) };
   }
+  if (path === "/kyc/upload" && request.method === "POST") {
+    if (!env.KYC_DOCUMENTS) throw kycStorageUnavailable();
+    const contentType = String(request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    const extensions = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" };
+    const extension = extensions[contentType];
+    if (!extension) { const e = new Error("Use JPG, PNG or PDF identity documents only."); e.status = 415; throw e; }
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 10 * 1024 * 1024) { const e = new Error("Each identity document must be 10 MB or smaller."); e.status = 413; throw e; }
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) { const e = new Error("Each identity document must be between 1 byte and 10 MB."); e.status = 413; throw e; }
+    const key = "kycDocuments/" + claims.sub + "/" + crypto.randomUUID() + "." + extension;
+    await env.KYC_DOCUMENTS.put(key, bytes, {
+      httpMetadata: { contentType },
+      customMetadata: { ownerUid: claims.sub, uploadedAt: new Date().toISOString() }
+    });
+    return { success: true, path: key };
+  }
+  if (path === "/kyc/upload" && request.method === "DELETE") {
+    if (!env.KYC_DOCUMENTS) throw kycStorageUnavailable();
+    const key = String(url.searchParams.get("path") || "");
+    if (!validKycStoragePath(key, claims.sub)) { const e = new Error("Invalid document path"); e.status = 400; throw e; }
+    await env.KYC_DOCUMENTS.delete(key);
+    return { success: true };
+  }
   if (path === "/kyc/submit" && request.method === "POST") {
+    if (!env.KYC_DOCUMENTS) throw kycStorageUnavailable();
     const body = await readBody(request);
     const legalName = String(body.legalName || "").trim().slice(0, 160);
     const country = String(body.country || "").trim().slice(0, 100);
@@ -1419,6 +1466,11 @@ async function handleKycUser(request, env, url, claims) {
     if (!legalName || !country || !documentType) throw new Error("Complete your legal name, country and document type.");
     if (!validKycStoragePath(frontPath, claims.sub)) throw new Error("Upload the front of your identity document.");
     if (backPath && !validKycStoragePath(backPath, claims.sub)) throw new Error("The back document upload is invalid.");
+    const [frontObject, backObject] = await Promise.all([
+      env.KYC_DOCUMENTS.head(frontPath),
+      backPath ? env.KYC_DOCUMENTS.head(backPath) : Promise.resolve(true)
+    ]);
+    if (!frontObject || !backObject) throw new Error("One of the uploaded identity documents could not be verified. Please upload it again.");
     const existing = await listFirestoreKyc(env, claims.sub);
     if (existing.some(item => ["pending", "approved"].includes(String(item.status || "").toLowerCase()))) {
       throw new Error("Your identity verification is already submitted or approved.");
@@ -2226,6 +2278,19 @@ export default {
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
       const admin = await requireAdmin(request, env);
+      const kycDocumentMatch = url.pathname.match(/^\/admin\/kyc-requests\/([^/]+)\/document$/);
+      if (kycDocumentMatch && request.method === "GET") {
+        try {
+          const documentResponse = await handleKycAdminDocument(env, decodeURIComponent(kycDocumentMatch[1]), url.searchParams.get("side") || "");
+          const headers = new Headers(documentResponse.headers);
+          headers.set("Access-Control-Allow-Origin", origin);
+          headers.set("Vary", "Origin");
+          return new Response(documentResponse.body, { status: documentResponse.status, headers });
+        } catch (error) {
+          const status = error.status || 400;
+          return json({ success: false, error: error.message || "Could not load KYC document" }, status, origin);
+        }
+      }
       const result = await handleAdmin(request, env, url, admin);
       return json(result, 200, origin);
     } catch (error) {
