@@ -2,3 +2,7 @@ name = "bibyt-admin-api"
 main = "index.js"
 compatibility_date = "2026-11-25"
 workers_dev = true
+
+[[r2_buckets]]
+binding = "KYC_DOCUMENTS"
+bucket_name = "bibyt-kyc-private"
