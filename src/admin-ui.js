@@ -61,7 +61,8 @@ function overviewMarkup(counts = {}) {
   ];
   return `<section class="bibyt-admin-quick"><div class="bibyt-admin-block-title"><div><span class="eyebrow">QUICK ACTIONS</span><h3>Quick access</h3></div></div><div class="bibyt-admin-quick-grid">${quick.map(([id,icon,label])=>`<button type="button" class="bibyt-admin-quick-button" data-admin-tab="${id}"><strong>${label}</strong></button>`).join('')}</div></section>
     <div class="admin-metric-grid">${cards.map(([label,value]) => `<article class="admin-metric"><span>${label}</span><strong>${value ?? '—'}</strong><small>Live records returned by BIBYT services</small></article>`).join('')}</div>
-    <div class="admin-safe-note"><strong>Live administration connection</strong><span>Counts are read from BIBYT services. Wallet requests and balances are internal records; a displayed request or balance is not proof of on-chain funds or completed payout.</span></div>`;
+    <div class="admin-safe-note"><strong>Live administration connection</strong><span>Counts are read from BIBYT services. Wallet requests and balances are internal records; a displayed request or balance is not proof of on-chain funds or completed payout.</span></div>
+    <section class="admin-safe-note"><strong>Service connection test</strong><span>Run a live, temporary write/read/delete check against Firestore and the private KYC document bucket. Test records and files are removed automatically.</span><button type="button" class="admin-action-button" data-admin-action="dependency-check">Run connection test</button><div id="admin-dependency-status" role="status" aria-live="polite"></div></section>`;
 }
 
 function analyticsMarkup(data = {}) {
@@ -597,6 +598,38 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const button = event.target.closest('[data-admin-action]');
     if (!button) return;
     const action = button.dataset.adminAction;
+    if (action === 'dependency-check') {
+      const status = panel.querySelector('#admin-dependency-status');
+      button.disabled = true;
+      button.textContent = 'Checking connections…';
+      if (status) status.textContent = 'Testing Firestore and private R2 access…';
+      try {
+        const token = await getToken();
+        const response = await fetch(API + '/admin/health/dependencies', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store'
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true) throw new Error(result.error || 'The dependency check could not be completed.');
+        const checks = [
+          ['Firestore', result.firestore, ['write', 'read', 'cleanup']],
+          ['Private Cloudflare R2', result.r2, ['binding', 'write', 'read', 'delete']]
+        ];
+        const labels = { binding: 'Binding', write: 'Write', read: 'Read', cleanup: 'Cleanup', delete: 'Delete' };
+        if (status) status.innerHTML = checks.map(([name, values, keys]) =>
+          '<p><strong>' + esc(name) + '</strong>: ' + keys.map(key =>
+            esc(labels[key]) + ' ' + (values?.[key] === true ? '✓' : '✕')
+          ).join(' · ') + (values?.error ? '<small> ' + esc(values.error) + '</small>' : '') + '</p>'
+        ).join('') + '<strong>' + (result.ready ? 'All tested connections are working.' : 'One or more connections need attention.') + '</strong>';
+        notify(result.ready ? 'Firestore and private R2 checks passed.' : 'Connection check finished. Review the results on the dashboard.');
+      } catch (error) {
+        if (status) status.textContent = error.message || 'Connection test failed.';
+        notify(error.message || 'Connection test failed.');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Run connection test';
+      }
+      return;
+    }
     if (action === 'deposit-address-edit') {
       const form = panel.querySelector('[data-deposit-address]');
       if (!form) return;
