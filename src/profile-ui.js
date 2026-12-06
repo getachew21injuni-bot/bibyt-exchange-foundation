@@ -14,6 +14,12 @@ const defaults = {
   financial: { defaultAsset: 'USDT' }
 }
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const kycMimeType = file => {
+  const supplied = String(file?.type || '').toLowerCase();
+  if (['image/jpeg', 'image/png', 'application/pdf'].includes(supplied)) return supplied;
+  const extension = String(file?.name || '').toLowerCase().split('.').pop();
+  return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' })[extension] || '';
+}
 const userRef = () => { if (!auth.currentUser) throw new Error('Please sign in again.'); return doc(db, 'users', auth.currentUser.uid) }
 
 export async function getMyKycSubmissionStatus(user = auth.currentUser) {
@@ -185,7 +191,7 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
       for(const name of ['document_front','document_back']){
         const file=data.get(name);
         if(file&&file.size>10*1024*1024)throw new Error('Each identity document must be 10 MB or smaller.');
-        if(file&&file.size&&!['image/jpeg','image/png','application/pdf'].includes(file.type))throw new Error('Use JPG, PNG or PDF files only.');
+        if(file&&file.size&&!kycMimeType(file))throw new Error('Use JPG, PNG or PDF files only.');
       }
       const uploadedPaths=[];
       let submissionResult=null;
@@ -193,8 +199,10 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
       const uploadDocument=async(name,side)=>{
         const file=data.get(name);
         if(!file||!file.size)return '';
+        const contentType=kycMimeType(file);
+        if(!contentType)throw new Error('Use JPG, PNG or PDF files only.');
         const response=await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/upload?side='+side,{
-          method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':file.type},
+          method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':contentType},
           body:file,cache:'no-store'
         });
         const result=await response.json().catch(()=>({}));
