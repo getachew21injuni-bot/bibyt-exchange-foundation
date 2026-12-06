@@ -2,7 +2,7 @@ import './style.css'
 import { auth } from './auth.js'
 import { getApp } from 'firebase/app'
 import { getFirestore, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage'
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth'
 
 const db = getFirestore(getApp())
@@ -187,9 +187,31 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
         if(file&&file.size>10*1024*1024)throw new Error('Each identity document must be 10 MB or smaller.');
         if(file&&file.size&&!['image/jpeg','image/png','application/pdf'].includes(file.type))throw new Error('Use JPG, PNG or PDF files only.');
       }
-      const response=await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/submit',{method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken()},body:data,cache:'no-store'});
-      const result=await response.json();
-      if(!response.ok||result.success!==true)throw new Error(result.error||'KYC submission failed.');
+      const uploadedPaths=[];
+      const uploadDocument=async(name)=>{
+        const file=data.get(name);
+        if(!file||!file.size)return '';
+        const extension=({'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'})[file.type];
+        if(!extension)throw new Error('Use JPG, PNG or PDF identity documents.');
+        const path=`kycDocuments/${user.uid}/${crypto.randomUUID()}.${extension}`;
+        await uploadBytes(ref(storage,path),file,{contentType:file.type,customMetadata:{ownerUid:user.uid}});
+        uploadedPaths.push(path);
+        return path;
+      };
+      try{
+        const frontPath=await uploadDocument('document_front');
+        const backPath=await uploadDocument('document_back');
+        const response=await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/submit',{
+          method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
+          body:JSON.stringify({legalName:String(data.get('legal_name')||'').trim(),country:String(data.get('country')||'').trim(),documentType:String(data.get('document_type')||'').trim(),frontPath,backPath}),
+          cache:'no-store'
+        });
+        const result=await response.json();
+        if(!response.ok||result.success!==true)throw new Error(result.error||'KYC submission failed.');
+      }catch(error){
+        await Promise.all(uploadedPaths.map(path=>deleteObject(ref(storage,path)).catch(()=>{})));
+        throw error;
+      }
       kycForm.reset();kycBadge.textContent='Pending';kycBadge.className='account-status status-pending';
       kycFeedback.textContent='Your identity documents were submitted securely and are awaiting review.';
       await onKycSubmitted(result);
