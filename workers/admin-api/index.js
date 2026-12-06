@@ -2209,7 +2209,7 @@ async function handleAdmin(request, env, url, admin) {
         }
         const wallet = existingWallets[0] || null;
         const walletId = wallet?.id || (current.uid + "_" + asset);
-        const decimals = asset === "BTC" ? 8 : 6;
+        const decimals = asset === "BTC" ? 8 : asset === "SOL" ? 9 : 6;
         const amountUnits = decimalAmountToUnits(current.amount, decimals);
         // Only the canonical "balance" field may be used for financial writes.
         // Legacy available/total fields must be explicitly migrated before credits
