@@ -1704,9 +1704,6 @@ async function handleAdmin(request, env, url, admin) {
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      outcomeMode: "market",
-      takeProfitPercent: stored?.takeProfitPercent ?? 10,
-      maxLossPercent: stored?.maxLossPercent ?? 5,
       placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
       matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
       executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
@@ -1919,6 +1916,7 @@ async function handleAdmin(request, env, url, admin) {
       const uid = decodeURIComponent(userTradeControlMatch[1]);
       const authUser = (await listAuthUsers(env)).find(user => user.uid === uid && !user.disabled);
       if (!authUser) { const e = new Error("Registered customer not found or disabled."); e.status = 404; throw e; }
+      if (typeof body.tradingEnabled !== "boolean") throw new Error("Choose whether this customer is allowed to trade.");
       const now = new Date().toISOString();
       const record = { uid, tradingEnabled:body.tradingEnabled, updatedAt:now, updatedBy:admin.uid };
       const existing = await getDocument(env, "userTradeControls", uid);
@@ -1935,8 +1933,8 @@ async function handleAdmin(request, env, url, admin) {
       const allowedAssets = Array.isArray(body.allowedAssets)
         ? [...new Set(body.allowedAssets.map(value => String(value).trim().toUpperCase()))]
         : [];
-      if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum planning amount must be between 1 and 10,000,000 USDT.");
-      if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum planning amount must be at least the minimum and no more than 100,000,000 USDT.");
+      if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum order value must be between 1 and 10,000,000 USDT.");
+      if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum order value must be at least the minimum and no more than 100,000,000 USDT.");
       if (!allowedAssets.length || allowedAssets.length > 100 || allowedAssets.some(asset => !/^[A-Z0-9]{2,15}$/.test(asset))) throw new Error("Enter between 1 and 100 valid asset symbols, separated by commas.");
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
