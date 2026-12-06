@@ -1441,6 +1441,13 @@ async function handleKycUser(request, env, url, claims) {
     if (declaredLength > 10 * 1024 * 1024) { const e = new Error("Each identity document must be 10 MB or smaller."); e.status = 413; throw e; }
     const bytes = await request.arrayBuffer();
     if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) { const e = new Error("Each identity document must be between 1 byte and 10 MB."); e.status = 413; throw e; }
+    const signature = new Uint8Array(bytes.slice(0, 8));
+    const isValidFile = contentType === "image/jpeg"
+      ? signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff
+      : contentType === "image/png"
+        ? signature.length === 8 && signature[0] === 0x89 && signature[1] === 0x50 && signature[2] === 0x4e && signature[3] === 0x47 && signature[4] === 0x0d && signature[5] === 0x0a && signature[6] === 0x1a && signature[7] === 0x0a
+        : new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-";
+    if (!isValidFile) { const e = new Error("The selected file does not match its JPG, PNG or PDF format."); e.status = 415; throw e; }
     const key = "kycDocuments/" + claims.sub + "/" + crypto.randomUUID() + "." + extension;
     await env.KYC_DOCUMENTS.put(key, bytes, {
       httpMetadata: { contentType },
