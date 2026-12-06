@@ -1675,14 +1675,14 @@ async function handleAdmin(request, env, url, admin) {
   }
   if (path === "/admin/activity" && request.method === "GET") {
     const uid = url.searchParams.get("uid") || "";
-    const names = ["userActivity","walletRequests","trades","kycRequests","supportThreads","adminAuditLogs"];
+    const names = ["userActivity","walletRequests","trades","kycSubmissions","supportThreads","adminAuditLogs"];
     const groups = await Promise.all(names.map(name => listDocuments(env,name,500)));
     const [activity,walletRequests,trades,kycRequests,supportThreads,audit] = groups;
     const items = [
       ...activity.map(x=>({...x,eventType:x.type||"account",summary:x.description||"Account activity"})),
       ...walletRequests.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:x.type||"wallet",summary:(x.type||"Wallet")+" request · "+(x.status||"unknown"),details:{amount:x.amount,asset:x.asset,status:x.status}})),
       ...trades.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:"trade",summary:"Trade · "+(x.status||"recorded"),details:{asset:x.asset,side:x.side,amount:x.amount,result:x.result}})),
-      ...kycRequests.map(x=>({id:x.id,uid:x.uid,createdAt:x.createdAt,eventType:"kyc",summary:"KYC submission · "+(x.status||"pending"),details:{status:x.status}})),
+      ...kycRequests.map(x=>({id:x.id,uid:x.uid,createdAt:x.submittedAt,eventType:"kyc",summary:"KYC submission · "+(x.status||"pending"),details:{status:x.status}})),
       ...supportThreads.map(x=>({id:x.id,uid:x.uid,createdAt:x.updatedAt||x.createdAt,eventType:"support",summary:"Support conversation · "+(x.status||"open"),details:{subject:x.subject,status:x.status}})),
       ...audit.map(x=>({id:x.id,uid:x.details?.uid||x.targetId,createdAt:x.createdAt,eventType:"admin",summary:"Admin action · "+(x.action||"updated"),details:{actorUid:x.actorUid,targetId:x.targetId}}))
     ].filter(x=>!uid||x.uid===uid).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
