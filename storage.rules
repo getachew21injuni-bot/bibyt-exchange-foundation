@@ -14,7 +14,7 @@ service firebase.storage {
     // can read them. Uploads are restricted to the authenticated owner's folder.
     match /kycDocuments/{uid}/{fileName} {
       allow read: if request.auth != null
-        && (request.auth.uid == uid || request.auth.token.admin == true);
+        && (request.auth.uid == uid || request.auth.token.admin == true || firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.enabled == true);
       allow create: if request.auth != null
         && request.auth.uid == uid
         && request.resource.size <= 10 * 1024 * 1024
