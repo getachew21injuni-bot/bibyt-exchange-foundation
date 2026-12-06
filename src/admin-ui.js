@@ -1,13 +1,16 @@
-import { getStorage, ref, getBlob } from 'firebase/storage'
-
 const API = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
-const kycStorage = getStorage();
 const kycPreviewUrls = new Set();
 function clearKycPreviewUrls() { for (const url of kycPreviewUrls) URL.revokeObjectURL(url); kycPreviewUrls.clear(); }
-async function getKycPreviewUrl(path) {
-  if (!path) return '';
-  const blob = await getBlob(ref(kycStorage, path));
-  const url = URL.createObjectURL(blob);
+async function getKycPreviewUrl(submissionId, side, token) {
+  if (!submissionId) return '';
+  const response = await fetch(API + '/admin/kyc-requests/' + encodeURIComponent(submissionId) + '/document?side=' + side, {
+    headers: { Authorization: 'Bearer ' + token }, cache: 'no-store'
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error || 'Could not load private identity document.');
+  }
+  const url = URL.createObjectURL(await response.blob());
   kycPreviewUrls.add(url);
   return url;
 }
@@ -142,7 +145,7 @@ function rowsMarkup(section, items = []) {
     if (section === 'notifications') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.title || 'Notification')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.body || item.message || '')}</td><td>${item.read ? 'Read' : 'Unread'}</td></tr>`;
     if (section === 'deposits' || section === 'withdrawals') return `<tr><td>${esc(item.type)}</td><td>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</td><td><small>${esc(item.uid)}</small><small>${esc(item.network || '')}</small>${item.type === 'deposit' ? `<small>TXID: ${esc(item.txid || '—')}</small><small>Address mode: ${esc(item.addressMode || 'legacy')}</small><small>Chain: ${esc(item.chainStatus || '—')} · confirmations: ${fmt(item.confirmations)}</small>${item.receiptImage ? `<details><summary>View payment screenshot</summary><img src="${esc(item.receiptImage)}" alt="Customer payment screenshot" loading="lazy" style="display:block;max-width:220px;max-height:220px;margin-top:8px;border-radius:8px"></details>` : '<small>No screenshot attached</small>'}` : `<small>Recipient: ${esc(item.destinationAddress || '—')}</small>`}</td><td>${esc(item.status)}${item.simulationOnly ? '<small>Internal simulation · no payout</small>' : ''}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button>${item.type === 'withdrawal' ? `<button class="admin-action-button" data-admin-action="wallet-approve-withdrawal" data-id="${esc(item.id)}">Approve & complete</button>` : `<button class="admin-action-button" data-admin-action="wallet-approve-deposit" data-id="${esc(item.id)}">Verify & credit</button>`}` : '—'}</td></tr>`;
     if (section === 'transfers') return `<tr><td>${date(item.createdAt)}</td><td><small>${esc(item.senderEmail || item.senderUid || '—')}</small><small>${esc(item.senderUid || '')}</small></td><td><small>${esc(item.recipientEmail || item.recipientUid || '—')}</small><small>${esc(item.recipientUid || '')}</small></td><td>${fmt(item.amount)} ${esc(item.asset || '')}</td><td>${esc(item.status || 'completed')}<small>Internal ledger transfer · no blockchain transaction</small></td><td><code>${esc(item.id || '—')}</code></td></tr>`;
-    if (section === 'kyc') return `<tr><td><strong>${esc(item.legalName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small><small>${esc(item.country || '')} · ${esc(item.documentType || '')}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="kyc-open" data-id="${esc(item.id)}" data-name="${esc(item.legalName || 'Customer')}" data-email="${esc(item.email || '')}" data-country="${esc(item.country || '')}" data-document-type="${esc(item.documentType || '')}" data-submitted="${esc(item.createdAt || '')}" data-front="${esc(item.frontUrl || '')}" data-back="${esc(item.backUrl || '')}">Review documents</button></td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
+    if (section === 'kyc') return `<tr><td><strong>${esc(item.legalName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small><small>${esc(item.country || '')} · ${esc(item.documentType || '')}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="kyc-open" data-id="${esc(item.id)}" data-name="${esc(item.legalName || 'Customer')}" data-email="${esc(item.email || '')}" data-country="${esc(item.country || '')}" data-document-type="${esc(item.documentType || '')}" data-submitted="${esc(item.createdAt || '')}" data-hasback="${item.hasBackDocument ? 'true' : 'false'}">Review documents</button></td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)} ${item.unreadByAdmin ? '<span class="admin-unread-tag">NEW</span>' : ''} </td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
     if (section === 'wallets') return `<tr><td><small>${esc(item.uid || item.id)}</small></td><td>${esc(item.asset || item.coin || '—')}</td><td>${fmt(item.balance ?? item.available ?? item.total)}</td><td>${fmt(item.reserved)}</td><td>${date(item.updatedAt)}</td></tr>`;
     if (section === 'trades') return `<tr><td><small>${esc(item.uid)}</small></td><td>${esc(item.asset)} / USDT · ${esc(item.side)}</td><td>${fmt(item.amount)} USDT</td><td>${esc(item.status)}</td><td>${esc(item.result || 'Pending')}</td></tr>`;
@@ -563,12 +566,15 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (action === 'kyc-open') {
       clearKycPreviewUrls();
       panel.querySelector('.admin-kyc-review')?.remove();
-      const frontPath = button.dataset.front || '', backPath = button.dataset.back || '';
       button.disabled = true;
       try {
-        const [front, back] = await Promise.all([getKycPreviewUrl(frontPath), getKycPreviewUrl(backPath)]);
-        const renderDocument = (url, label) => !url ? '<p class="wallet-helper">No file was submitted for this side.</p>' : /\.pdf(?:\?|$)/i.test(url) || url.startsWith('blob:') ? `<iframe class="admin-kyc-pdf" title="${label}" src="${esc(url)}"></iframe>` : `<img class="admin-kyc-image" src="${esc(url)}" alt="${label}" loading="lazy">`;
-        panel.insertAdjacentHTML('beforeend', `<section class="admin-kyc-review"><div class="admin-kyc-review-head"><div><span class="eyebrow">PRIVATE IDENTITY DOCUMENTS</span><h3>${esc(button.dataset.name || 'Customer')}</h3><p>${esc(button.dataset.email || '')} · ${esc(button.dataset.country || '')} · ${esc(button.dataset.documentType || '')}</p><small>Submitted: ${date(button.dataset.submitted)}</small></div><button type="button" class="admin-action-button" data-admin-action="kyc-close">Close review</button></div><div class="admin-kyc-documents"><article><h4>Front document</h4>${renderDocument(front,'Front identity document')}</article><article><h4>Back document</h4>${renderDocument(back,'Back identity document')}</article></div><p class="wallet-helper">Documents are loaded directly from private Firebase Storage and shown inside this administrator page.</p></section>`);
+        const token = await getToken();
+        const [front, back] = await Promise.all([
+          getKycPreviewUrl(button.dataset.id, 'front', token),
+          button.dataset.hasback === 'true' ? getKycPreviewUrl(button.dataset.id, 'back', token) : Promise.resolve('')
+        ]);
+        const renderDocument = (url, label) => !url ? '<p class="wallet-helper">No file was submitted for this side.</p>' : `<iframe class="admin-kyc-pdf" title="${label}" src="${esc(url)}"></iframe>`;
+        panel.insertAdjacentHTML('beforeend', `<section class="admin-kyc-review"><div class="admin-kyc-review-head"><div><span class="eyebrow">PRIVATE IDENTITY DOCUMENTS</span><h3>${esc(button.dataset.name || 'Customer')}</h3><p>${esc(button.dataset.email || '')} · ${esc(button.dataset.country || '')} · ${esc(button.dataset.documentType || '')}</p><small>Submitted: ${date(button.dataset.submitted)}</small></div><button type="button" class="admin-action-button" data-admin-action="kyc-close">Close review</button></div><div class="admin-kyc-documents"><article><h4>Front document</h4>${renderDocument(front,'Front identity document')}</article><article><h4>Back document</h4>${renderDocument(back,'Back identity document')}</article></div><p class="wallet-helper">Documents are streamed from private Cloudflare R2 through the authenticated BIBYT Worker and are not public.</p></section>`);
         panel.querySelector('.admin-kyc-review')?.scrollIntoView({behavior:'smooth',block:'start'});
       } catch (error) {
         notify(error.message || 'Could not open private identity documents. Check administrator access.');
