@@ -26,7 +26,7 @@ export function renderDepositView(visible = false) {
           <section class="wallet-panel wallet-action-panel">
             <div class="wallet-panel-heading"><div><span class="eyebrow">FUND YOUR ACCOUNT</span><h2 id="walletActionTitle">Deposit</h2></div></div>
             <div id="walletActionContent"></div>
-            <p class="wallet-security-note">Demo balances</p>
+            <p class="wallet-security-note">Your verified BIBYT wallet records</p>
           </section>
         </div>
       </div>
