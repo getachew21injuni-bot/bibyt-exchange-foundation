@@ -189,21 +189,24 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
       }
       const uploadedPaths=[];
       let submissionResult=null;
-      const uploadDocument=async(name)=>{
+      const token=await user.getIdToken();
+      const uploadDocument=async(name,side)=>{
         const file=data.get(name);
         if(!file||!file.size)return '';
-        const extension=({'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'})[file.type];
-        if(!extension)throw new Error('Use JPG, PNG or PDF identity documents.');
-        const path=`kycDocuments/${user.uid}/${crypto.randomUUID()}.${extension}`;
-        await uploadBytes(ref(storage,path),file,{contentType:file.type,customMetadata:{ownerUid:user.uid}});
-        uploadedPaths.push(path);
-        return path;
+        const response=await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/upload?side='+side,{
+          method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':file.type},
+          body:file,cache:'no-store'
+        });
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok||result.success!==true)throw new Error(result.error||'Could not upload identity document.');
+        uploadedPaths.push(result.path);
+        return result.path;
       };
       try{
-        const frontPath=await uploadDocument('document_front');
-        const backPath=await uploadDocument('document_back');
+        const frontPath=await uploadDocument('document_front','front');
+        const backPath=await uploadDocument('document_back','back');
         const response=await fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/submit',{
-          method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
+          method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
           body:JSON.stringify({legalName:String(data.get('legal_name')||'').trim(),country:String(data.get('country')||'').trim(),documentType:String(data.get('document_type')||'').trim(),frontPath,backPath}),
           cache:'no-store'
         });
@@ -211,7 +214,9 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
         if(!response.ok||result.success!==true)throw new Error(result.error||'KYC submission failed.');
         submissionResult=result;
       }catch(error){
-        await Promise.all(uploadedPaths.map(path=>deleteObject(ref(storage,path)).catch(()=>{})));
+        await Promise.all(uploadedPaths.map(path=>fetch('https://bibyt-admin-api.getachew21-inj-uni.workers.dev/kyc/upload?path='+encodeURIComponent(path),{
+          method:'DELETE',headers:{Authorization:'Bearer '+token},cache:'no-store'
+        }).catch(()=>{})));
         throw error;
       }
       kycForm.reset();kycBadge.textContent='Pending';kycBadge.className='account-status status-pending';
