@@ -39,3 +39,18 @@ test("settlement rejects self-trades, non-crossing prices and oversized fills", 
   assert.throws(() => calculateFillSettlement({ buyOrder:{...buy,limitPrice:"99"}, sellOrder:sell, quantity:"1", executionPrice:"100" }), /cross/);
   assert.throws(() => calculateFillSettlement({ buyOrder:buy, sellOrder:sell, quantity:"2", executionPrice:"100" }), /remaining quantity/);
 });
+
+test("SOL order reservation and fills retain nine-decimal quantities", () => {
+  const solBuy = { uid:"sol-buyer", market:"SOL/USDT", side:"buy", limitPrice:"100", remainingQuantity:"0.123456789" };
+  const solSell = { uid:"sol-seller", market:"SOL/USDT", side:"sell", limitPrice:"99", remainingQuantity:"0.123456789" };
+  assert.deepEqual(calculateOrderReservation(solSell), {
+    uid:"sol-seller", asset:"SOL", amount:"0.123456789"
+  });
+  const settlement = calculateFillSettlement({
+    buyOrder:solBuy, sellOrder:solSell, quantity:"0.123456789", executionPrice:"99"
+  });
+  assert.equal(settlement.quantity, "0.123456789");
+  assert.equal(settlement.quoteAmount, "12.222222");
+  assert.equal(settlement.wallets[1].balanceDelta, "0.123456789");
+  assert.equal(settlement.wallets[2].reservedDelta, "-0.123456789");
+});
