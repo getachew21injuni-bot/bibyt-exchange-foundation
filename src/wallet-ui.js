@@ -114,14 +114,14 @@ async function loadWalletAccount(root, getUser) {
     const requests = Array.isArray(data.requests) ? data.requests : [];
     const ledger = Array.isArray(data.transactions) ? data.transactions : [];
     const usdt = wallets.filter(w => String(w.asset || w.coin || '').toUpperCase() === 'USDT')
-      .reduce((sum,w) => sum + (Number(w.balance ?? w.available ?? w.total) || 0), 0);
+      .reduce((sum,w) => sum + (Number(w.balance) || 0), 0);
     root.dataset.walletBalanceRaw = money(usdt);
     if (total) total.innerHTML = '<span id="walletBalanceValue">' + (root.dataset.balanceHidden === 'true' ? '••••••' : root.dataset.walletBalanceRaw) + '</span> <small>USDT</small>';
     if (holdings) {
       root.querySelector('#walletAssetCount').textContent = wallets.length + ' assets';
       holdings.innerHTML = wallets.length ? wallets.map(w => {
         const asset = String(w.asset || w.coin || 'Asset').toUpperCase();
-        const totalBalance = Number(w.balance ?? w.available ?? w.total ?? 0) || 0;
+        const totalBalance = Number(w.balance) || 0;
         const balance = money(Math.max(0, totalBalance - (Number(w.reserved) || 0)));
         return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(asset) + '</strong><small>Available balance</small></span><strong>' + balance + ' ' + escapeHtml(asset) + '</strong></div>';
       }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Verified wallet balances will appear here.</small></div>';
@@ -340,7 +340,7 @@ async function loadConversionForm(content, getUser) {
     const wallets = Array.isArray(data.wallets) ? data.wallets : [];
     const available = wallets.map(w => ({
       asset: String(w.asset || w.coin || '').toUpperCase(),
-      amount: Math.max(0, Number(w.balance ?? w.available ?? w.total ?? 0) - Number(w.reserved || 0))
+      amount: Math.max(0, Number(w.balance) - Number(w.reserved || 0))
     })).filter(w => /^[A-Z0-9]{2,15}$/.test(w.asset) && w.amount > 0);
     from.innerHTML = available.length
       ? available.map(w => '<option value="' + escapeHtml(w.asset) + '">' + escapeHtml(w.asset) + ' · available ' + money(w.amount) + '</option>').join('')
