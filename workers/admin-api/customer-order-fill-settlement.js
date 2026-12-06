@@ -1,4 +1,4 @@
-import { BASE_ASSET_DECIMALS, QUOTE_ASSET_DECIMALS, decimalToUnits, unitsToDecimal } from "./internal-matching-engine.js";
+import { BASE_ASSET_DECIMALS, QUOTE_ASSET_DECIMALS, assetDecimals, decimalToUnits, unitsToDecimal } from "./internal-matching-engine.js";
 import { calculateOrderReservation } from "./internal-order-accounting.js";
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
@@ -38,7 +38,7 @@ export function planCustomerFillWalletUpdate({ wallet, delta, now = new Date().t
     const error = new Error("A legacy wallet must be reconciled before trade settlement.");
     error.status = 409; throw error;
   }
-  const decimals = asset === "USDT" ? QUOTE_ASSET_DECIMALS : BASE_ASSET_DECIMALS;
+  const decimals = asset === "USDT" ? QUOTE_ASSET_DECIMALS : assetDecimals(asset);
   const balance = decimalToUnits(String(wallet.balance ?? "0"), decimals);
   const reserved = decimalToUnits(String(wallet.reserved ?? "0"), decimals);
   const balanceDelta = signedUnits(delta.balanceDelta, decimals);
@@ -73,21 +73,23 @@ export function planCustomerFillOrderUpdate({ order, fillQuantity, now = new Dat
     const error = new Error("A current open customer order is required for settlement.");
     error.status = 409; throw error;
   }
-  const fillUnits = decimalToUnits(fillQuantity, BASE_ASSET_DECIMALS);
-  const remainingUnits = decimalToUnits(String(order.remainingQuantity), BASE_ASSET_DECIMALS);
-  const originalUnits = decimalToUnits(String(order.originalQuantity), BASE_ASSET_DECIMALS);
-  const filledUnits = decimalToUnits(String(order.filledQuantity ?? "0"), BASE_ASSET_DECIMALS);
+  const baseAsset = String(order.market || "").split("/")[0];
+  const baseDecimals = assetDecimals(baseAsset);
+  const fillUnits = decimalToUnits(fillQuantity, baseDecimals);
+  const remainingUnits = decimalToUnits(String(order.remainingQuantity), baseDecimals);
+  const originalUnits = decimalToUnits(String(order.originalQuantity), baseDecimals);
+  const filledUnits = decimalToUnits(String(order.filledQuantity ?? "0"), baseDecimals);
   if (fillUnits <= 0n || fillUnits > remainingUnits || filledUnits + fillUnits > originalUnits) {
     const error = new Error("The fill quantity exceeds the order's remaining quantity.");
     error.status = 409; throw error;
   }
   const nextRemaining = remainingUnits - fillUnits;
   const nextFilled = filledUnits + fillUnits;
-  const remainingQuantity = unitsToDecimal(nextRemaining, BASE_ASSET_DECIMALS);
+  const remainingQuantity = unitsToDecimal(nextRemaining, baseDecimals);
   const updatedOrder = {
     status: nextRemaining === 0n ? "filled" : "partially_filled",
     remainingQuantity,
-    filledQuantity: unitsToDecimal(nextFilled, BASE_ASSET_DECIMALS),
+    filledQuantity: unitsToDecimal(nextFilled, baseDecimals),
     updatedAt: String(now),
     lastFillAt: String(now)
   };
