@@ -51,3 +51,13 @@ test("requires an authenticated customer and valid control bounds",()=>{
   assert.throws(()=>validateCustomerLimitOrderRequest({...request(),uid:""}),/authenticated/);
   assert.throws(()=>validateCustomerLimitOrderRequest({...request(),controls:{...controls,maxOrderUsdt:1}}),e=>e.status===400);
 });
+
+test("accepts nine-decimal SOL quantity when SOL is enabled", () => {
+  const result = validateCustomerLimitOrderRequest({
+    uid:"sol-customer",
+    controls:{...controls,allowedAssets:["SOL"],minOrderUsdt:1},
+    body:{clientOrderId:"sol-customer-order-01",market:"SOL/USDT",side:"buy",limitPrice:"100",quantity:"0.123456789"}
+  });
+  assert.equal(result.originalQuantity,"0.123456789");
+  assert.equal(result.quoteAmount,"12.345679");
+});
