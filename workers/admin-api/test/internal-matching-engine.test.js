@@ -4,6 +4,7 @@ import {
   decimalToUnits,
   unitsToDecimal,
   quoteUnitsForFill,
+  assetDecimals,
   matchLimitOrder
 } from "../internal-matching-engine.js";
 
@@ -87,4 +88,16 @@ test("duplicate order IDs and malformed orders are rejected", () => {
     order("taker", "sell", "99", "1", { uid: "seller" })
   ]), /Duplicate/);
   assert.throws(() => matchLimitOrder(order("bad", "buy", "0", "1"), []), /positive/);
+});
+
+test("SOL customer orders preserve all nine native-asset decimals", () => {
+  assert.equal(assetDecimals("SOL"), 9);
+  const result = matchLimitOrder({
+    ...order("sol-taker", "buy", "100", "0.123456789", { uid: "sol-buyer", market: "SOL/USDT" })
+  }, [{
+    ...order("sol-maker", "sell", "100", "0.123456789", { uid: "sol-seller", market: "SOL/USDT" })
+  }]);
+  assert.equal(result.status, "filled");
+  assert.equal(result.fills[0].quantity, "0.123456789");
+  assert.equal(result.fills[0].quoteAmount, "12.345679");
 });
