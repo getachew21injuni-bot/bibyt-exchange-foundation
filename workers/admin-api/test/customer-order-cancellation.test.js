@@ -33,3 +33,13 @@ test("rejects invalid order or missing wallet", () => {
   assert.throws(()=>planCustomerOrderCancellation({order:{...order,uid:""},wallet:wallet()}),/customer order/);
   assert.throws(()=>planCustomerOrderCancellation({order,wallet:null}),e=>e.status===409);
 });
+
+test("releases a SOL order reservation using nine-decimal precision", () => {
+  const solOrder = {...order, market:"SOL/USDT", side:"sell", remainingQuantity:"0.123456789"};
+  const result = planCustomerOrderCancellation({
+    order:solOrder,
+    wallet:wallet({id:"buyer_SOL",asset:"SOL",balance:1,reserved:0.223456789})
+  });
+  assert.equal(result.release.amount,"0.123456789");
+  assert.equal(result.walletUpdate.reserved,0.1);
+});
