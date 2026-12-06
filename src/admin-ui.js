@@ -162,7 +162,7 @@ function rowsMarkup(section, items = []) {
     deposits: ['Type','Amount','User / network','Status','Review'],
     withdrawals: ['Type','Amount','User / network','Status','Review'],
     transfers: ['Date','Sender','Recipient','Amount','Status','Reference'],
-    kyc: ['Customer / document','Status','Private Firebase files','Submitted','Review'],
+    kyc: ['Customer / document','Status','Private documents','Submitted','Review'],
     support: ['Subject','User','Status','Actions'],
     wallets: ['User UID','Asset','Balance','Reserved','Updated'],
     trades: ['User UID','Asset / side','Amount','Status','Result'],
