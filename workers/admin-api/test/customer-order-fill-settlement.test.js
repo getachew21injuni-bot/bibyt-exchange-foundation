@@ -39,3 +39,20 @@ test("marks full fill and rejects stale or excessive fill requests",()=>{
  assert.throws(()=>planCustomerFillOrderUpdate({order:order({_updateTime:null}),fillQuantity:"0.1"}),e=>e.status===409);
  assert.throws(()=>planCustomerFillOrderUpdate({order:order(),fillQuantity:"1"}),e=>e.status===409);
 });
+
+test("settles SOL order quantities and wallet balances at nine decimals", () => {
+ const solOrder = order({
+   id:"ord_sol_customer-0001", market:"SOL/USDT", side:"sell", limitPrice:"100",
+   originalQuantity:"0.123456789", filledQuantity:"0", remainingQuantity:"0.123456789",
+   reservedAsset:"SOL", reservedAmount:"0.123456789", status:"open"
+ });
+ const walletResult = planCustomerFillWalletUpdate({
+   wallet:wallet({id:"seller_SOL",uid:"seller",asset:"SOL",balance:1,reserved:0.123456789}),
+   delta:{uid:"seller",asset:"SOL",balanceDelta:"-0.123456789",reservedDelta:"-0.123456789"}
+ });
+ assert.equal(walletResult.balanceAfter, "0.876543211");
+ assert.equal(walletResult.reservedAfter, "0");
+ const orderResult = planCustomerFillOrderUpdate({order:solOrder,fillQuantity:"0.123456789"});
+ assert.equal(orderResult.remainingQuantity, "0");
+ assert.equal(orderResult.updatedOrder.status, "filled");
+});
