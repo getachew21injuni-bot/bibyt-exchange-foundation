@@ -769,7 +769,7 @@ async function loadCustomerOrderData(){
   }
   if(!responses[1].ok)throw new Error(bookResult.error||'Customer order book is unavailable');
   const levels=bookResult.items||[];
-  const renderLevel=(order)=>'<div class="customer-book-row '+(order.side==='buy'?'customer-bid':'customer-ask')+'"><span>'+(order.side==='buy'?'BUY':'SELL')+'</span><strong>'+money(Number(order.limitPrice),Number(order.limitPrice)<1?6:2)+'</strong><span>'+money(Number(order.remainingQuantity),8)+'</span></div>';
+  const renderLevel=(order)=>{const decimals=order.market.startsWith('SOL/')?9:order.market.startsWith('XRP/')?6:8;return '<div class="customer-book-row '+(order.side==='buy'?'customer-bid':'customer-ask')+'"><span>'+(order.side==='buy'?'BUY':'SELL')+'</span><strong>'+money(Number(order.limitPrice),Number(order.limitPrice)<1?6:2)+'</strong><span>'+money(Number(order.remainingQuantity),decimals)+'</span></div>';};
   const asks=levels.filter(order=>order.side==='sell').slice(0,8),bids=levels.filter(order=>order.side==='buy').slice(0,8);
   bookAsks.innerHTML=asks.length?asks.map(renderLevel).join(''):'<p class="orderbook-message">No customer sell orders.</p>';
   bookBids.innerHTML=bids.length?bids.map(renderLevel).join(''):'<p class="orderbook-message">No customer buy orders.</p>';
