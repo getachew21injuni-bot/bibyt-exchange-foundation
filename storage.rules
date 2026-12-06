@@ -9,5 +9,19 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
+
+    // Identity files stay private: the owner and verified BIBYT administrators
+    // can read them. Uploads are restricted to the authenticated owner's folder.
+    match /kycDocuments/{uid}/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == uid || request.auth.token.admin == true);
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png)|application/pdf');
+      allow update: if false;
+      allow delete: if request.auth != null
+        && (request.auth.uid == uid || request.auth.token.admin == true);
+    }
   }
 }
