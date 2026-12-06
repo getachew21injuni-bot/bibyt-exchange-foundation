@@ -45,7 +45,7 @@ export function renderWithdrawView(visible = false) {
           <section class="wallet-panel wallet-action-panel">
             <div class="wallet-panel-heading"><div><span class="eyebrow">WITHDRAW FUNDS</span><h2 id="walletActionTitle">Withdraw</h2></div></div>
             <div id="walletActionContent"></div>
-            <p class="wallet-security-note">Internal demo-ledger request. Approval updates the BIBYT ledger; external payouts are not enabled.</p>
+            <p class="wallet-security-note">Administrator approval completes the BIBYT wallet ledger. External blockchain transfers are not connected.</p>
           </section>
         </div>
       </div>
@@ -144,11 +144,11 @@ async function loadWalletAccount(root, getUser) {
           ['Reviewed', item.reviewedAt ? new Date(item.reviewedAt).toLocaleString() : '—'],
           ['Admin reviewer', item.reviewedBy || item.createdBy || '—'],
           ['Admin note', item.adminNote || '—'],
-          ['Estimated time', /deposit/i.test(String(item.type || item.requestType || '')) ? 'Network confirmation and verification often take 10–60 minutes after broadcast; timing varies by network. Account credit follows verification and approval.' : /withdraw/i.test(String(item.type || item.requestType || '')) ? 'Request review estimate: 1–24 hours. On-chain payouts are not yet enabled.' : 'Shown when the transaction type supports an estimate.'],
-          ['Execution', item.simulationOnly ? 'Internal BIBYT simulation · no real payout or blockchain transfer' : 'Internal account record']
+          ['Processing', /withdraw/i.test(String(item.type || item.requestType || '')) ? (item.status === 'completed' ? 'Approved and completed in the BIBYT internal wallet ledger.' : 'Pending administrator review; available funds are reserved.') : /deposit/i.test(String(item.type || item.requestType || '')) ? 'Deposit credit follows independent payment verification and administrator approval.' : 'Shown when the transaction type supports processing details.'],
+          ['Execution', item.settlementType === 'internal_ledger' ? 'Administrator-approved internal ledger completion · no external blockchain transfer' : item.simulationOnly ? 'Legacy internal simulation · no blockchain transfer' : 'Internal account record']
         ];
         const detailMarkup = details.filter(([,value]) => value !== '—').map(([label,value]) => '<div><small>' + escapeHtml(label) + '</small><strong>' + escapeHtml(value) + '</strong></div>').join('');
-        return '<div class="wallet-history-row"><span>' + escapeHtml(item.type || 'wallet') + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(item.displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
+        return '<div class="wallet-history-row"><span>' + escapeHtml(item.type || 'wallet') + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(item.type === 'withdrawal' && item.displayStatus === 'completed' ? 'Successful · Approved' : item.displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
       }).join('') : '<div class="wallet-history-empty">No transaction records to display.</div>';
     }
     if (notice) notice.textContent = 'Your wallet details are up to date.';
