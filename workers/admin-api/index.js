@@ -2,7 +2,7 @@ import { buildCustomerPresenceUpdate, buildAdminPresenceUpdate } from "./support
 import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
 import { planCustomerOrderReservation } from "./customer-order-reservation.js";
 import { planCustomerOrderCancellation } from "./customer-order-cancellation.js";
-import { matchLimitOrder } from "./internal-matching-engine.js";
+import { matchLimitOrder, assetDecimals } from "./internal-matching-engine.js";
 import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
@@ -376,7 +376,7 @@ async function getWalletConversionQuote(fromAsset, toAsset, amountText) {
   if (amountText !== undefined && amountText !== "" && !(amount > 0 && Number.isFinite(amount))) {
     const error = new Error("Enter a valid conversion amount."); error.status = 400; throw error;
   }
-  const decimals = ["USDT","USDC"].includes(to) ? 6 : 8;
+  const decimals = assetDecimals(to);
   const toAmount = amount > 0 ? Number((amount * rate).toFixed(decimals)) : null;
   if (amount > 0 && !(toAmount > 0 && Number.isFinite(toAmount))) {
     const error = new Error("The conversion amount is too small for the destination asset precision."); error.status = 400; throw error;
@@ -431,12 +431,12 @@ async function processCustomerOrderMatching(env, orderDocId) {
         }
         let balanceAfter, reservedAfter;
         if (matches.length === 0) {
-          const creditUnits = decimalAmountToUnits(String(delta.balanceDelta), ["USDT","USDC"].includes(asset) ? 6 : 8);
-          if (creditUnits <= 0n || decimalAmountToUnits(String(delta.reservedDelta).replace(/^-/, ""), ["USDT","USDC"].includes(asset) ? 6 : 8) !== 0n) {
+          const creditUnits = decimalAmountToUnits(String(delta.balanceDelta), assetDecimals(asset));
+          if (creditUnits <= 0n || decimalAmountToUnits(String(delta.reservedDelta).replace(/^-/, ""), assetDecimals(asset)) !== 0n) {
             const error = new Error("A required customer wallet is missing for this settlement.");
             error.status = 409; throw error;
           }
-          const decimals = ["USDT","USDC"].includes(asset) ? 6 : 8;
+          const decimals = assetDecimals(asset);
           if (creditUnits > BigInt(Number.MAX_SAFE_INTEGER)) {
             const error = new Error("Settlement credit exceeds the safe wallet limit.");
             error.status = 409; throw error;
@@ -832,8 +832,8 @@ async function handleWalletUser(request, env, url, claims) {
     if (!/^[A-Za-z0-9_-]{16,80}$/.test(conversionId)) {
       const error = new Error("Invalid conversion reference. Refresh the form and try again."); error.status = 400; throw error;
     }
-    const fromDecimals = ["USDT","USDC"].includes(fromAsset) ? 6 : 8;
-    const toDecimals = ["USDT","USDC"].includes(toAsset) ? 6 : 8;
+    const fromDecimals = assetDecimals(fromAsset);
+    const toDecimals = assetDecimals(toAsset);
     const inputUnits = decimalAmountToUnits(amountText, fromDecimals);
     if (inputUnits <= 0n || inputUnits > BigInt(Number.MAX_SAFE_INTEGER)) {
       const error = new Error("Enter a valid positive conversion amount."); error.status = 400; throw error;
@@ -886,7 +886,7 @@ async function handleWalletUser(request, env, url, claims) {
       uid: claims.sub, type: "conversion", fromAsset, toAsset,
       fromAmount: amount, toAmount: received, rate: quote.rate,
       fromPriceUsdt: quote.fromPriceUsdt, toPriceUsdt: quote.toPriceUsdt,
-      quoteSource: quote.source, status: "completed", simulationOnly: true,
+      quoteSource: quote.source, status: "completed", settlementType: "internal_ledger",
       sourceBalanceAfter: sourceAfter, destinationBalanceAfter: destinationAfter,
       createdAt: now, updatedAt: now
     };
@@ -908,13 +908,13 @@ async function handleWalletUser(request, env, url, claims) {
         uid: claims.sub, walletId: sourceWallet.id, type: "conversion_sent",
         asset: fromAsset, amount, signedAmount: -amount, balanceAfter: sourceAfter,
         conversionId: conversionDocId, counterpartyAsset: toAsset, counterpartyAmount: received,
-        status: "completed", simulationOnly: true, createdAt: now
+        status: "completed", settlementType: "internal_ledger", createdAt: now
       }),
       createFirestoreWrite("walletLedger", conversionDocId + "_in", {
         uid: claims.sub, walletId: destinationWalletId, type: "conversion_received",
         asset: toAsset, amount: received, signedAmount: received, balanceAfter: destinationAfter,
         conversionId: conversionDocId, counterpartyAsset: fromAsset, counterpartyAmount: amount,
-        status: "completed", simulationOnly: true, createdAt: now
+        status: "completed", settlementType: "internal_ledger", createdAt: now
       }),
       createFirestoreWrite("notifications", crypto.randomUUID(), {
         uid: claims.sub, title: "Conversion completed",
@@ -1033,7 +1033,7 @@ async function handleWalletUser(request, env, url, claims) {
     if (!recipientInput || recipientInput.length > 254) throw new Error("Enter the recipient's BIBYT email or account ID.");
     if (!/^[A-Z0-9]{2,15}$/.test(asset)) throw new Error("Choose a valid asset.");
     if (!/^[A-Za-z0-9_-]{16,80}$/.test(transferId)) throw new Error("Invalid transfer reference. Please try again.");
-    const decimals = ["USDT","USDC"].includes(asset) ? 6 : 8;
+    const decimals = assetDecimals(asset);
     const amountUnits = decimalAmountToUnits(amountText, decimals);
     if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
 
@@ -1118,20 +1118,20 @@ async function handleWalletUser(request, env, url, claims) {
     const transfer = {
       senderUid: claims.sub, senderEmail: claims.email || null,
       recipientUid: recipient.uid, recipientEmail: recipient.email || null,
-      asset, amount, status: "completed", type: "internal_transfer", simulationOnly: true,
+      asset, amount, status: "completed", type: "internal_transfer", settlementType: "internal_ledger",
       senderBalanceAfter, recipientBalanceAfter, createdAt: now, updatedAt: now
     };
     const senderLedger = {
       uid: claims.sub, walletId: senderWallet.id, type: "internal_transfer_sent",
       asset, amount, signedAmount: -amount, balanceAfter: senderBalanceAfter,
       transferId: transferDocId, counterpartyUid: recipient.uid,
-      counterpartyEmail: recipient.email || null, status: "completed", simulationOnly: true, createdAt: now
+      counterpartyEmail: recipient.email || null, status: "completed", settlementType: "internal_ledger", createdAt: now
     };
     const recipientLedger = {
       uid: recipient.uid, walletId: recipientWalletId, type: "internal_transfer_received",
       asset, amount, signedAmount: amount, balanceAfter: recipientBalanceAfter,
       transferId: transferDocId, counterpartyUid: claims.sub,
-      counterpartyEmail: claims.email || null, status: "completed", simulationOnly: true, createdAt: now
+      counterpartyEmail: claims.email || null, status: "completed", settlementType: "internal_ledger", createdAt: now
     };
     const writes = [
       updateFirestoreWrite("wallets", senderWallet.id, {
@@ -1196,7 +1196,7 @@ async function handleWalletUser(request, env, url, claims) {
     if (!/^[A-Z0-9]{2,15}$/.test(asset)) throw new Error("Choose a valid asset.");
     if (!/^[A-Za-z0-9][A-Za-z0-9 .()/_-]{1,39}$/.test(network)) throw new Error("Enter a valid withdrawal network.");
     if (address.length < 12 || address.length > 200 || /\s/.test(address) || !/^[A-Za-z0-9:_-]+$/.test(address)) throw new Error("Enter a valid destination address.");
-    const decimals = ["USDT","USDC"].includes(asset) ? 6 : 8;
+    const decimals = assetDecimals(asset);
     const amountUnits = decimalAmountToUnits(amountText, decimals);
     if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
     const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100)).filter(item => String(item.asset || item.coin || "").toUpperCase() === asset);
@@ -1610,7 +1610,7 @@ async function handleAdmin(request, env, url, admin) {
     const adjustmentId = String(body.adjustmentId || "").trim();
     if (!uid || !/^[A-Z0-9]{2,15}$/.test(asset) || !["credit", "debit"].includes(operation) || !reason) throw new Error("Customer, asset, action and reason are required.");
     if (!/^[A-Za-z0-9_-]{16,80}$/.test(adjustmentId)) throw new Error("A valid adjustment reference is required. Refresh the form and try again.");
-    const decimals = ["USDT","USDC"].includes(asset) ? 6 : 8;
+    const decimals = assetDecimals(asset);
     const amountUnits = decimalAmountToUnits(body.amount, decimals);
     if (amountUnits <= 0n || amountUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter a valid positive amount.");
     const amount = Number(amountUnits) / (10 ** decimals);
@@ -2098,7 +2098,7 @@ async function handleAdmin(request, env, url, admin) {
         if (current.status !== "pending") { const e = new Error("Only pending withdrawals can be reviewed."); e.status = 409; throw e; }
         const wallets = (await queryDocuments(env, "wallets", "uid", current.uid, 100)).filter(item => String(item.asset || item.coin || "").toUpperCase() === String(current.asset || "").toUpperCase());
         if (wallets.length !== 1) { const e = new Error("Withdrawal wallet record is missing or duplicated. Reconcile it before review."); e.status = 409; throw e; }
-        const wallet = wallets[0], decimals = ["USDT","USDC"].includes(String(current.asset).toUpperCase()) ? 6 : 8;
+        const wallet = wallets[0], decimals = assetDecimals(current.asset);
         if (wallet.available !== undefined || wallet.total !== undefined) { const e = new Error("Legacy wallet fields must be reconciled before withdrawal settlement."); e.status = 409; throw e; }
         const amountUnits = decimalAmountToUnits(String(current.amount), decimals), balanceUnits = decimalAmountToUnits(String(wallet.balance ?? "0"), decimals), reservedUnits = decimalAmountToUnits(String(wallet.reserved ?? "0"), decimals);
         if (reservedUnits < amountUnits || balanceUnits < amountUnits) { const e = new Error("Reserved amount does not match this withdrawal. Manual reconciliation required."); e.status = 409; throw e; }
@@ -2187,6 +2187,11 @@ async function handleAdmin(request, env, url, admin) {
             throw attribution;
           }
         }
+        if (env.ENABLE_VERIFIED_DEPOSIT_CREDITS !== "true") {
+          const disabled = new Error("Verified deposit crediting is not enabled for this BIBYT environment. No wallet balance was changed.");
+          disabled.status = 503;
+          throw disabled;
+        }
         const verification = await verifyStoredDeposit(env, current);
         if (!verification.verified) {
           await patchDocument(env, "walletRequests", id, {
@@ -2209,7 +2214,7 @@ async function handleAdmin(request, env, url, admin) {
         }
         const wallet = existingWallets[0] || null;
         const walletId = wallet?.id || (current.uid + "_" + asset);
-        const decimals = asset === "BTC" ? 8 : asset === "SOL" ? 9 : 6;
+        const decimals = assetDecimals(asset);
         const amountUnits = decimalAmountToUnits(current.amount, decimals);
         // Only the canonical "balance" field may be used for financial writes.
         // Legacy available/total fields must be explicitly migrated before credits
