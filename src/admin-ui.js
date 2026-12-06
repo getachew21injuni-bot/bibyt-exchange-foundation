@@ -292,7 +292,7 @@ export function renderAdminView(user, active = 'overview') {
         <aside class="admin-sidebar bibyt-admin-sidebar"><div class="admin-sidebar-label">ADMINISTRATION</div>${nav}<div class="admin-sidebar-foot"><span class="admin-secure-dot"></span> Verified admin session</div></aside>
         <div class="admin-main"><div class="admin-section-heading"><div><span class="eyebrow">CONTROL PANEL</span><h2>${selected.title}</h2><p>${esc(selected.description || 'Live protected data from BIBYT services.')}</p></div><button type="button" class="admin-action-button" id="adminRefresh">↻ Refresh</button></div>${initial}</div>
       </div>
-      <p class="admin-footer-note">Administrative actions are verified and authorized. Deposit approval and withdrawal payout remain locked until their verification and settlement services are connected.</p>
+      <p class="admin-footer-note">Administrative actions are verified and authorized. Deposit credits require verified payment attribution. Withdrawal approval completes the internal wallet ledger; external blockchain transfers are not connected.</p>
     </section>`;
 }
 
@@ -621,7 +621,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (action === 'support-status') {
       // Status updates do not need a confirmation dialog.
     }
-    const confirmText = action === 'wallet-approve-withdrawal' ? 'Approve this simulated withdrawal? The reserved demo balance will be deducted and the request marked completed. No real payout will be sent.' : action === 'wallet-approve-deposit' ? 'Only continue after independently matching this transaction to this customer. Blockchain confirmation proves payment to the shared BIBYT address, not who sent it. You will be asked to record your evidence.' : action === 'user-status'
+    const confirmText = action === 'wallet-approve-withdrawal' ? 'Approve and complete this withdrawal in the BIBYT wallet ledger? The reserved amount will be deducted. This does not send an external blockchain transfer.' : action === 'wallet-approve-deposit' ? 'Only continue after independently matching this transaction to this customer. Blockchain confirmation proves payment to the shared BIBYT address, not who sent it. You will be asked to record your evidence.' : action === 'user-status'
       ? `Confirm ${button.dataset.status} for this user?`
       : action === 'wallet-reject' ? 'Reject this wallet request? No balance will be changed.'
       : action === 'kyc-review' ? `Confirm KYC ${button.dataset.status}?`
@@ -633,7 +633,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       let endpoint, body;
       if (action === 'user-status') { endpoint = `/admin/users/${encodeURIComponent(button.dataset.uid)}/status`; body = { status: button.dataset.status }; }
       else if (action === 'wallet-reject') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'rejected' }; }
-      else if (action === 'wallet-approve-withdrawal') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'approved', simulated: true, adminNote: 'Approved as an internal BIBYT simulation. No blockchain payout was sent.' }; }
+      else if (action === 'wallet-approve-withdrawal') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'approved', adminNote: 'Approved by BIBYT administration and completed in the internal wallet ledger. No external blockchain transfer was sent.' }; }
       else if (action === 'wallet-approve-deposit') {
         const evidenceNote = window.prompt('Record how you independently confirmed this shared-address payment belongs to the customer (minimum 8 characters). Do not approve based on the transaction ID alone:', '');
         if (evidenceNote === null) { button.disabled = false; return; }
