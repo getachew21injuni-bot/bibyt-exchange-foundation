@@ -735,6 +735,24 @@ async function handleWalletUser(request, env, url, claims) {
     const items = await queryDocuments(env, "orders", "uid", claims.sub, 100);
     return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
   }
+  if (path === "/wallet/trade-fills" && request.method === "GET") {
+    const [buyerFills, sellerFills] = await Promise.all([
+      queryDocuments(env, "tradeFills", "buyerUid", claims.sub, 100),
+      queryDocuments(env, "tradeFills", "sellerUid", claims.sub, 100)
+    ]);
+    const unique = new Map([...buyerFills, ...sellerFills].map(fill => [fill.id, fill]));
+    const items = [...unique.values()]
+      .filter(fill => fill.status === "settled" && (fill.buyerUid === claims.sub || fill.sellerUid === claims.sub))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 100)
+      .map(fill => ({
+        id: fill.id, market: fill.market,
+        side: fill.buyerUid === claims.sub ? "buy" : "sell",
+        price: fill.price, quantity: fill.quantity, quoteAmount: fill.quoteAmount,
+        status: fill.status, createdAt: fill.createdAt || null
+      }));
+    return { success: true, items };
+  }
   if (path === "/wallet/order-book" && request.method === "GET") {
     const market = String(url.searchParams.get("market") || "").trim().toUpperCase();
     if (!/^[A-Z0-9]{2,15}\/USDT$/.test(market)) {
