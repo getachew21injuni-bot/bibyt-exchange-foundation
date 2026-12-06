@@ -1435,6 +1435,65 @@ async function handleKycAdminDocument(env, id, side) {
   headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'");
   return new Response(object.body, { status: 200, headers });
 }
+async function runAdminDependencyCheck(env) {
+  const id = "health_" + crypto.randomUUID().replace(/-/g, "");
+  const marker = "BIBYT_PRIVATE_DEPENDENCY_CHECK:" + id;
+  const result = {
+    success: true,
+    ready: false,
+    checkedAt: new Date().toISOString(),
+    firestore: { write: false, read: false, cleanup: false },
+    r2: { binding: Boolean(env.KYC_DOCUMENTS), write: false, read: false, delete: false }
+  };
+
+  let firestoreCreated = false;
+  try {
+    await createDocument(env, "systemHealthChecks", { marker, createdAt: result.checkedAt }, id);
+    firestoreCreated = true;
+    result.firestore.write = true;
+    const saved = await getDocument(env, "systemHealthChecks", id);
+    result.firestore.read = saved?.marker === marker;
+    if (!result.firestore.read) throw new Error("Firestore health record did not match after reading it.");
+  } catch (error) {
+    result.firestore.error = String(error?.message || "Firestore check failed").slice(0, 240);
+  } finally {
+    if (firestoreCreated) {
+      try {
+        await firestoreRequest(env, "/systemHealthChecks/" + encodeURIComponent(id), { method: "DELETE" });
+        result.firestore.cleanup = true;
+      } catch (error) {
+        result.firestore.error = String(error?.message || "Firestore test cleanup failed").slice(0, 240);
+      }
+    }
+  }
+
+  if (env.KYC_DOCUMENTS) {
+    const key = "kycHealthChecks/" + id + ".txt";
+    const bytes = new TextEncoder().encode(marker);
+    try {
+      await env.KYC_DOCUMENTS.put(key, bytes, { httpMetadata: { contentType: "text/plain; charset=utf-8" } });
+      result.r2.write = true;
+      const object = await env.KYC_DOCUMENTS.get(key);
+      result.r2.read = Boolean(object && new TextDecoder().decode(await object.arrayBuffer()) === marker);
+      if (!result.r2.read) throw new Error("R2 test object did not match after reading it.");
+    } catch (error) {
+      result.r2.error = String(error?.message || "Private R2 check failed").slice(0, 240);
+    } finally {
+      try {
+        await env.KYC_DOCUMENTS.delete(key);
+        result.r2.delete = true;
+      } catch (error) {
+        result.r2.error = String(error?.message || "R2 test cleanup failed").slice(0, 240);
+      }
+    }
+  } else {
+    result.r2.error = "The KYC_DOCUMENTS R2 binding is missing.";
+  }
+
+  result.ready = result.firestore.write && result.firestore.read && result.firestore.cleanup &&
+    result.r2.binding && result.r2.write && result.r2.read && result.r2.delete;
+  return result;
+}
 async function listFirestoreKyc(env, uid = "") {
   const rows = uid
     ? await queryDocuments(env, "kycSubmissions", "uid", uid, 100)
@@ -1515,6 +1574,9 @@ async function handleKycUser(request, env, url, claims) {
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/health/dependencies" && request.method === "POST") {
+    return runAdminDependencyCheck(env);
+  }
   if (path === "/admin/trades" && request.method === "GET") {
     const items = await listDocuments(env, "trades", 1000);
     return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
@@ -1837,7 +1899,7 @@ async function handleAdmin(request, env, url, admin) {
       const items=await Promise.all(rows.map(async row=>({
         id:row.id,uid:row.uid,email:row.email,legalName:row.legalName,country:row.country,
         documentType:row.documentType,status:row.status,adminNote:row.adminNote,createdAt:row.submittedAt,
-        reviewedAt:row.reviewedAt,frontUrl:row.frontPath,backUrl:row.backPath
+        reviewedAt:row.reviewedAt,hasBackDocument:Boolean(row.backPath)
       })));
       return {success:true,items};
     }
