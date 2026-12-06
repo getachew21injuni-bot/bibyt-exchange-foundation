@@ -41,3 +41,11 @@ test("rejects order and wallet identity gaps", () => {
   assert.throws(() => planCustomerOrderReservation({order:{...buy,uid:""},wallet:wallet()}), /validated customer order/);
   assert.throws(() => planCustomerOrderReservation({order:buy,wallet:wallet({id:""})}), e=>e.status===409);
 });
+
+test("reserves SOL sell orders using nine-decimal wallet precision", () => {
+  const solOrder = { ...sell, market:"SOL/USDT", remainingQuantity:"0.123456789" };
+  const solWallet = wallet({ id:"seller_SOL", uid:"seller", asset:"SOL", balance:1, reserved:0.1 });
+  const result = planCustomerOrderReservation({ order:solOrder, wallet:solWallet });
+  assert.equal(result.reservation.amount, "0.123456789");
+  assert.equal(result.walletUpdate.reserved, 0.223456789);
+});
