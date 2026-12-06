@@ -97,10 +97,12 @@ function updateLimitOrderEstimate() {
  const side=document.querySelector('#limitOrderSide')?.value||'buy';
  const price=Number(document.querySelector('#limitOrderPrice')?.value);
  const usdtAmount=Number(document.querySelector('#limitOrderUsdtAmount')?.value);
+ const quantityDecimals=state.selectedAsset==='SOL'?9:['XRP','USDT','USDC'].includes(state.selectedAsset)?6:8;
+ const quantityScale=10**quantityDecimals;
  const quantity=price>0&&usdtAmount>0&&Number.isFinite(usdtAmount)
-  ?Math.floor((usdtAmount/price+Number.EPSILON)*1e8)/1e8:0;
+  ?Math.floor((usdtAmount/price+Number.EPSILON)*quantityScale)/quantityScale:0;
  const quantityInput=document.querySelector('#limitOrderQuantity');
- if(quantityInput)quantityInput.value=quantity>0?quantity.toFixed(8):'';
+ if(quantityInput)quantityInput.value=quantity>0?quantity.toFixed(quantityDecimals):'';
  const total=price*quantity;
  const totalLabel=document.querySelector('#limitOrderTotalLabel');
  const totalValue=document.querySelector('#limitOrderTotal');
@@ -117,10 +119,10 @@ function updateLimitOrderEstimate() {
   return;
  }
  if(totalValue)totalValue.textContent=money(total,2)+' USDT';
- if(reserveValue)reserveValue.textContent=side==='buy'?money(total,2)+' USDT':money(quantity,8)+' '+state.selectedAsset;
+ if(reserveValue)reserveValue.textContent=side==='buy'?money(total,2)+' USDT':money(quantity,quantityDecimals)+' '+state.selectedAsset;
  if(note)note.textContent=side==='buy'
-  ? 'You are requesting '+money(quantity,8)+' '+state.selectedAsset+' and the server will verify and reserve '+money(total,2)+' USDT.'
-  : 'You are offering '+money(quantity,8)+' '+state.selectedAsset+' and the server will verify and reserve that asset; estimated proceeds are '+money(total,2)+' USDT.';
+  ? 'You are requesting '+money(quantity,quantityDecimals)+' '+state.selectedAsset+' and the server will verify and reserve '+money(total,2)+' USDT.'
+  : 'You are offering '+money(quantity,quantityDecimals)+' '+state.selectedAsset+' and the server will verify and reserve that asset; estimated proceeds are '+money(total,2)+' USDT.';
 }
 function applyTradeControls() {
  const amount=Number(document.querySelector('#orderAmount')?.value||state.amount);
