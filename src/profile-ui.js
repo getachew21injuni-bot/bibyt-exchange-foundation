@@ -188,6 +188,7 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
         if(file&&file.size&&!['image/jpeg','image/png','application/pdf'].includes(file.type))throw new Error('Use JPG, PNG or PDF files only.');
       }
       const uploadedPaths=[];
+      let submissionResult=null;
       const uploadDocument=async(name)=>{
         const file=data.get(name);
         if(!file||!file.size)return '';
@@ -208,13 +209,14 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
         });
         const result=await response.json();
         if(!response.ok||result.success!==true)throw new Error(result.error||'KYC submission failed.');
+        submissionResult=result;
       }catch(error){
         await Promise.all(uploadedPaths.map(path=>deleteObject(ref(storage,path)).catch(()=>{})));
         throw error;
       }
       kycForm.reset();kycBadge.textContent='Pending';kycBadge.className='account-status status-pending';
       kycFeedback.textContent='Your identity documents were submitted securely and are awaiting review.';
-      await onKycSubmitted(result);
+      await onKycSubmitted(submissionResult);
     }catch(error){kycFeedback.textContent=error.message||'Could not submit identity documents.';button.disabled=false}
   });
   document.querySelector('#profilePhotoFile')?.addEventListener('change', async event => {
