@@ -1,4 +1,4 @@
-import { BASE_ASSET_DECIMALS, QUOTE_ASSET_DECIMALS, decimalToUnits, unitsToDecimal } from "./internal-matching-engine.js";
+import { QUOTE_ASSET_DECIMALS, assetDecimals, decimalToUnits, unitsToDecimal } from "./internal-matching-engine.js";
 import { calculateCancellationRelease } from "./internal-order-accounting.js";
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
@@ -33,7 +33,7 @@ export function planCustomerOrderCancellation({ order, wallet, now = new Date().
     const error = new Error("The selected wallet asset does not match the order reservation.");
     error.status = 409; throw error;
   }
-  const decimals = release.asset === "USDT" ? QUOTE_ASSET_DECIMALS : BASE_ASSET_DECIMALS;
+  const decimals = release.asset === "USDT" ? QUOTE_ASSET_DECIMALS : assetDecimals(release.asset);
   const balanceUnits = decimalToUnits(String(wallet.balance ?? "0"), decimals);
   const reservedUnits = decimalToUnits(String(wallet.reserved ?? "0"), decimals);
   const releaseUnits = decimalToUnits(release.amount, decimals);
