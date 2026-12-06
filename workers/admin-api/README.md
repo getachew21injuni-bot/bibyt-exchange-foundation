@@ -49,7 +49,7 @@ The service account must belong to project `bibyt-exchange`.
 ### Deposit-credit activation gate
 
 - `ENABLE_VERIFIED_DEPOSIT_CREDITS` is an optional Worker variable and must remain unset or not equal to `true` while existing wallet records are being reconciled.
-- With the gate closed, authenticated customers can submit supported USDT TRC20 deposit requests and the server can inspect their chain status, but admin approval returns HTTP 503 and **does not change any wallet balance**.
+- The Worker enforces this gate at approval time. If it is not exactly `true`, administrator deposit approval returns HTTP 503 and **does not change any wallet balance**.
 - Set `ENABLE_VERIFIED_DEPOSIT_CREDITS=true` only after confirming the canonical wallet balance field and reconciling any legacy `available` / `total` records. Withdrawal approval is an internal ledger completion only; it does not broadcast an external blockchain transaction.
 - Deposit approval now fails closed with HTTP 409 if the target wallet document still contains legacy `available` or `total` fields. It reads only the canonical `balance` field; do not enable the credit flag until those legacy records are explicitly reconciled.
 
@@ -81,9 +81,16 @@ All `/admin/*` routes require a Firebase ID token and an enabled Firestore docum
 - `POST /admin/users/{uid}/status`
 - `POST /admin/wallet-requests/{id}/review` (verified deposit approval and administrator-approved internal withdrawal ledger completion)
 - `GET /wallet/deposit-addresses` (enabled shared addresses)
+- `POST /wallet/conversions` (internal wallet conversion using a fresh public market quote)
+- `POST /wallet/internal-transfers` (internal customer-to-customer wallet transfer)
+- `POST /wallet/withdrawal-requests` (reserve funds and submit an administrator-reviewed withdrawal)
+- `GET /wallet/trading-status` (global and per-user customer-order permissions)
+- `POST /wallet/orders` (server-validated customer limit order)
+- `GET /wallet/orders` and `GET /wallet/trade-fills` (customer order and fill history)
+- `POST /wallet/orders/{id}/cancel` (cancel an open order and release its remaining reservation)
 - `GET /wallet/account` (authenticated server-side account, wallet, request and ledger data)
 - `GET /wallet/deposit-requests` (authenticated customer deposit history)
-- `POST /wallet/deposit-requests` (authenticated USDT TRC20 transaction submission)
+- `POST /wallet/deposit-requests` (authenticated transaction submission for enabled, supported asset/network adapters)
 - `POST /admin/kyc-requests/{id}/review`
 - `GET /admin/kyc-requests/{id}/document?side=front|back` (admin-only private R2 document preview)
 - `POST /admin/support-threads/{id}/status`
@@ -92,12 +99,12 @@ The Worker synchronizes the Firebase `admin: true` custom claim only after it ha
 
 ## Deposit processing and safety
 
-Customer deposit submissions are bound to the Firebase UID from the verified ID token. The server resolves the enabled shared address, verifies the transaction against the configured USDT TRC20 contract, destination, exact amount, successful receipt and confirmation depth, and prevents duplicate transaction IDs. A request remains pending until an administrator approves it.
+Customer deposit submissions are bound to the Firebase UID from the verified ID token. The server resolves the enabled shared address and uses the matching read-only adapter to verify the network, transaction signature/hash, success status, receiving address, exact amount and required confirmations/finality. Supported adapters include USDT TRC20, BTC, configured Ethereum and BNB native/token assets, native SOL and configured SPL tokens, native XRP, LTC and DOGE. Unsupported asset/network pairs fail closed. Duplicate transaction submissions are blocked, and a request remains pending until an administrator approves it.
 
 Approval re-verifies the transaction and uses one Firestore atomic commit with update-time preconditions to update the request, credit the user's canonical `wallets/{uid}_USDT` balance, create the `walletLedger/{requestId}` record, and write the audit/activity/notification records. Repeated approval calls cannot credit the same request twice.
 
-**Only USDT on TRON (TRC20) has an automatic verifier in this change.** Other configured shared addresses can be stored and displayed, but customer deposit submission for other asset/network pairs is rejected until a matching chain verifier is added. Do not accept real deposits for unsupported pairs as if they were verified. Withdrawal approval deducts the reserved amount and records a completed internal wallet-ledger entry after administrator approval. It does not send assets to the destination address, broadcast a transaction, or create a blockchain transaction ID. Do not describe an internally completed withdrawal as an on-chain payout. A real external payout requires a separately reviewed custody/signing and network-broadcast integration.
+Withdrawal approval deducts the reserved amount and records a completed internal wallet-ledger entry after administrator approval. It does not send assets to the destination address, broadcast a transaction, or create a blockchain transaction ID. Do not describe an internally completed withdrawal as an on-chain payout. A real external payout requires a separately reviewed custody/signing and network-broadcast integration. Internal conversions and customer-to-customer transfers update the BIBYT wallet ledger only; they do not place external exchange orders or broadcast blockchain transactions. Customer limit orders are server-matched only against other BIBYT customers when the administrator setting and both Worker switches are enabled. Public Binance market data is reference data, not execution liquidity.
 
-Trade settlement is not exposed by this Worker. The separate draft PR for server-backed plan trades must be reviewed and its billing requirements considered before any deployment.
+The old timed plan-trade preview is not an execution or wallet-settlement mechanism. The supported trade workflow is the customer limit-order book described above.
 
 The overview counts and list endpoints currently return at most 100 documents per collection. Add pagination before using them as full financial reconciliation reports.
