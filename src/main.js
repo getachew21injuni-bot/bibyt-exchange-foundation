@@ -160,26 +160,15 @@ async function loadTradeControls() {
  }
  applyTradeControls();
 }
-function renderTradeOrderPanel(current,price,estimate){
- const amount=Number(state.amount),tier=getInvestmentTier(amount),base=current?.base||state.selectedAsset;
- const sideLabel=state.side==='buy'?'Buy':'Sell';
- const priceText=price?(current?.quote||'USDT')+' '+money(price,price<1?5:2):'—';
- if(state.tradeStage==='active'&&state.activeTrade){
-  const t=state.activeTrade,remaining=Math.max(0,Math.ceil((t.expiresAt-Date.now())/1000));
-  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Price timer</strong></div><div class="trade-ticket-market"><span>${escapeHtml(t.side.toUpperCase())} · ${escapeHtml(t.base)}/USDT</span><strong>${money(t.amount)} USDT</strong></div><div class="trade-countdown-card"><span class="eyebrow">TIME REMAINING</span><strong id="tradeCountdown">${remaining}s</strong><small>Entry price: ${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</small></div><p class="trade-ticket-note">Reference prices only. No order was placed and no funds moved.</p></aside>`;
- }
- if(state.tradeStage==='result'&&state.tradeResult){
-  const r=state.tradeResult,unavailable=r.status!=='settled',win=r.pnl>0,loss=r.pnl<0;
-  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Price result</strong></div><div class="trade-result-state ${win?'is-win':loss?'is-loss':'is-flat'}"><span>${unavailable?'RESULT UNAVAILABLE':win?'WIN':loss?'LOSS':'BREAK EVEN'}</span><strong>${unavailable?'—':(win?'+':'')+money(r.pnl)+' USDT'}</strong><small>${r.status==='settled'?'Calculated from reference-price movement':'Settlement unavailable'}</small></div><div class="order-summary"><div><span>Market</span><strong>${escapeHtml(r.base)}/USDT</strong></div><div><span>Direction</span><strong>${escapeHtml(r.side.toUpperCase())}</strong></div><div><span>Entry price</span><strong>${money(r.entryPrice,priceDigits(r.entryPrice))}</strong></div><div><span>Exit price</span><strong>${r.exitPrice?money(r.exitPrice,priceDigits(r.exitPrice)):'Unavailable'}</strong></div><div><span>Amount</span><strong>${money(r.amount)} USDT</strong></div></div><button type="button" class="button button-primary order-preview-button" data-trade-reset>New trade</button><p class="trade-ticket-note">Results use market reference prices only. No account balance is changed.</p></aside>`;
- }
- if(state.tradeStage==='confirm'&&tier){
-  const t=state.pendingTrade||{amount,base,side:state.side,price};
-  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Confirm details</strong></div><div class="trade-confirm-direction ${t.side==='buy'?'confirm-buy':'confirm-sell'}">${t.side.toUpperCase()} ${escapeHtml(t.base)}/USDT</div><div class="order-summary"><div><span>Investment amount</span><strong>${money(t.amount)} USDT</strong></div><div><span>Plan tier</span><strong>${escapeHtml(tier.label)}</strong></div><div><span>Plan reference rate</span><strong>${tier.rate}%</strong></div><div><span>Countdown</span><strong>${tier.seconds} seconds</strong></div><div><span>Reference entry price</span><strong>${priceText}</strong></div></div><p class="trade-ticket-note" id="tradeControlsNotice">Checking BIBYT trade controls…</p><button type="button" class="button button-primary order-preview-button" data-trade-start ${state.tradeControls?.enabled===true?'':'disabled'}>Start price timer</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Back to edit</button></aside>`;
- }
- if(state.tradeStage==='configure'){
-  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>${sideLabel} ${escapeHtml(base)}/USDT</strong></div><div class="trade-ticket-market"><span>Available balance</span><strong>USDT 0.00</strong></div><label class="field-label" for="orderAmount">Investment amount (USDT)</label><div class="amount-input-wrap"><input class="trade-input" id="orderAmount" type="number" min="100" step="0.01" value="${escapeHtml(state.amount)}" placeholder="Minimum 100 USDT"><span>USDT</span></div><div class="trade-plan-selection"><div class="eyebrow">INVESTMENT PLAN</div><div class="trade-plan-selected"><strong id="tradePlanName">${tier?escapeHtml(tier.label):'Enter at least 100 USDT'}</strong><span id="tradePlanMeta">${tier?tier.rate+'% reference · '+tier.seconds+' sec':'Select an amount to match a plan'}</span></div><div class="trade-plan-tier-options">${investmentTiers.map((p,i)=>'<div class="trade-plan-tier-chip '+(tier===p?'selected':'')+'"><strong>'+p.rate+'%</strong><small>'+p.seconds+' sec</small></div>').join('')}</div></div><div class="order-summary"><div><span>Market price</span><strong>${priceText}</strong></div><div><span>Estimated quantity</span><strong id="orderEstimate">${estimate?money(estimate,8)+' '+escapeHtml(base):'—'}</strong></div></div><p class="trade-ticket-note" id="tradeControlsNotice">Checking BIBYT trade controls…</p><button type="button" class="button button-primary order-preview-button" data-trade-review disabled>Review details</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Cancel</button></aside>`;
- }
- return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade plan</strong></div><p class="trade-ticket-intro">Choose Buy or Sell and set your investment amount.</p><div class="side-switch"><button type="button" data-side="buy" class="${state.side==='buy'?'active-buy':''}">Buy</button><button type="button" data-side="sell" class="${state.side==='sell'?'active-sell':''}">Sell</button></div><div class="trade-ticket-market"><span>Market</span><strong>${escapeHtml(base)}/USDT</strong></div><div class="order-summary"><div><span>Indicative price</span><strong>${priceText}</strong></div><div><span>Available balance</span><strong>USDT 0.00</strong></div></div><p class="trade-ticket-note">Select Buy or Sell to view the investment plan and countdown details.</p></aside>`;
+function renderTradeOrderPanel(current,price){
+ const base=current?.base||state.selectedAsset;
+ const controls=state.tradeControls||{};
+ const ready=controls.enabled===true&&controls.tradingAllowed!==false&&controls.executionMode==="customer_orders";
+ const status=controls.tradingAllowed===false?"Trading access paused for this account":!controls.enabled?"Trading workspace paused by BIBYT administration":ready?"Customer limit-order matching is enabled":"Customer order execution is not enabled";
+ const note=ready
+  ?"Place a limit order in the BIBYT customer order panel. The server checks your available balance, reserves the required asset, matches only against another customer at the resting order price, and records each completed fill."
+  :"You can review public market prices and the BIBYT customer order book. Order placement opens when the administrator enables the workspace and the Worker execution switches are configured.";
+ return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>BIBYT trading status</strong></div><div class="trade-ticket-market"><span>Selected market</span><strong>${escapeHtml(base)}/USDT</strong></div><div class="order-summary"><div><span>Public reference price</span><strong>${price>0?money(price,priceDigits(price))+' USDT':'Loading'}</strong></div><div><span>Execution venue</span><strong>BIBYT customer book</strong></div><div><span>Order type</span><strong>Limit orders</strong></div></div><p class="trade-ticket-note" role="status">${escapeHtml(status)}</p><p class="trade-ticket-note">${escapeHtml(note)}</p><p class="trade-ticket-note">Public Binance prices and depth are reference data only. Customer orders are not sent to Binance or another external exchange.</p></aside>`;
 }
 function updateTradePlanPreview(){
  const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),name=document.querySelector('#tradePlanName'),meta=document.querySelector('#tradePlanMeta'),estimate=document.querySelector('#orderEstimate'),price=getAsset(state.selectedAsset)?.price;
@@ -349,7 +338,7 @@ function render(){
    </section>
    <section class="page-section ${state.page==='markets'?'visible':''}" id="page-markets"><div class="page-heading"><div><div class="eyebrow">DISCOVER DIGITAL ASSETS</div><h1>Markets</h1><p>Follow cryptocurrency markets and gold in one place.</p></div><div class="market-live-status"><span class="live-dot"></span><span>${statusText()}</span></div></div><div class="market-toolbar"><div class="filter-tabs">${['All assets','Crypto','Gold'].map(f=>`<button class="filter-tab ${state.marketFilter===f?'selected':''}" data-filter="${f}">${f}</button>`).join('')}</div><label class="search-box"><span>⌕</span><input id="marketSearch" value="${escapeHtml(state.search)}" placeholder="Search assets" aria-label="Search assets"><kbd>/</kbd></label></div><div class="market-table-wrap"><div class="market-table-head"><span>#</span><span>Asset</span><span>Last price</span><span>24h change</span><span>24h volume</span><span></span></div><div id="marketRows">${marketTable()}</div></div><section class="gold-quote-panel"><div class="gold-quote-heading"><div><div class="eyebrow">PRECIOUS METALS</div><h2>Gold market · XAU</h2><p>Indicative spot price per troy ounce and gram.</p></div><span class="gold-live-tag">SPOT REFERENCE</span></div><div class="gold-pair-grid">${['USD','EUR','GBP'].map(q=>{const a=state.markets.find(m=>m.base==='XAU'+q);const v=a?.price;return '<button class="gold-pair-card" data-chart="XAU'+q+'"><span class="gold-pair-label">XAU / '+q+'</span><strong>'+(v?' '+q+' '+money(v,2):'—')+'</strong><small>Per troy ounce</small><b>'+(v?q+' '+money(v/31.1034768,2):'—')+' / gram</b><em>Open gold chart ↗</em></button>'}).join('')}</div><p class="table-disclaimer">Gold values are indicative. Currency conversions use a separate reference FX feed; rates and market availability may be delayed.</p></section><p class="table-disclaimer">Market prices are indicative and may update with delays. Confirm current quotes with your trading venue before placing an order.</p></section>
    <section class="page-section ${state.page==='trade'&&state.user?'visible':''}" id="page-trade">
-    <div class="page-heading"><div><div class="eyebrow">ADVANCED TRADING WORKSPACE</div><h1>Trade</h1><p>View market prices and plan trades.</p></div></div>
+    <div class="page-heading"><div><div class="eyebrow">ADVANCED TRADING WORKSPACE</div><h1>Trade</h1><p>Review live market data and place BIBYT customer limit orders.</p></div></div>
     <div class="trade-layout">
      <div class="trade-main">
       <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
@@ -374,33 +363,7 @@ function render(){
      </div>
      <p class="table-disclaimer">Stop-loss orders cannot guarantee a specific exit price during gaps or volatile markets. A plan does not remove the risk of losing some or all of the amount committed.</p>
     </section>
-    <section class="investment-plan-section">
-     <div class="section-heading"><div><div class="eyebrow">BIBYT INVESTMENT TIERS</div><h2>Investment plan</h2><p>Enter an amount in USDT to see the matching tier, stated percentage and expiry duration.</p></div></div>
-     <div class="investment-plan-layout">
-      <article class="investment-calculator">
-       <label class="field-label" for="investmentAmount">Investment amount (USDT)</label>
-       <input class="trade-input" id="investmentAmount" type="number" min="0" step="0.01" value="${escapeHtml(state.investmentAmount)}" placeholder="Enter at least 100 USDT">
-       <div class="investment-result-grid">
-        <div><span>Matched tier</span><strong id="investmentLevel">${investmentTier?investmentTier.label:'Available balance is below the amount entered'}</strong></div>
-        <div><span>Stated rate</span><strong id="investmentRate">${investmentTier?investmentTier.rate+'% estimated':'—'}</strong></div>
-        <div><span>Expiry duration</span><strong id="investmentExpiry">${investmentTier?investmentTier.seconds+' seconds':'—'}</strong></div>
-        <div><span>Estimated amount</span><strong id="investmentEstimate">${investmentEstimate===null?'—':money(investmentEstimate)+' USDT'}</strong></div>
-        <div class="investment-result-total"><span>Estimated total</span><strong id="investmentTotal">${investmentEstimate===null?'—':money(investmentAmount+investmentEstimate)+' USDT'}</strong></div>
-       </div>
-       <p class="investment-disclaimer">Plan estimates only. Returns are not guaranteed. No funds or payouts are processed.</p>
-      </article>
-      <div class="investment-tier-list">${investmentTiers.map((tier,i)=>'<div class="investment-tier-row"><span class="investment-tier-number">'+(i+1)+'</span><span class="investment-tier-amount">'+tier.label+'</span><strong>'+tier.rate+'%</strong><small>'+tier.seconds+' sec</small></div>').join('')}</div>
-     </div>
-    </section>
-    <section class="trade-insights-section">
-     <div class="section-heading"><div><div class="eyebrow">TRADE INSIGHTS</div><h2>Trade insights &amp; recommendations</h2><p>Use these checks to review market conditions before making a decision.</p></div></div>
-     <div class="trade-insights-grid">
-      <article class="trade-insight-card"><span class="trade-insight-number">01</span><strong>Confirm the trend</strong><p>Review the selected market, recent price direction and volume. Avoid relying on a single candle or signal.</p></article>
-      <article class="trade-insight-card"><span class="trade-insight-number">02</span><strong>Wait for a clear setup</strong><p>Define your entry, invalidation level and target before choosing Buy or Sell. Do not chase sudden price moves.</p></article>
-      <article class="trade-insight-card"><span class="trade-insight-number">03</span><strong>Protect your balance</strong><p>Set a maximum acceptable loss, use an amount you can afford to lose and reassess during volatile conditions.</p></article>
-     </div>
-     <p class="trade-insights-disclaimer">General educational information only, not a prediction or a guarantee of results.</p>
-    </section>
+    
     <section class="trade-controls-section"><div class="eyebrow">EXECUTION READINESS</div><h2>Before live trading</h2><div class="trade-controls-grid"><article><strong>Risk controls</strong><p>Live orders require secure balance checks, position limits, market validation and auditable execution.</p></article><article><strong>Supported markets</strong><p>Crypto spot pairs and XAU/USD, XAU/EUR and XAU/GBP market references are available for exploration.</p></article><article><strong>Trade history</strong><p>Verified order status and settlement records must be stored securely before live trading is enabled.</p></article></div></section>
    </section>
    <section class="page-section ${state.page==='profile'&&state.user?'visible':''}" id="page-profile"><div class="page-heading"><div><div class="eyebrow">ACCOUNT DASHBOARD</div><h1>My Dashboard &amp; Profile</h1><p>Manage your personal information, identity verification, privacy, notification preferences and account security.</p></div></div><div id="profileWorkspace"></div></section>
@@ -509,7 +472,6 @@ function bindEvents(){
  app.querySelector('[data-home-action-close]')?.addEventListener('click',()=>{state.homeAction='';render()})
  app.querySelector('[data-service-preview]')?.addEventListener('click',()=>showToast('This service is being prepared. Your request was not submitted and no funds were moved.'))
  app.querySelector('[data-order-preview]')?.addEventListener('click',()=>showToast('Trading access is being prepared. No order was placed and no funds were moved.'))
- document.querySelector('#investmentAmount')?.addEventListener('input',e=>{state.investmentAmount=e.target.value;updateInvestmentPlan()})
  document.querySelector('#limitOrderSide')?.addEventListener('change',updateLimitOrderEstimate);
  document.querySelector('#limitOrderPrice')?.addEventListener('input',updateLimitOrderEstimate);
  document.querySelector('#limitOrderUsdtAmount')?.addEventListener('input',updateLimitOrderEstimate);
@@ -548,7 +510,6 @@ function bindEvents(){
  app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;state.tradeStage='configure';state.pendingTrade=null;render()}))
  app.querySelector('[data-trade-cancel]')?.addEventListener('click',()=>{state.tradeStage='choose';state.pendingTrade=null;render()})
  app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
- app.querySelector('[data-trade-start]')?.addEventListener('click',()=>{const p=state.pendingTrade,tier=p&&getInvestmentTier(p.amount);if(!p||!tier)return;if(!canUseTradeControls(p.amount,p.base)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!/^[A-Z0-9]+$/.test(p.base)||!getAsset(p.base)?.price){showToast('A supported crypto market is required.');return}state.activeTrade={...p,entryPrice:p.price,duration:tier.seconds,startedAt:Date.now(),expiresAt:Date.now()+tier.seconds*1000};state.pendingTrade=null;state.tradeResult=null;state.tradeStage='active';persistPreviewTrade();render();updateTradeCountdown()})
  app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;persistPreviewTrade();render()})
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
  app.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>{state.amount=b.dataset.amount;render()}))
