@@ -264,7 +264,9 @@ function renderHomeAction(action){
  };
  const cfg=configs[action];if(!cfg)return '';
  const isHistory=action==='history';
- return '<section class="home-action-workspace wallet-panel" id="homeActionWorkspace"><div class="wallet-panel-heading"><div><span class="eyebrow">HOME · ACTION</span><h2>'+cfg[0]+'</h2></div><button class="button button-quiet" data-home-action-close>Back to quick actions</button></div><p class="wallet-helper">'+cfg[1]+'</p><div class="home-action-fields">'+cfg[2]+'</div>'+(isHistory?'':'<button class="button button-primary wallet-submit wallet-submit-'+action+'" type="button" data-service-preview="'+action+'">Continue</button><p class="wallet-security-note">Please try this service again shortly. No request has been submitted.</p>')+'</section>';
+ const liveConversion=['buy-crypto','sell-crypto'].includes(action);
+  const actionNote=liveConversion?'Prices are checked on the server. Confirmation updates your BIBYT wallet ledger; it does not place an external exchange order.':'';
+  return '<section class="home-action-workspace wallet-panel" id="homeActionWorkspace"><div class="wallet-panel-heading"><div><span class="eyebrow">HOME · ACTION</span><h2>'+cfg[0]+'</h2></div><button class="button button-quiet" data-home-action-close>Back to quick actions</button></div><p class="wallet-helper">'+cfg[1]+'</p><div class="home-action-fields">'+cfg[2]+'</div>'+(isHistory?'':'<button class="button button-primary wallet-submit wallet-submit-'+action+'" type="button" data-service-preview="'+action+'">Continue</button><p class="wallet-security-note" id="homeActionMessage" role="status">'+actionNote+'</p>')+'</section>';
 }
 async function loadHomeTransactionHistory(){
  const root=document.querySelector('#homeActionWorkspace');
@@ -460,7 +462,29 @@ function bindEvents(){
  app.querySelectorAll('[data-mark-notification]').forEach(b=>b.addEventListener('click',async()=>{try{await markMyNotificationRead(b.dataset.markNotification);state.notifications=await loadMyNotifications();render()}catch(error){showToast(error.message||'Could not update notification.')}}))
  app.querySelectorAll('[data-home-action]').forEach(b=>b.addEventListener('click',()=>{if(!state.user){openAuth('login');showToast('Log in or create an account to use account actions.');return}if(b.dataset.homeAction==='deposit'){state.homeAction='';navigate('deposit');return}if(b.dataset.homeAction==='withdraw'){state.homeAction='';navigate('withdraw');return}state.homeAction=b.dataset.homeAction;render();document.querySelector('#homeActionWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'})}))
  app.querySelector('[data-home-action-close]')?.addEventListener('click',()=>{state.homeAction='';render()})
- app.querySelector('[data-service-preview]')?.addEventListener('click',()=>showToast('This service is being prepared. Your request was not submitted and no funds were moved.'))
+ app.querySelector('[data-service-preview]')?.addEventListener('click',async event=>{
+   const button=event.currentTarget,action=button.dataset.servicePreview,buy=action==='buy-crypto';
+   if(!['buy-crypto','sell-crypto'].includes(action)){showToast('This action is not enabled yet. No funds were moved.');return}
+   const asset=app.querySelector(buy?'#homeBuyCryptoAsset':'#homeSellCryptoAsset')?.value||'';
+   const stable=app.querySelector(buy?'#homeBuyCryptoPay':'#homeSellCryptoReceive')?.value||'USDT';
+   const amount=app.querySelector(buy?'#homeBuyCryptoAmount':'#homeSellCryptoAmount')?.value||'';
+   const message=app.querySelector('#homeActionMessage');
+   if(!state.user){if(message)message.textContent='Please sign in to use your wallet.';return}
+   if(!asset||!['USDT','USDC'].includes(stable)||!(Number(amount)>0)||!Number.isFinite(Number(amount))){if(message)message.textContent='Choose an asset and stablecoin, then enter a valid amount.';return}
+   if(!window.confirm((buy?'Buy ':'Sell ')+asset+(buy?' using ':' for ')+stable+'? The transaction will update your internal BIBYT wallet using a fresh market quote.'))return;
+   button.disabled=true;if(message)message.textContent='Checking the market quote and processing your wallet transaction…';
+   try{
+    const token=await state.user.getIdToken();
+    const conversionId=button.dataset.conversionId||(button.dataset.conversionId=crypto.randomUUID().replace(/-/g,''));
+    const response=await fetch(ADMIN_API_URL+'/wallet/conversions',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({fromAsset:buy?stable:asset,toAsset:buy?asset:stable,amount,conversionId}),cache:'no-store'});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||result.success!==true)throw new Error(result.error||'The wallet conversion could not be completed.');
+    const conversion=result.conversion||{};
+    if(message)message.textContent='Completed in your BIBYT wallet: '+money(conversion.fromAmount||amount,6)+' '+(conversion.fromAsset||(buy?stable:asset))+' → '+money(conversion.toAmount,8)+' '+(conversion.toAsset||(buy?asset:stable))+'. Reference: '+(conversion.id||conversionId)+'. No external exchange order was placed.';
+    button.dataset.conversionId=crypto.randomUUID().replace(/-/g,'');showToast((buy?'Buy':'Sell')+' completed in your BIBYT wallet.');
+   }catch(error){if(message)message.textContent=error.message;showToast(error.message)}
+   finally{button.disabled=false}
+  })
  app.querySelector('[data-order-preview]')?.addEventListener('click',()=>showToast('Trading access is being prepared. No order was placed and no funds were moved.'))
  document.querySelector('#limitOrderSide')?.addEventListener('change',updateLimitOrderEstimate);
  document.querySelector('#limitOrderPrice')?.addEventListener('input',updateLimitOrderEstimate);
