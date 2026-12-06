@@ -1,4 +1,16 @@
+import { getStorage, ref, getBlob } from 'firebase/storage'
+
 const API = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
+const kycStorage = getStorage();
+const kycPreviewUrls = new Set();
+function clearKycPreviewUrls() { for (const url of kycPreviewUrls) URL.revokeObjectURL(url); kycPreviewUrls.clear(); }
+async function getKycPreviewUrl(path) {
+  if (!path) return '';
+  const blob = await getBlob(ref(kycStorage, path));
+  const url = URL.createObjectURL(blob);
+  kycPreviewUrls.add(url);
+  return url;
+}
 
 const sections = [
   { id: 'overview', label: 'Dashboard', icon: '', title: 'Dashboard Overview', endpoint: '/admin/overview', description: 'Platform summary and admin tools.' },
@@ -147,7 +159,7 @@ function rowsMarkup(section, items = []) {
     deposits: ['Type','Amount','User / network','Status','Review'],
     withdrawals: ['Type','Amount','User / network','Status','Review'],
     transfers: ['Date','Sender','Recipient','Amount','Status','Reference'],
-    kyc: ['Customer / document','Status','Private files (5-minute links)','Submitted','Review'],
+    kyc: ['Customer / document','Status','Private Firebase files','Submitted','Review'],
     support: ['Subject','User','Status','Actions'],
     wallets: ['User UID','Asset','Balance','Reserved','Updated'],
     trades: ['User UID','Asset / side','Amount','Status','Result'],
@@ -549,14 +561,21 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       return;
     }
     if (action === 'kyc-open') {
-      const front = button.dataset.front || '', back = button.dataset.back || '';
-      const renderDocument = (url, label) => !url ? '<p class="wallet-helper">No file was submitted for this side.</p>' : /\.pdf(?:\?|$)/i.test(url) ? `<iframe class="admin-kyc-pdf" title="${label}" src="${esc(url)}"></iframe>` : `<img class="admin-kyc-image" src="${esc(url)}" alt="${label}" loading="lazy">`;
+      clearKycPreviewUrls();
       panel.querySelector('.admin-kyc-review')?.remove();
-      panel.insertAdjacentHTML('beforeend', `<section class="admin-kyc-review"><div class="admin-kyc-review-head"><div><span class="eyebrow">PRIVATE IDENTITY DOCUMENTS</span><h3>${esc(button.dataset.name || 'Customer')}</h3><p>${esc(button.dataset.email || '')} · ${esc(button.dataset.country || '')} · ${esc(button.dataset.documentType || '')}</p><small>Submitted: ${date(button.dataset.submitted)}</small></div><button type="button" class="admin-action-button" data-admin-action="kyc-close">Close review</button></div><div class="admin-kyc-documents"><article><h4>Front document</h4>${renderDocument(front,'Front identity document')}</article><article><h4>Back document</h4>${renderDocument(back,'Back identity document')}</article></div><p class="wallet-helper">Documents are displayed inside this protected administrator page using temporary private links.</p></section>`);
-      panel.querySelector('.admin-kyc-review')?.scrollIntoView({behavior:'smooth',block:'start'});
+      const frontPath = button.dataset.front || '', backPath = button.dataset.back || '';
+      button.disabled = true;
+      try {
+        const [front, back] = await Promise.all([getKycPreviewUrl(frontPath), getKycPreviewUrl(backPath)]);
+        const renderDocument = (url, label) => !url ? '<p class="wallet-helper">No file was submitted for this side.</p>' : /\.pdf(?:\?|$)/i.test(url) || url.startsWith('blob:') ? `<iframe class="admin-kyc-pdf" title="${label}" src="${esc(url)}"></iframe>` : `<img class="admin-kyc-image" src="${esc(url)}" alt="${label}" loading="lazy">`;
+        panel.insertAdjacentHTML('beforeend', `<section class="admin-kyc-review"><div class="admin-kyc-review-head"><div><span class="eyebrow">PRIVATE IDENTITY DOCUMENTS</span><h3>${esc(button.dataset.name || 'Customer')}</h3><p>${esc(button.dataset.email || '')} · ${esc(button.dataset.country || '')} · ${esc(button.dataset.documentType || '')}</p><small>Submitted: ${date(button.dataset.submitted)}</small></div><button type="button" class="admin-action-button" data-admin-action="kyc-close">Close review</button></div><div class="admin-kyc-documents"><article><h4>Front document</h4>${renderDocument(front,'Front identity document')}</article><article><h4>Back document</h4>${renderDocument(back,'Back identity document')}</article></div><p class="wallet-helper">Documents are loaded directly from private Firebase Storage and shown inside this administrator page.</p></section>`);
+        panel.querySelector('.admin-kyc-review')?.scrollIntoView({behavior:'smooth',block:'start'});
+      } catch (error) {
+        notify(error.message || 'Could not open private identity documents. Check administrator access.');
+      } finally { button.disabled = false; }
       return;
     }
-    if (action === 'kyc-close') { panel.querySelector('.admin-kyc-review')?.remove(); return; }
+    if (action === 'kyc-close') { panel.querySelector('.admin-kyc-review')?.remove(); clearKycPreviewUrls(); return; }
     // Simulated withdrawals are internal ledger requests; no blockchain payout or TXID is expected.
       if (action === 'user-detail') {
         const token=await getToken();
