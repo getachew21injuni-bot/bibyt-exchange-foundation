@@ -1,4 +1,4 @@
-import { BASE_ASSET_DECIMALS, QUOTE_ASSET_DECIMALS, decimalToUnits, unitsToDecimal } from "./internal-matching-engine.js";
+import { BASE_ASSET_DECIMALS, QUOTE_ASSET_DECIMALS, assetDecimals, decimalToUnits, unitsToDecimal } from "./internal-matching-engine.js";
 import { calculateOrderReservation } from "./internal-order-accounting.js";
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
@@ -38,7 +38,7 @@ export function planCustomerOrderReservation({ order, wallet, now = new Date().t
     error.status = 409;
     throw error;
   }
-  const decimals = reservation.asset === "USDT" ? QUOTE_ASSET_DECIMALS : BASE_ASSET_DECIMALS;
+  const decimals = reservation.asset === "USDT" ? QUOTE_ASSET_DECIMALS : assetDecimals(reservation.asset);
   const balanceUnits = decimalToUnits(String(wallet.balance ?? "0"), decimals);
   const reservedUnits = decimalToUnits(String(wallet.reserved ?? "0"), decimals);
   const reserveUnits = decimalToUnits(reservation.amount, decimals);
