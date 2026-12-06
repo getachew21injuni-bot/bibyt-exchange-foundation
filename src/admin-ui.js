@@ -29,6 +29,7 @@ const sections = [
   { id: 'transfers', label: 'Internal Transfers', icon: '', title: 'Internal Transfers', endpoint: '/admin/internal-transfers', description: 'Review completed customer-to-customer wallet transfers.' },
   { id: 'addresses', label: 'Addresses', icon: '', title: 'Shared Deposit Addresses', endpoint: '/admin/deposit-addresses', description: 'Manage shared deposit addresses.' },
   { id: 'trades', label: 'Trades', icon: '', title: 'Trade Activity', endpoint: '/admin/trades', description: 'Review recorded trade activity.' },
+  { id: 'binance-testnet', label: 'Binance Testnet', icon: '₿', title: 'Binance Spot Testnet', endpoint: '/admin/binance-testnet/account', description: 'Read the test account and validate approved Spot Testnet orders only.' },
   { id: 'orders', label: 'Orders', icon: '', title: 'Customer Orders', endpoint: '/admin/orders', description: 'Review customer limit orders, remaining quantities and reserved assets.' },
   { id: 'trade-fills', label: 'Trade Fills', icon: '', title: 'Customer Trade Fills', endpoint: '/admin/trade-fills', description: 'Review completed customer-to-customer matches and settlement records.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
@@ -256,6 +257,31 @@ function depositAddressesMarkup(items = []) {
   const rows = items.map(item => `<tr><td>${esc(item.asset)}</td><td>${esc(item.network)}</td><td><code>${esc(item.address)}</code></td><td>${item.enabled ? '<span class="admin-status-ready">Active</span>' : '<span class="admin-status-off">Disabled</span>'}</td><td>${date(item.updatedAt)}</td><td><button class="admin-action-button" type="button" data-admin-action="deposit-address-edit" data-asset="${esc(item.asset)}" data-network="${esc(item.network)}" data-address="${esc(item.address)}" data-enabled="${item.enabled === true ? 'true' : 'false'}">Edit</button></td></tr>`).join('');
   return `<section class="admin-notification-composer"><h3>Add or edit a shared deposit address</h3><form data-deposit-address><label>Asset symbol<input name="asset" required maxlength="15" pattern="[A-Za-z0-9]{2,15}" placeholder="e.g. BTC, USDT, SOL"></label><label>Network name<input name="network" required maxlength="40" placeholder="e.g. Bitcoin, Solana, Ethereum (ERC20)"></label><label>Public wallet address<input name="address" required maxlength="200" autocomplete="off" placeholder="Paste the public deposit address"></label><label><input type="checkbox" name="enabled" checked> Enable this address for customer deposits</label><button class="admin-action-button" type="submit">Save shared address</button><button class="admin-action-button" type="reset">Clear form</button><small>Admins can change or disable an address here whenever needed. New customer requests use the currently enabled address. Existing deposit requests retain the original receiving address recorded at submission.</small></form></section><h3>Configured deposit addresses</h3><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Network</th><th>Address</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No shared deposit addresses configured.</td></tr>'}</tbody></table></div>`;
 }
+function binanceTestnetMarkup(data = {}) {
+  const balances = Array.isArray(data.balances) ? data.balances : [];
+  const rows = balances.map(item => `<tr><td><strong>${esc(item.asset || '')}</strong></td><td>${fmt(item.free)}</td><td>${fmt(item.locked)}</td></tr>`).join('');
+  return `<section class="admin-notification-composer">
+    <h3>Binance Spot Testnet account</h3>
+    <p><strong>Connection:</strong> ${data.canRead ? 'Connected' : 'Unavailable'} · <strong>Testnet trading permission:</strong> ${data.canTrade ? 'Enabled' : 'Not enabled'}</p>
+    <p class="wallet-helper">Testnet balances are simulated test funds. They are not customer wallet balances or real assets.</p>
+    <h3>Testnet balances</h3>
+    <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Free</th><th>Locked</th></tr></thead><tbody>${rows || '<tr><td colspan="3">No non-zero Testnet balances returned.</td></tr>'}</tbody></table></div>
+  </section>
+  <section class="admin-notification-composer">
+    <h3>Validate a Spot Testnet order</h3>
+    <p class="wallet-helper">This checks a signed request against Binance's Spot Testnet order-test endpoint. It never submits an order to the matching engine and never changes customer funds.</p>
+    <form data-binance-order-check>
+      <label>Approved market pair<input name="pair" required maxlength="24" pattern="[A-Za-z0-9]{2,15}/USDT" placeholder="BTC/USDT"></label>
+      <label>Side<select name="side"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
+      <label>Order type<select name="type"><option value="LIMIT">Limit</option><option value="MARKET">Market</option></select></label>
+      <label>Quantity<input name="quantity" required inputmode="decimal" pattern="[0-9]+(\\.[0-9]+)?" placeholder="0.001"></label>
+      <label>Limit price (required for Limit)<input name="price" inputmode="decimal" pattern="[0-9]+(\\.[0-9]+)?" placeholder="Optional for Market"></label>
+      <button class="admin-action-button" type="submit">Validate Testnet order</button>
+      <small>Only pairs enabled in BIBYT Trade Controls are accepted. No live customer trade can be placed here.</small>
+    </form>
+    <pre data-binance-testnet-result class="wallet-helper" aria-live="polite">No Testnet order check has been run.</pre>
+  </section>`;
+}
 function walletManagementMarkup(items = [], users = [], ledger = []) {
   const options = users.map(user => '<option value="' + esc(user.uid) + '">' + esc(user.displayName || user.email || user.uid) + ' · ' + esc(user.email || user.uid) + '</option>').join('');
   const walletCount = new Map();
@@ -327,6 +353,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       else if (section.id === 'assets') panel.innerHTML = assetsMarkup(result.items || []);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
+      else if (section.id === 'binance-testnet') panel.innerHTML = binanceTestnetMarkup(result);
       else if (section.id === 'wallets') panel.innerHTML = walletManagementMarkup(result.items || [], result.users || [], result.ledger || []);
       else {
         let items = result.items || [];
@@ -372,6 +399,43 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if(event.target.matches('[data-support-reply] textarea[name="message"]')){
       clearTimeout(adminSupportTypingTimer);
       if(activeAdminSupportThread)void setAdminSupportPresence(activeAdminSupportThread,getToken,false,true);
+    }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-binance-order-check]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const payload = {
+      pair: String(data.get('pair') || '').trim().toUpperCase(),
+      side: String(data.get('side') || '').trim().toUpperCase(),
+      type: String(data.get('type') || '').trim().toUpperCase(),
+      quantity: String(data.get('quantity') || '').trim(),
+      price: String(data.get('price') || '').trim()
+    };
+    const button = form.querySelector('button[type="submit"]');
+    const output = panel.querySelector('[data-binance-testnet-result]');
+    if (button) button.disabled = true;
+    if (output) output.textContent = 'Checking the signed request against Binance Spot Testnet…';
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/binance-testnet/order-check', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true || result.matchingEngineSubmission !== false) {
+        throw new Error(result.error || 'Testnet order validation failed');
+      }
+      if (output) output.textContent = 'VALIDATED — Testnet only; no matching-engine submission.\\n' + JSON.stringify(result.result || {}, null, 2);
+      notify('Binance Spot Testnet order validation succeeded. No trade was executed.');
+    } catch (error) {
+      if (output) output.textContent = 'NOT VALIDATED — ' + (error.message || 'Testnet request failed');
+      notify(error.message || 'Testnet order validation failed.');
+    } finally {
+      if (button) button.disabled = false;
     }
   });
   panel?.addEventListener('submit', async event => {
