@@ -8,6 +8,13 @@
  */
 export const BASE_ASSET_DECIMALS = 8;
 export const QUOTE_ASSET_DECIMALS = 6;
+
+export function assetDecimals(asset) {
+  const symbol = String(asset || "").trim().toUpperCase();
+  if (["USDT", "USDC", "XRP"].includes(symbol)) return 6;
+  if (symbol === "SOL") return 9;
+  return BASE_ASSET_DECIMALS;
+}
 const ACTIVE_ORDER_STATES = new Set(["open", "partially_filled"]);
 
 export function decimalToUnits(value, decimals) {
@@ -36,9 +43,9 @@ export function unitsToDecimal(units, decimals) {
   return fraction ? whole.toString() + "." + fraction : whole.toString();
 }
 
-export function quoteUnitsForFill(priceUnits, baseQuantityUnits) {
+export function quoteUnitsForFill(priceUnits, baseQuantityUnits, baseDecimals = BASE_ASSET_DECIMALS) {
   const product = BigInt(priceUnits) * BigInt(baseQuantityUnits);
-  const divisor = 10n ** BigInt(BASE_ASSET_DECIMALS);
+  const divisor = 10n ** BigInt(baseDecimals);
   // Round half-up to the quote asset's smallest unit.
   return (product + divisor / 2n) / divisor;
 }
@@ -61,10 +68,12 @@ function validateOrder(order, label) {
     throw new TypeError(label + " must use a supported BASE/USDT market.");
   }
   if (!["buy", "sell"].includes(order.side)) throw new TypeError(label + " has an invalid side.");
+  const baseAsset = String(order.market).split("/")[0];
+  const baseDecimals = assetDecimals(baseAsset);
   const price = decimalToUnits(order.limitPrice, QUOTE_ASSET_DECIMALS);
-  const remaining = decimalToUnits(order.remainingQuantity, BASE_ASSET_DECIMALS);
+  const remaining = decimalToUnits(order.remainingQuantity, baseDecimals);
   if (price <= 0n || remaining <= 0n) throw new RangeError(label + " price and remaining quantity must be positive.");
-  return { price, remaining };
+  return { price, remaining, baseAsset, baseDecimals };
 }
 
 /**
@@ -110,7 +119,7 @@ export function matchLimitOrder(incoming, restingOrders = []) {
   for (const candidate of candidates) {
     if (remaining === 0n) break;
     const quantity = remaining < candidate.remaining ? remaining : candidate.remaining;
-    const quote = quoteUnitsForFill(candidate.price, quantity);
+    const quote = quoteUnitsForFill(candidate.price, quantity, incomingValues.baseDecimals);
     const buyerUid = incoming.side === "buy" ? incoming.uid : candidate.order.uid;
     const sellerUid = incoming.side === "sell" ? incoming.uid : candidate.order.uid;
     fills.push({
@@ -122,13 +131,13 @@ export function matchLimitOrder(incoming, restingOrders = []) {
       sellerUid,
       market: incoming.market,
       price: unitsToDecimal(candidate.price, QUOTE_ASSET_DECIMALS),
-      quantity: unitsToDecimal(quantity, BASE_ASSET_DECIMALS),
+      quantity: unitsToDecimal(quantity, incomingValues.baseDecimals),
       quoteAmount: unitsToDecimal(quote, QUOTE_ASSET_DECIMALS)
     });
     const makerRemaining = candidate.remaining - quantity;
     restingUpdates.push({
       id: candidate.order.id,
-      remainingQuantity: unitsToDecimal(makerRemaining, BASE_ASSET_DECIMALS),
+      remainingQuantity: unitsToDecimal(makerRemaining, candidate.baseDecimals),
       status: makerRemaining === 0n ? "filled" : "partially_filled"
     });
     remaining -= quantity;
@@ -138,7 +147,7 @@ export function matchLimitOrder(incoming, restingOrders = []) {
     orderId: incoming.id,
     fills,
     restingUpdates,
-    remainingQuantity: unitsToDecimal(remaining, BASE_ASSET_DECIMALS),
+    remainingQuantity: unitsToDecimal(remaining, incomingValues.baseDecimals),
     status: remaining === 0n ? "filled" : (fills.length ? "partially_filled" : "open")
   };
 }
