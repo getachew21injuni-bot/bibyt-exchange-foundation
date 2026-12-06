@@ -1388,52 +1388,51 @@ async function readBody(request) {
   if (text.length > 12000) throw new Error("Request body is too large");
   return text ? JSON.parse(text) : {};
 }
-function supabaseConfig(env) {
-  const base = String(env.SUPABASE_URL || '').replace(/\/$/, '');
-  const key = env.SUPABASE_SECRET_KEY;
-  if (!base || !key) throw new Error('Supabase KYC service is not configured.');
-  return { base, key };
+function validKycStoragePath(path, uid) {
+  const value = String(path || "");
+  return value.startsWith("kycDocuments/" + uid + "/") &&
+    value.length <= 500 && !value.includes("..") &&
+    /^kycDocuments\/[A-Za-z0-9_-]+\/[A-Za-z0-9-]+\.(jpg|png|pdf)$/i.test(value);
 }
-async function supabaseRequest(env, path, options = {}) {
-  const { base, key } = supabaseConfig(env);
-  const response = await fetch(base + path, {...options, headers:{apikey:key,Authorization:'Bearer '+key,...(options.headers||{})}});
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) { const e = new Error(data.message || data.error || data.msg || 'Supabase request failed'); e.status = response.status >= 500 ? 502 : response.status; throw e; }
-  return data;
+async function listFirestoreKyc(env, uid = "") {
+  const rows = uid
+    ? await queryDocuments(env, "kycSubmissions", "uid", uid, 100)
+    : await listDocuments(env, "kycSubmissions", 1000);
+  return rows.sort((a,b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
 }
-function kycExt(file) { return ({'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'})[file.type] || ''; }
-async function uploadKycFile(env, uid, file) {
-  if (!file || typeof file.arrayBuffer !== 'function' || !file.size) throw new Error('Upload your identity document.');
-  if (file.size > 10*1024*1024) throw new Error('Each identity document must be 10 MB or smaller.');
-  const ext=kycExt(file); if (!ext) throw new Error('Use a JPG, PNG or PDF identity document.');
-  const path=uid+'/'+crypto.randomUUID()+'.'+ext, {base,key}=supabaseConfig(env);
-  const r=await fetch(base+'/storage/v1/object/kyc-documents/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':file.type,'x-upsert':'false'},body:await file.arrayBuffer()});
-  if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.message||d.error||'Identity document upload failed.');}
-  return path;
-}
-async function deleteKycFiles(env, paths) { if(paths.length) await supabaseRequest(env,'/storage/v1/object/kyc-documents',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:paths})}).catch(()=>{}); }
-async function listSupabaseKyc(env) { return supabaseRequest(env,'/rest/v1/kyc_submissions?select=id,firebase_uid,email,legal_name,country,document_type,document_front_path,document_back_path,status,admin_note,submitted_at,reviewed_at,reviewed_by&order=submitted_at.desc&limit=100'); }
 async function handleKycUser(request, env, url, claims) {
-  const path=url.pathname.replace(/\/+$/,'');
-  if(path==='/kyc/me' && request.method==='GET') { const items=await supabaseRequest(env,'/rest/v1/kyc_submissions?firebase_uid=eq.'+encodeURIComponent(claims.sub)+'&select=id,status,submitted_at,reviewed_at&order=submitted_at.desc'); return {success:true,items}; }
-  if(path==='/kyc/submit' && request.method==='POST') {
-    const form=await request.formData(), legalName=String(form.get('legal_name')||'').trim().slice(0,160), country=String(form.get('country')||'').trim().slice(0,100), documentType=String(form.get('document_type')||'').trim().slice(0,60), front=form.get('document_front'), back=form.get('document_back');
-    if(!legalName||!country||!documentType) throw new Error('Complete your legal name, country and document type.');
-    if(!front||typeof front.arrayBuffer!=='function') throw new Error('Choose the front of your identity document.');
-    const paths=[]; try {
-      paths.push(await uploadKycFile(env,claims.sub,front));
-      if(back&&typeof back.arrayBuffer==='function'&&back.size) paths.push(await uploadKycFile(env,claims.sub,back));
-      const rows=await supabaseRequest(env,'/rest/v1/kyc_submissions',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({firebase_uid:claims.sub,email:claims.email||null,legal_name:legalName,country,document_type:documentType,document_front_path:paths[0],document_back_path:paths[1]||null,status:'pending'})});
-      await createUserActivity(env,claims.sub,'kyc_submitted','Identity verification submitted',{requestId:rows[0]?.id||''}).catch(()=>{});
-      return {success:true,submission:{id:rows[0]?.id,status:rows[0]?.status,submitted_at:rows[0]?.submitted_at}};
-    } catch(e) { await deleteKycFiles(env,paths); throw e; }
+  const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/kyc/me" && request.method === "GET") {
+    const items = await listFirestoreKyc(env, claims.sub);
+    return { success: true, items: items.map(item => ({
+      id: item.id, status: item.status, submittedAt: item.submittedAt,
+      reviewedAt: item.reviewedAt || null
+    })) };
   }
-  const e=new Error('KYC endpoint not found'); e.status=404; throw e;
-}
-async function signedKycUrl(env,path) {
-  if(!path) return null;
-  const r=await supabaseRequest(env,'/storage/v1/object/sign/kyc-documents/'+path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:300})});
-  const u=r.signedURL||r.signedUrl; if(!u) return null; const {base}=supabaseConfig(env); return u.startsWith('http')?u:base+'/storage/v1'+(u.startsWith('/')?u:'/'+u);
+  if (path === "/kyc/submit" && request.method === "POST") {
+    const body = await readBody(request);
+    const legalName = String(body.legalName || "").trim().slice(0, 160);
+    const country = String(body.country || "").trim().slice(0, 100);
+    const documentType = String(body.documentType || "").trim().slice(0, 60);
+    const frontPath = String(body.frontPath || "");
+    const backPath = String(body.backPath || "");
+    if (!legalName || !country || !documentType) throw new Error("Complete your legal name, country and document type.");
+    if (!validKycStoragePath(frontPath, claims.sub)) throw new Error("Upload the front of your identity document.");
+    if (backPath && !validKycStoragePath(backPath, claims.sub)) throw new Error("The back document upload is invalid.");
+    const existing = await listFirestoreKyc(env, claims.sub);
+    if (existing.some(item => ["pending", "approved"].includes(String(item.status || "").toLowerCase()))) {
+      throw new Error("Your identity verification is already submitted or approved.");
+    }
+    const submittedAt = new Date().toISOString();
+    const submission = await createDocument(env, "kycSubmissions", {
+      uid: claims.sub, email: claims.email || "", legalName, country, documentType,
+      frontPath, backPath: backPath || "", status: "pending", submittedAt,
+      reviewedAt: "", reviewedBy: "", adminNote: ""
+    });
+    await createUserActivity(env, claims.sub, "kyc_submitted", "Identity verification submitted", { requestId: submission.id }).catch(() => {});
+    return { success: true, submission: { id: submission.id, status: "pending", submittedAt } };
+  }
+  const error = new Error("KYC endpoint not found"); error.status = 404; throw error;
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
@@ -1612,7 +1611,7 @@ async function handleAdmin(request, env, url, admin) {
     const names = ["users", "walletRequests", "supportThreads", "trades"];
     const groups = await Promise.all(names.map(name => listDocuments(env, name, 100)));
     const [profileUsers, walletRequests, supportThreads, trades] = groups;
-    const kycRequests = await listSupabaseKyc(env);
+    const kycRequests = await listFirestoreKyc(env);
     const users = await listAuthUsers(env);
     return { success: true, counts: {
       users: users.length || profileUsers.length,
@@ -1699,12 +1698,12 @@ async function handleAdmin(request, env, url, admin) {
     const [authUsers,profiles,wallets,walletRequests,trades,kycRows,supportThreads,walletLedger,walletConversions,walletTransfers,notifications,userActivity,tradeLedger]=await Promise.all([
       listAuthUsers(env),listDocuments(env,"users",1000),listDocuments(env,"wallets",1000),
       listDocuments(env,"walletRequests",1000),listDocuments(env,"trades",1000),
-      listSupabaseKyc(env),listDocuments(env,"supportThreads",1000),
+      listFirestoreKyc(env),listDocuments(env,"supportThreads",1000),
       listDocuments(env,"walletLedger",1000),listDocuments(env,"walletConversions",1000),
       listDocuments(env,"walletTransfers",1000),listDocuments(env,"notifications",1000),
       listDocuments(env,"userActivity",1000),listDocuments(env,"tradeLedger",1000)
     ]);
-    const kycRequests=kycRows.filter(x=>x.firebase_uid===uid).map(x=>({id:x.id,uid:x.firebase_uid,status:x.status,createdAt:x.submitted_at,reviewedAt:x.reviewed_at}));
+    const kycRequests=kycRows.filter(x=>x.uid===uid).map(x=>({id:x.id,uid:x.uid,status:x.status,createdAt:x.submittedAt,reviewedAt:x.reviewedAt}));
     const account=authUsers.find(x=>x.uid===uid);
     if(!account){const e=new Error("User account not found");e.status=404;throw e;}
     const profile=profiles.find(x=>x.id===uid)||{};
@@ -1723,16 +1722,15 @@ async function handleAdmin(request, env, url, admin) {
   if (listMatch && request.method === "GET") {
     const collection = ({
       users: "users", wallets: "wallets", "wallet-requests": "walletRequests", "wallet-transfers": "walletTransfers",
-      "kyc-requests": "kyc_submissions", "support-threads": "supportThreads",
+      "kyc-requests": "kycSubmissions", "support-threads": "supportThreads",
       trades: "trades", "trade-ledger": "tradeLedger", "audit-logs": "adminAuditLogs"
     })[listMatch[1]];
-    if (collection === "kyc_submissions") {
-      const rows=await listSupabaseKyc(env);
+    if (collection === "kycSubmissions") {
+      const rows=await listFirestoreKyc(env);
       const items=await Promise.all(rows.map(async row=>({
-        id:row.id,uid:row.firebase_uid,email:row.email,legalName:row.legal_name,country:row.country,
-        documentType:row.document_type,status:row.status,adminNote:row.admin_note,createdAt:row.submitted_at,
-        reviewedAt:row.reviewed_at,frontUrl:await signedKycUrl(env,row.document_front_path),
-        backUrl:await signedKycUrl(env,row.document_back_path)
+        id:row.id,uid:row.uid,email:row.email,legalName:row.legalName,country:row.country,
+        documentType:row.documentType,status:row.status,adminNote:row.adminNote,createdAt:row.submittedAt,
+        reviewedAt:row.reviewedAt,frontUrl:row.frontPath,backUrl:row.backPath
       })));
       return {success:true,items};
     }
@@ -2153,17 +2151,12 @@ async function handleAdmin(request, env, url, admin) {
     if ((match = path.match(/^\/admin\/kyc-requests\/([^/]+)\/review$/))) {
       const id = decodeURIComponent(match[1]);
       if (!["approved", "rejected"].includes(body.status)) throw new Error("KYC status must be approved or rejected");
-      const rows=await supabaseRequest(env,"/rest/v1/kyc_submissions?id=eq."+encodeURIComponent(id)+"&select=id,firebase_uid,status");
-      const current=rows[0];
+      const current=await getDocument(env,"kycSubmissions",id);
       if (!current || current.status !== "pending") throw new Error("Only pending KYC submissions can be reviewed");
       const reviewedAt=new Date().toISOString();
-      const updated=await supabaseRequest(env,"/rest/v1/kyc_submissions?id=eq."+encodeURIComponent(id)+"&status=eq.pending",{
-        method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=representation"},
-        body:JSON.stringify({status:body.status,reviewed_at:reviewedAt,reviewed_by:admin.uid,admin_note:String(body.adminNote||"").slice(0,500)})
-      });
-      if(!updated.length) throw new Error("This KYC submission has already been reviewed.");
-      await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.firebase_uid, status: body.status });
-      await createUserActivity(env, current.firebase_uid, "kyc_review", "KYC status changed to " + body.status, { requestId:id, status:body.status });
+      await patchDocument(env,"kycSubmissions",id,{status:body.status,reviewedAt,reviewedBy:admin.uid,adminNote:String(body.adminNote||"").slice(0,500)});
+      await createAudit(env, admin.uid, "kyc.reviewed", id, { uid: current.uid, status: body.status });
+      await createUserActivity(env, current.uid, "kyc_review", "KYC status changed to " + body.status, { requestId:id, status:body.status });
       return { success: true, id, status: body.status };
     }
     if ((match = path.match(/^\/admin\/support-threads\/([^/]+)\/status$/))) {
