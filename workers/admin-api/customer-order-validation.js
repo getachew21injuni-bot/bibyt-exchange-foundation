@@ -1,6 +1,7 @@
 import {
   BASE_ASSET_DECIMALS,
   QUOTE_ASSET_DECIMALS,
+  assetDecimals,
   decimalToUnits,
   quoteUnitsForFill,
   unitsToDecimal
@@ -44,12 +45,13 @@ export function validateCustomerLimitOrderRequest({ uid, body, controls, userCon
   }
   const side = String(body.side || "").trim().toLowerCase();
   if (!["buy", "sell"].includes(side)) throw new TypeError("Order side must be buy or sell.");
+  const baseDecimals = assetDecimals(baseAsset);
   const priceUnits = decimalToUnits(body.limitPrice, QUOTE_ASSET_DECIMALS);
-  const quantityUnits = decimalToUnits(body.quantity, BASE_ASSET_DECIMALS);
+  const quantityUnits = decimalToUnits(body.quantity, baseDecimals);
   if (priceUnits <= 0n || quantityUnits <= 0n) {
     throw new RangeError("Limit price and quantity must be positive.");
   }
-  const quoteUnits = quoteUnitsForFill(priceUnits, quantityUnits);
+  const quoteUnits = quoteUnitsForFill(priceUnits, quantityUnits, baseDecimals);
   if (quoteUnits <= 0n) throw new RangeError("Order value is below the supported precision.");
   const notional = Number(quoteUnits) / (10 ** QUOTE_ASSET_DECIMALS);
   const min = Number(controls.minOrderUsdt ?? 0);
@@ -68,8 +70,8 @@ export function validateCustomerLimitOrderRequest({ uid, body, controls, userCon
     quoteAsset: "USDT",
     side,
     limitPrice: unitsToDecimal(priceUnits, QUOTE_ASSET_DECIMALS),
-    originalQuantity: unitsToDecimal(quantityUnits, BASE_ASSET_DECIMALS),
-    remainingQuantity: unitsToDecimal(quantityUnits, BASE_ASSET_DECIMALS),
+    originalQuantity: unitsToDecimal(quantityUnits, baseDecimals),
+    remainingQuantity: unitsToDecimal(quantityUnits, baseDecimals),
     quoteAmount: unitsToDecimal(quoteUnits, QUOTE_ASSET_DECIMALS)
   };
 }
