@@ -8,6 +8,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
+import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -1634,6 +1635,38 @@ async function handleAdmin(request, env, url, admin) {
       await createAudit(env, admin.uid, "deposit_address.updated", id, { asset, network, enabled: body.enabled !== false });
       return { success: true, id, asset, network, enabled: body.enabled !== false };
     }
+  }
+  if (path === "/admin/binance-testnet/account" && request.method === "GET") {
+    const account = await fetchBinanceTestnetAccount(env);
+    return {
+      success: true, testnet: true,
+      canTrade: account.canTrade === true,
+      canRead: account.canRead === true,
+      balances: (Array.isArray(account.balances) ? account.balances : [])
+        .filter(item => Number(item.free || 0) > 0 || Number(item.locked || 0) > 0)
+        .slice(0, 100)
+    };
+  }
+  if (path === "/admin/binance-testnet/order-check" && request.method === "POST") {
+    const body = await readBody(request);
+    const stored = await getDocument(env, "platformSettings", "tradeControls");
+    const assets = Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : [];
+    const settings = {
+      spotEnabled: stored?.enabled === true,
+      paused: stored?.enabled !== true,
+      allowedPairs: assets.map(value => {
+        const symbol = String(value || "").trim().toUpperCase();
+        return symbol.includes("/") ? symbol : symbol + "/USDT";
+      })
+    };
+    const result = await validateBinanceTestnetOrder(env, settings, body);
+    await createAudit(env, admin.uid, "binance_testnet.order_validated", String(body.pair || ""), {
+      pair: String(body.pair || "").toUpperCase(),
+      side: String(body.side || "").toUpperCase(),
+      type: String(body.type || "").toUpperCase(),
+      testnet: true, matchingEngineSubmission: false
+    });
+    return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
   }
   if (path === "/admin/trade-controls" && request.method === "GET") {
     const [stored, authUsers, userControls] = await Promise.all([
