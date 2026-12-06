@@ -14,7 +14,7 @@ const savedTradeResult = (() => { try { return JSON.parse(safeStorageGet('sessio
 let supportPending = false;
 let supportMode = 'agent';
 let supportPresenceTimer = null, supportPollTimer = null, supportTypingTimer = null, supportUnreadTimer = null;
-let supportThreadId = null;
+let supportThreadId = null, supportPollInFlight = false;
 let unsubscribeNotifications = null;
 const state = {
   tradeStage: savedTrade ? 'active' : savedTradeResult ? 'result' : 'choose',
@@ -535,10 +535,21 @@ function renderAgentMessages(messages=[],thread=null){
  const chat=document.querySelector('#supportChat');if(!chat)return;
  const online=!!thread?.adminLastSeen&&Date.now()-Date.parse(thread.adminLastSeen)<45000;
  const adminTyping=!!thread?.adminTyping&&Date.now()-Date.parse(thread.adminLastSeen)<8000;
- chat.innerHTML=messages.map(item=>'<p class="'+(item.senderRole==='user'?'user-message':'bot-message')+'"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.edited?' <small>(edited)</small>':'')+'</p>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
- const presence=document.createElement('p');presence.id='bibyt-support-presence';presence.style.cssText='font-size:12px;color:'+(online?'#39c979':'#93a5b8')+';margin:8px 0';presence.innerHTML='<span class="bibyt-presence-dot '+(online?'online':'')+'"></span> BIBYT Support · '+(online?'Online':'Offline');
- const typing=document.createElement('p');typing.id='bibyt-support-typing';typing.style.cssText='font-size:12px;color:#39c9df;min-height:18px;margin:3px 0';typing.innerHTML=adminTyping?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Support is typing…':'';
- chat.append(presence,typing);chat.scrollTop=chat.scrollHeight;
+ const fingerprint=JSON.stringify(messages.map(item=>[item.id||'',item.senderRole||'',item.message||'',!!item.edited]));
+ const wasNearBottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<48;
+ if(chat.dataset.messageFingerprint!==fingerprint){
+  const rows=messages.map(item=>'<p class="'+(item.senderRole==='user'?'user-message':'bot-message')+'"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.edited?' <small>(edited)</small>':'')+'</p>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
+  chat.querySelectorAll('#bibyt-support-presence,#bibyt-support-typing').forEach(node=>node.remove());
+  chat.innerHTML=rows;
+  chat.dataset.messageFingerprint=fingerprint;
+  if(wasNearBottom)chat.scrollTop=chat.scrollHeight;
+ }
+ let presence=chat.querySelector('#bibyt-support-presence');
+ if(!presence){presence=document.createElement('p');presence.id='bibyt-support-presence';presence.style.cssText='font-size:12px;color:#93a5b8;margin:8px 0';chat.append(presence);}
+ presence.innerHTML='<span class="bibyt-presence-dot '+(online?'online':'')+'"></span> BIBYT Support · '+(online?'Online':'Offline');presence.style.color=online?'#39c979':'#93a5b8';
+ let typing=chat.querySelector('#bibyt-support-typing');
+ if(!typing){typing=document.createElement('p');typing.id='bibyt-support-typing';typing.style.cssText='font-size:12px;color:#39c9df;min-height:18px;margin:3px 0';chat.append(typing);}
+ typing.innerHTML=adminTyping?'<span class="bibyt-typing-dots"><i></i><i></i><i></i></span> Support is typing…':'';
 }
 async function updateSupportPresence(typing=false,online=true){
  if(!supportThreadId||!auth.currentUser)return;
@@ -555,10 +566,12 @@ function startSupportLiveUpdates(){
  void updateSupportPresence(false,true);
  supportPresenceTimer=setInterval(()=>updateSupportPresence(false,true),15000);
  supportPollTimer=setInterval(async()=>{
-  if(!supportThreadId||supportMode!=='agent'||document.visibilityState!=='visible')return;
-  try{const detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');renderAgentMessages(detail.messages||[],detail.thread);}
+  if(!supportThreadId||supportMode!=='agent'||document.visibilityState!=='visible'||supportPollInFlight)return;
+  supportPollInFlight=true;
+  try{const detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');if(detail.thread?.id===supportThreadId)renderAgentMessages(detail.messages||[],detail.thread);}
   catch(error){console.warn('BIBYT live support refresh failed:',error);}
- },1000);
+  finally{supportPollInFlight=false;}
+ },5000);
 }
 async function loadAgentConversation(){
  const chat=document.querySelector('#supportChat');if(!chat)return;
