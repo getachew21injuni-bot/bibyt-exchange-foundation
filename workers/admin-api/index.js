@@ -542,22 +542,23 @@ async function processCustomerOrderMatching(env, orderDocId) {
 async function handleWalletUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
-    if (env.ENABLE_CUSTOMER_ORDER_PLACEMENT !== "true" || env.ENABLE_CUSTOMER_ORDER_MATCHING !== "true") {
-      const error = new Error("Customer order placement is not enabled yet. Your funds have not been reserved.");
-      error.status = 403; throw error;
-    }
     const body = await readBody(request);
     const [storedControls, userControls] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
     ]);
-    // A new BIBYT workspace starts enabled by default. An explicit admin
-    // pause in Firestore remains authoritative.
-    const controls = storedControls || {
-      enabled: true, minOrderUsdt: 100, maxOrderUsdt: 100000,
-      allowedAssets: ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]
+    // Customer order placement is always open to active customer accounts.
+    // Saved admin settings may define limits and supported markets, but cannot
+    // require an administrator to enable trading or approve individual orders.
+    const controls = {
+      ...(storedControls || {}),
+      enabled: true,
+      minOrderUsdt: storedControls?.minOrderUsdt ?? 100,
+      maxOrderUsdt: storedControls?.maxOrderUsdt ?? 100000,
+      allowedAssets: Array.isArray(storedControls?.allowedAssets)
+        ? storedControls.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]
     };
-    const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls, userControls });
+    const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls, userControls: null });
     const orderDocId = "ord_" + order.id;
     const prior = await getDocument(env, "orders", orderDocId);
     const matchesRequest = record => Boolean(record &&
@@ -791,12 +792,12 @@ async function handleWalletUser(request, env, url, claims) {
       getDocument(env, "userTradeControls", claims.sub)
     ]);
     return { success: true, controls: {
-      tradingAllowed: !userControls || userControls.tradingEnabled === true,
-      enabled: stored ? stored.enabled === true : true,
+      tradingAllowed: true,
+      enabled: true,
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      executionMode: (stored ? stored.enabled === true : true) && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
+      executionMode: "customer_orders",
       updatedAt: stored?.updatedAt || null
     } };
   }
@@ -1770,13 +1771,13 @@ async function handleAdmin(request, env, url, admin) {
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
     return { success: true, users, userControls: enrichedControls, controls: {
-      enabled: stored?.enabled === true,
+      enabled: true,
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
       placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
       matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
-      executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
+      executionMode: "customer_orders",
       updatedAt: stored?.updatedAt || null,
       updatedBy: stored?.updatedBy || null
     } };
@@ -2009,11 +2010,11 @@ async function handleAdmin(request, env, url, admin) {
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
-        enabled: body.enabled === true,
+        enabled: true,
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
-        executionMode: "planning_only",
+        executionMode: "customer_orders",
         updatedAt: now,
         updatedBy: admin.uid
       };
