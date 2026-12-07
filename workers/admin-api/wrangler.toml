@@ -10,3 +10,6 @@ ENABLE_CUSTOMER_ORDER_MATCHING = "true"
 [[r2_buckets]]
 binding = "KYC_DOCUMENTS"
 bucket_name = "bibyt-kyc-private"
+
+[triggers]
+crons = ["* * * * *"]
