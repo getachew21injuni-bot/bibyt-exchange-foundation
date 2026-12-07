@@ -690,7 +690,7 @@ async function supportAnswer(q){
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'Support is temporarily unavailable. Please try again.');
   waiting.classList.remove('support-thinking');
-  waiting.textContent=result.answer||'I'm preparing your answer. Please try again shortly.';
+  waiting.textContent=result.answer||'Your answer is being prepared. Please try again shortly.';
  }catch(error){
   waiting.classList.remove('support-thinking');
   waiting.textContent=error.message||'BIBYT Support is reconnecting. Please try again shortly.';
