@@ -216,7 +216,7 @@ async function loadQuickTrades(renderAfter=true) {
   state.tradeAvailableUSDT=result.availableUSDT??state.tradeAvailableUSDT??null;
   state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":"choose");
   const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage,state.tradeAvailableUSDT??""].join("|");
-  if(renderAfter||previousKey!==nextKey)render();
+  if(renderAfter||previousKey!==nextKey)safeRender();
  } catch(error) { showToast(error.message||"Your trade status could not be refreshed."); }
  finally { quickTradeRefreshInFlight=false; }
 }
@@ -328,6 +328,32 @@ async function loadHomeTransactionHistory(){
   mount.innerHTML='<p class="wallet-helper">'+escapeHtml(error.message)+'</p>';
  }
 }
+function safeRender(){
+ if(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')){
+  state.renderPending=true;
+  return;
+ }
+ state.renderPending=false;
+ render();
+}
+function syncNotificationUI(){
+ const unreadCount=state.notifications.filter(n=>n.read!==true).length;
+ const bell=document.querySelector('.notification-bell');
+ if(bell){
+  bell.classList.toggle('has-unread',unreadCount>0);
+  bell.setAttribute('aria-label',unreadCount?unreadCount+' unread notifications':'Notifications');
+  const count=bell.querySelector('.notification-count');
+  if(count)count.textContent=unreadCount>99?'99+':unreadCount||'';
+ }
+ if(state.page==='notifications'&&!document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')){
+  const drawer=document.querySelector('#page-notifications .notification-drawer');
+  if(drawer)drawer.innerHTML=state.notifications.length?state.notifications.map(n=>'<article class="notification-row"><div><strong>'+escapeHtml(n.title||'Account update')+'</strong><small>'+escapeHtml(n.body||n.message||'')+(n.createdAt?.toDate?' · '+n.createdAt.toDate().toLocaleString():'')+'</small></div>'+(n.read?'<span class="account-status">Read</span>':'<button class="button button-outline" data-mark-notification="'+escapeHtml(n.id)+'">Mark read</button>')+'</article>').join(''):'<p class="account-note">No notifications yet.</p>';
+  drawer?.querySelectorAll('[data-mark-notification]').forEach(button=>button.addEventListener('click',async()=>{try{await markMyNotificationRead(button.dataset.markNotification);state.notifications=await loadMyNotifications();syncNotificationUI()}catch(error){showToast(error.message||'Could not update notification.')}}));
+ }
+ const unread=document.querySelector('#page-notifications .account-status');
+ if(unread)unread.textContent=unreadCount+' unread';
+}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(state.renderPending&&!document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))safeRender()},0));
 function render(){
  const cards=featured.map(f=>state.markets.find(m=>m.base===f.base)).filter(Boolean)
  const current=getAsset(state.selectedAsset)
@@ -876,7 +902,7 @@ readyAuth.then(()=>watchAuth(async user=>{
       state.profile=await loadMyProfile();
       unsubscribeNotifications=await subscribeMyNotifications(items=>{
         if(state.user?.uid!==user.uid)return;
-        state.notifications=items;render();
+        state.notifications=items;syncNotificationUI();
       },error=>{
         console.warn('BIBYT notifications could not be synchronized:',error);
         showToast('Live notifications are reconnecting. Refresh to update them.');
