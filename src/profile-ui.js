@@ -110,8 +110,8 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       </form>
     </section>
     <section class="account-panel">
-      <div class="account-panel-heading"><div><span class="eyebrow">DEVICE SECURITY</span><h2>Passkeys & biometrics</h2></div><span class="account-status status-pending">Not enabled</span></div>
-      <p class="account-note">Fingerprint, face recognition and device passkeys can be added without BIBYT storing biometric data. Secure enrollment requires secure challenge verification, so biometric sign-in is not activated yet.</p>
+      <div class="account-panel-heading"><div><span class="eyebrow">DEVICE SECURITY</span><h2>Passkeys & biometrics</h2></div><span class="account-status status-pending">Setup pending</span></div>
+      <p class="account-note">Fingerprint, face recognition and device passkeys can be added without BIBYT storing biometric data. Secure enrollment will be available after device challenge verification is completed.</p>
       <button id="checkBiometricSupport" type="button" class="button button-outline">Check device support</button><p id="biometricFeedback" class="account-feedback" role="status"></p>
     </section>
     <section class="account-panel">
@@ -304,7 +304,7 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
     const feedback = document.querySelector('#biometricFeedback')
     feedback.textContent = window.isSecureContext && window.PublicKeyCredential && navigator.credentials
       ? 'This device and browser support WebAuthn passkeys. BIBYT must still add secure sign-in verification before biometric sign-in can be enabled.'
-      : 'Passkeys are not available in this browser or connection. Try a current browser over HTTPS.'
+      : 'Use an up-to-date browser over HTTPS to check device passkey support.'
   })
 }
 
