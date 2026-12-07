@@ -96,7 +96,7 @@ async function walletApi(path, user, options = {}) {
   return result;
 }
 
-async function loadWalletAccount(root, getUser) {
+async function loadWalletAccount(root, getUser, getMarkets) {
   const user = getUser?.();
   const holdings = root.querySelector('#walletHoldings');
   const history = root.querySelector('#walletHistory');
@@ -113,18 +113,35 @@ async function loadWalletAccount(root, getUser) {
     const wallets = Array.isArray(data.wallets) ? data.wallets : [];
     const requests = Array.isArray(data.requests) ? data.requests : [];
     const ledger = Array.isArray(data.transactions) ? data.transactions : [];
-    const usdt = wallets.filter(w => String(w.asset || w.coin || '').toUpperCase() === 'USDT')
-      .reduce((sum,w) => sum + (Number(w.balance) || 0), 0);
-    root.dataset.walletBalanceRaw = money(usdt);
+    const markets = Array.isArray(getMarkets?.()) ? getMarkets() : [];
+    const valueInUsdt = (asset, quantity) => {
+      if (asset === 'USDT' || asset === 'USDC' || asset === 'FDUSD' || asset === 'DAI') return quantity;
+      const pair = markets.find(m => String(m.base || '').toUpperCase() === asset && String(m.quote || '').toUpperCase() === 'USDT' && Number(m.price) > 0);
+      if (pair) return quantity * Number(pair.price);
+      const usdPair = markets.find(m => String(m.base || '').toUpperCase() === asset && String(m.quote || '').toUpperCase() === 'USD' && Number(m.price) > 0);
+      if (usdPair) return quantity * Number(usdPair.price);
+      return null;
+    };
+    const holdingsValues = wallets.map(w => {
+      const asset = String(w.asset || w.coin || 'Asset').toUpperCase();
+      const available = Math.max(0, (Number(w.balance) || 0) - (Number(w.reserved) || 0));
+      return { asset, available, value: valueInUsdt(asset, available) };
+    });
+    const totalUsdt = holdingsValues.reduce((sum, item) => sum + (item.value === null ? 0 : item.value), 0);
+    const hasUnpriced = holdingsValues.some(item => item.available > 0 && item.value === null);
+    root.dataset.walletBalanceRaw = money(totalUsdt);
     if (total) total.innerHTML = '<span id="walletBalanceValue">' + (root.dataset.balanceHidden === 'true' ? '••••••' : root.dataset.walletBalanceRaw) + '</span> <small>USDT</small>';
+    const overviewLabel = root.querySelector('.wallet-overview .eyebrow');
+    if (overviewLabel) overviewLabel.textContent = 'TOTAL PORTFOLIO VALUE · USDT';
+    const overviewNote = root.querySelector('.wallet-overview p');
+    if (overviewNote) overviewNote.textContent = hasUnpriced ? 'USDT equivalent · Some asset prices are updating' : 'Estimated value of all available assets in USDT';
     if (holdings) {
       root.querySelector('#walletAssetCount').textContent = wallets.length + ' assets';
-      holdings.innerHTML = wallets.length ? wallets.map(w => {
-        const asset = String(w.asset || w.coin || 'Asset').toUpperCase();
-        const totalBalance = Number(w.balance) || 0;
-        const balance = money(Math.max(0, totalBalance - (Number(w.reserved) || 0)));
-        return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(asset) + '</strong><small>Available balance</small></span><strong>' + balance + ' ' + escapeHtml(asset) + '</strong></div>';
-      }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Verified wallet balances will appear here.</small></div>';
+      holdings.innerHTML = holdingsValues.length ? holdingsValues.map(item => {
+        const quantity = money(item.available);
+        const usdtValue = item.value === null ? 'Price updating' : '≈ ' + money(item.value) + ' USDT';
+        return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(item.asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(item.asset) + '</strong><small>' + quantity + ' ' + escapeHtml(item.asset) + ' available</small></span><strong>' + usdtValue + '</strong></div>';
+      }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Your asset holdings will appear here.</small></div>';
     }
     const pending = requests.filter(r => !['approved','completed'].includes(r.status) || !ledger.some(l => l.requestId === r.id));
     const activity = [
@@ -379,7 +396,7 @@ async function refreshConversionQuote(content, getUser, notify = () => {}) {
   }
 }
 
-export function bindWalletEvents(root, notify, getUser) {
+export function bindWalletEvents(root, notify, getUser, getMarkets) {
   if (!root) return;
   const balanceToggle = root.querySelector('#walletBalanceToggle');
   balanceToggle?.addEventListener('click', () => {
@@ -471,7 +488,7 @@ export function bindWalletEvents(root, notify, getUser) {
         const result = await walletApi("/wallet/withdrawal-requests", getUser?.(), { method: "POST", body: JSON.stringify({ asset, amount, network, destinationAddress }) });
         if (message) message.textContent = "Withdrawal request received. Status: pending administrator review. Your request is recorded in the BIBYT ledger.";
         notify("Withdrawal request sent to BIBYT administration.");
-        await loadWalletAccount(root, getUser);
+        await loadWalletAccount(root, getUser, getMarkets);
       } catch (error) { if (message) message.textContent = error.message; notify(error.message); }
       finally { withdrawalButton.disabled = false; }
       return;
@@ -501,7 +518,7 @@ export function bindWalletEvents(root, notify, getUser) {
         });
         if (message) message.textContent = 'Conversion recorded: ' + money(result.conversion?.fromAmount) + ' ' + fromAsset + ' → ' + money(result.conversion?.toAmount) + ' ' + toAsset + '. BIBYT ledger reference: ' + (result.conversion?.id || conversionId);
         notify('BIBYT conversion completed.');
-        await loadWalletAccount(root, getUser);
+        await loadWalletAccount(root, getUser, getMarkets);
         await loadConversionForm(content, getUser);
       } catch (error) {
         if (message) message.textContent = error.message;
@@ -531,7 +548,7 @@ export function bindWalletEvents(root, notify, getUser) {
         if (message) message.textContent = 'Transfer recorded in the BIBYT ledger. No blockchain transaction was created. Reference: ' + (result.transfer?.id || transferId);
         notify('BIBYT transfer completed.');
         sendButton.dataset.transferId = crypto.randomUUID().replace(/-/g, '');
-        await loadWalletAccount(root, getUser);
+        await loadWalletAccount(root, getUser, getMarkets);
       } catch (error) {
         if (message) message.textContent = error.message;
         notify(error.message);
@@ -564,7 +581,7 @@ export function bindWalletEvents(root, notify, getUser) {
       content.querySelector('#depositTxid').value = '';
       content.querySelector('#depositReceiptFile').value = '';
       notify('Deposit submitted for verification and administrator review.');
-      await loadWalletAccount(root, getUser);
+      await loadWalletAccount(root, getUser, getMarkets);
       await loadDepositRequestHistory(content);
     } catch (error) {
       if (message) message.textContent = error.message;
@@ -585,7 +602,7 @@ export function bindWalletEvents(root, notify, getUser) {
     if (title) title.textContent = label;
     if (content) { content.innerHTML = markup; loadWithdrawalOptions(content, getUser); }
   }
-  if (root.classList.contains('visible') && !standaloneDeposit && !standaloneWithdraw) loadWalletAccount(root, getUser);
+  if (root.classList.contains('visible') && !standaloneDeposit && !standaloneWithdraw) loadWalletAccount(root, getUser, getMarkets);
 }
 
 export async function bindHomeDepositQr(content, notify = () => {}) {
