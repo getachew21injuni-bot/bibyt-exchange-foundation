@@ -539,7 +539,146 @@ async function processCustomerOrderMatching(env, orderDocId) {
   return summary;
 }
 
+
+// Server-authoritative BIBYT timed trades. Wallet funds are reserved at confirmation
+// and the result is settled once by the Worker after the selected duration.
+const QUICK_TRADE_TIERS = [
+  { min: 100, max: 5000, rate: 12, seconds: 30, label: "100–4,999.99 USDT" },
+  { min: 5000, max: 10000, rate: 15, seconds: 60, label: "5,000–9,999.99 USDT" },
+  { min: 10000, max: 25000, rate: 18, seconds: 90, label: "10,000–24,999.99 USDT" },
+  { min: 25000, max: 50000, rate: 21, seconds: 120, label: "25,000–49,999.99 USDT" },
+  { min: 50000, max: 100000, rate: 24, seconds: 180, label: "50,000–99,999.99 USDT" },
+  { min: 100000, max: 1000000.01, rate: 27, seconds: 360, label: "100,000+ USDT" }
+];
+const QUICK_TRADE_ASSETS = new Set(["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]);
+async function quickTradeQuote(asset) {
+  const pair = asset + "USDT";
+  for (const host of ["https://data-api.binance.vision","https://api.binance.com"]) {
+    try {
+      const response = await fetch(host + "/api/v3/ticker/price?symbol=" + encodeURIComponent(pair), { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) continue;
+      const data = await response.json(), price = Number(data.price);
+      if (price > 0 && Number.isFinite(price)) return price;
+    } catch (_) {}
+  }
+  throw new Error("The market price is temporarily unavailable. Please try again.");
+}
+async function settleDueQuickTrades(env) {
+  const active = await queryDocuments(env, "activeTrades", "status", "active", 100);
+  let settled = 0;
+  for (const item of active) {
+    if (!item.uid || Date.parse(item.expiresAt || "") > Date.now()) continue;
+    try {
+      const trade = await getDocument(env, "activeTrades", item.id);
+      if (!trade || trade.status !== "active" || Date.parse(trade.expiresAt || "") > Date.now()) continue;
+      const wallets = (await queryDocuments(env, "wallets", "uid", trade.uid, 100))
+        .filter(w => String(w.asset || w.coin || "").toUpperCase() === "USDT");
+      if (wallets.length !== 1) throw new Error("The USDT wallet needs reconciliation before this trade can settle.");
+      const wallet = wallets[0], entry = Number(trade.entryPrice), exit = await quickTradeQuote(trade.asset);
+      if (!(entry > 0 && exit > 0)) throw new Error("A valid settlement price is required.");
+      const movement = (exit - entry) / entry;
+      const favorable = trade.side === "buy" ? movement > 0 : movement < 0;
+      const rawPnl = movement === 0 ? 0 : Number(trade.amount) * Number(trade.rate) / 100 * (favorable ? 1 : -1);
+      const pnl = Math.round((rawPnl + Number.EPSILON) * 100) / 100;
+      const balance = Number(wallet.balance || 0), reserved = Number(wallet.reserved || 0);
+      const amount = Number(trade.amount);
+      if (!(amount > 0) || reserved + 1e-8 < amount) throw new Error("The trade reservation does not match the wallet.");
+      const balanceAfter = Math.round((balance + pnl + Number.EPSILON) * 100) / 100;
+      const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
+      const completedAt = new Date().toISOString();
+      const status = pnl > 0 ? "win" : pnl < 0 ? "loss" : "even";
+      const completed = { status: "completed", result: status, exitPrice: exit, pnlUSDT: pnl, balanceAfter, completedAt, updatedAt: completedAt };
+      const ledgerId = "quick_" + item.id;
+      const ledger = {
+        uid: trade.uid, tradeId: item.id, type: "quick_trade_" + status, asset: "USDT",
+        amount: Math.abs(pnl), signedAmount: pnl, balanceAfter, reservedReleased: amount,
+        status: "completed", market: trade.asset + "/USDT", side: trade.side,
+        entryPrice: entry, exitPrice: exit, investmentAmount: amount, rate: trade.rate,
+        durationSeconds: trade.durationSeconds, createdAt: completedAt, completedAt
+      };
+      await commitFirestoreWrites(env, [
+        updateFirestoreWrite("wallets", wallet.id, { balance: balanceAfter, reserved: reservedAfter, updatedAt: completedAt }, wallet._updateTime),
+        updateFirestoreWrite("activeTrades", item.id, completed, trade._updateTime),
+        createFirestoreWrite("walletLedger", ledgerId, ledger),
+        createFirestoreWrite("tradeLedger", ledgerId, ledger),
+        createFirestoreWrite("userActivity", ledgerId + "_activity", {
+          uid: trade.uid, type: "quick_trade_" + status,
+          description: status === "win" ? "Timed trade completed with a profit" : status === "loss" ? "Timed trade completed with a loss" : "Timed trade completed",
+          details: { tradeId: item.id, asset: trade.asset, side: trade.side, amount, pnlUSDT: pnl, balanceAfter }, createdAt: completedAt
+        }),
+        createFirestoreWrite("notifications", ledgerId + "_notice", {
+          uid: trade.uid, title: status === "win" ? "Trade won" : status === "loss" ? "Trade completed" : "Trade completed",
+          body: status === "win" ? "Your timed trade finished with a profit of " + pnl.toFixed(2) + " USDT." : status === "loss" ? "Your timed trade finished with a loss of " + Math.abs(pnl).toFixed(2) + " USDT." : "Your timed trade has completed.",
+          message: "Your wallet has been updated.", type: "trade", read: false, relatedId: item.id, createdAt: completedAt
+        })
+      ]);
+      settled++;
+    } catch (error) {
+      console.error("BIBYT timed trade settlement failed", item.id, error?.message || error);
+    }
+  }
+  return { scanned: active.length, settled };
+}
+async function handleQuickTrade(request, env, url, claims) {
+  const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/wallet/quick-trades" && request.method === "POST") {
+    const body = await readBody(request);
+    const asset = String(body.asset || "").toUpperCase();
+    const side = String(body.side || "").toLowerCase();
+    const amount = Math.round((Number(body.amount) + Number.EPSILON) * 100) / 100;
+    const tier = QUICK_TRADE_TIERS.find(t => amount >= t.min && amount < t.max);
+    if (!QUICK_TRADE_ASSETS.has(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount) || !tier) {
+      const error = new Error("Choose a supported market, Buy or Sell, and an amount that matches a plan."); error.status = 400; throw error;
+    }
+    const controls = await getDocument(env, "platformSettings", "tradeControls");
+    const allowed = Array.isArray(controls?.allowedAssets) ? controls.allowedAssets : [...QUICK_TRADE_ASSETS];
+    if (controls?.quickTradesEnabled === false || !allowed.includes(asset)) {
+      const error = new Error("This market is not currently available."); error.status = 403; throw error;
+    }
+    const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
+      .filter(w => String(w.asset || w.coin || "").toUpperCase() === "USDT");
+    if (wallets.length !== 1) { const error = new Error("A single USDT wallet is required to start a trade."); error.status = 409; throw error; }
+    const wallet = wallets[0], balance = Number(wallet.balance || 0), reserved = Number(wallet.reserved || 0);
+    if (!Number.isFinite(balance) || balance - reserved + 1e-8 < amount) { const error = new Error("Your available USDT balance is not enough for this trade."); error.status = 409; throw error; }
+    const entryPrice = await quickTradeQuote(asset);
+    const id = "qt_" + crypto.randomUUID().replace(/-/g, "");
+    const now = new Date(), startedAt = now.toISOString(), expiresAt = new Date(now.getTime() + tier.seconds * 1000).toISOString();
+    const walletUpdate = { balance, reserved: Math.round((reserved + amount + Number.EPSILON) * 100) / 100, updatedAt: startedAt };
+    const trade = {
+      uid: claims.sub, asset, market: asset + "/USDT", side, amount, rate: tier.rate,
+      planLabel: tier.label, durationSeconds: tier.seconds, entryPrice,
+      status: "active", startedAt, expiresAt, createdAt: startedAt, updatedAt: startedAt
+    };
+    const reservationLedger = {
+      uid: claims.sub, type: "quick_trade_reservation", asset: "USDT", amount,
+      signedAmount: 0, balanceAfter: balance, reservedAfter: walletUpdate.reserved,
+      status: "reserved", tradeId: id, description: "USDT reserved for timed BIBYT trade", createdAt: startedAt
+    };
+    await commitFirestoreWrites(env, [
+      updateFirestoreWrite("wallets", wallet.id, walletUpdate, wallet._updateTime),
+      createFirestoreWrite("activeTrades", id, trade),
+      createFirestoreWrite("walletLedger", id + "_reserve", reservationLedger),
+      createFirestoreWrite("tradeLedger", id + "_reserve", reservationLedger)
+    ]);
+    return { success: true, trade: { id, ...trade }, availableUSDT: Math.round((balance - walletUpdate.reserved + Number.EPSILON) * 100) / 100 };
+  }
+  if (path === "/wallet/quick-trades" && request.method === "GET") {
+    await settleDueQuickTrades(env);
+    const [active, recent] = await Promise.all([
+      queryDocuments(env, "activeTrades", "uid", claims.sub, 100),
+      queryDocuments(env, "tradeLedger", "uid", claims.sub, 100)
+    ]);
+    return {
+      success: true,
+      activeTrades: active.filter(t => t.status === "active").sort((a,b) => String(a.expiresAt).localeCompare(String(b.expiresAt))),
+      recentTrades: recent.filter(t => String(t.type || "").startsWith("quick_trade_")).sort((a,b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || ""))).slice(0,30)
+    };
+  }
+  const error = new Error("Timed trade endpoint not found."); error.status = 404; throw error;
+}
+
 async function handleWalletUser(request, env, url, claims) {
+  if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleQuickTrade(request, env, url, claims);
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
     const body = await readBody(request);
@@ -2319,6 +2458,9 @@ async function handleAdmin(request, env, url, admin) {
   const e = new Error("Endpoint not found"); e.status = 404; throw e;
 }
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(settleDueQuickTrades(env));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const requestOrigin = request.headers.get("Origin") || "";
