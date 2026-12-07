@@ -668,8 +668,13 @@ async function handleQuickTrade(request, env, url, claims) {
       queryDocuments(env, "activeTrades", "uid", claims.sub, 100),
       queryDocuments(env, "tradeLedger", "uid", claims.sub, 100)
     ]);
+    const usdtWallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
+      .filter(w => String(w.asset || w.coin || "").toUpperCase() === "USDT");
+    const availableUSDT = usdtWallets.length === 1
+      ? Math.max(0, Number(usdtWallets[0].balance || 0) - Number(usdtWallets[0].reserved || 0))
+      : null;
     return {
-      success: true,
+      success: true, availableUSDT,
       activeTrades: active.filter(t => t.status === "active").sort((a,b) => String(a.expiresAt).localeCompare(String(b.expiresAt))),
       recentTrades: recent.filter(t => String(t.type || "").startsWith("quick_trade_") && t.status === "completed").sort((a,b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || ""))).slice(0,30)
     };
