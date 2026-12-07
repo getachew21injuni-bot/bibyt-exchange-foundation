@@ -1731,8 +1731,41 @@ async function handleAdmin(request, env, url, admin) {
     return runAdminDependencyCheck(env);
   }
   if (path === "/admin/trades" && request.method === "GET") {
-    const items = await listDocuments(env, "trades", 1000);
-    return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+    const [legacyTrades, activeTrades, tradeLedger, orders, fills, wallets, users, profiles] = await Promise.all([
+      listDocuments(env, "trades", 1000), listDocuments(env, "activeTrades", 1000),
+      listDocuments(env, "tradeLedger", 1000), listDocuments(env, "orders", 1000),
+      listDocuments(env, "tradeFills", 1000), listDocuments(env, "wallets", 2000),
+      listAuthUsers(env), listDocuments(env, "users", 1000)
+    ]);
+    const userByUid = new Map(users.map(user => [user.uid, user]));
+    const profileByUid = new Map(profiles.map(user => [user.id, user]));
+    const enrich = item => {
+      const auth = userByUid.get(item.uid) || {}, profile = profileByUid.get(item.uid) || {};
+      return { ...item, email: auth.email || profile.email || "", displayName: profile.displayName || auth.displayName || auth.email || "Customer" };
+    };
+    const active = activeTrades.filter(item => item.status === "active").map(item => enrich({
+      ...item, tradeKind: "Timed trade", amount: item.amount, result: "Active", completedAt: ""
+    }));
+    const completed = tradeLedger.filter(item => String(item.type || "").startsWith("quick_trade_") && item.status === "completed")
+      .map(item => enrich({
+        ...item, tradeKind: "Timed trade", amount: item.investmentAmount,
+        result: item.type.replace("quick_trade_", "").toUpperCase(), status: "completed"
+      }));
+    const recorded = legacyTrades.map(item => enrich({ ...item, tradeKind: item.tradeKind || "Recorded trade" }));
+    const items = [...active, ...completed, ...recorded].sort((a,b) =>
+      String(b.completedAt || b.createdAt || b.startedAt || "").localeCompare(String(a.completedAt || a.createdAt || a.startedAt || "")));
+    const customers = users.map(user => {
+      const profile = profileByUid.get(user.uid) || {};
+      const userActive = active.filter(item => item.uid === user.uid).length;
+      const userCompleted = completed.filter(item => item.uid === user.uid).length;
+      return { uid:user.uid, email:user.email || profile.email || "", displayName:profile.displayName || user.displayName || user.email || "Customer",
+        tradeStatus:userActive ? "TRADING" : "NOT TRADING", activeTrades:userActive, completedQuickTrades:userCompleted };
+    });
+    const holdings = wallets.filter(item => String(item.asset || item.coin || "").toUpperCase() !== "USDT" && Number(item.balance || 0) > 0)
+      .map(item => enrich({ ...item, asset:String(item.asset || item.coin || "").toUpperCase() }));
+    return { success:true, items, customers, holdings,
+      summary:{ users:users.length, activeTrades:active.length, completedQuickTrades:completed.length,
+        customerOrders:orders.length, tradeFills:fills.length, currentCoinHoldings:holdings.length } };
   }
   if (path === "/admin/trade-ledger" && request.method === "GET") {
     const items = await listDocuments(env, "tradeLedger", 1000);
