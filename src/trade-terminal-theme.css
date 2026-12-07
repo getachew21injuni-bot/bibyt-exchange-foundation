@@ -170,3 +170,38 @@ html[data-theme=light] #page-trade .investment-tier-row{background:linear-gradie
   color:#ff4358!important;border-color:#ff3347!important;
   background:#410b14!important;box-shadow:inset 0 0 0 1px #ff334722;
 }
+
+/* BIBYT OnChain-inspired trade ticket: dark glass, restrained gold and clear Buy/Sell flow. */
+.bibyt-investment-panel{padding:22px!important;border:1px solid #806522!important;background:radial-gradient(ellipse at 92% 0%,#8a6a1d22,transparent 42%),linear-gradient(155deg,#191a1f,#0b0c10 78%)!important;box-shadow:0 18px 55px #0008,inset 0 1px #ffffff0c!important}
+.bibyt-ticket-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.bibyt-ticket-top .eyebrow{color:#d9b74d;font-size:10px;letter-spacing:.14em;font-weight:800}
+.bibyt-plan-status{padding:5px 9px;border:1px solid #5b4a22;border-radius:999px;color:#e6c45d;background:#c69a2014;font-size:9px;font-weight:800;letter-spacing:.08em}
+.bibyt-investment-panel h2{margin:0 0 6px;color:#fff;font-size:23px;letter-spacing:-.03em}
+.bibyt-investment-panel .trade-ticket-intro{margin:0 0 16px;color:#a9aab1;font-size:12px;line-height:1.55}
+.bibyt-ticket-market{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:11px 13px;border:1px solid #343238;border-radius:12px;background:#0b0c10}
+.bibyt-ticket-market span{color:#9a9ba3;font-size:11px}.bibyt-ticket-market strong{color:#f4d36b;font-size:13px;font-variant-numeric:tabular-nums}
+.bibyt-investment-panel .field-label{display:block;margin:0 0 7px;color:#d8d8dc;font-size:11px;font-weight:700}
+.bibyt-amount-wrap{position:relative;margin-bottom:14px}
+.bibyt-amount-wrap input{width:100%;height:48px;padding:0 66px 0 13px;border:1px solid #51472d;border-radius:12px;background:#08090c;color:#fff;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.bibyt-amount-wrap input:focus{outline:none;border-color:#e3bd4c;box-shadow:0 0 0 3px #e3bd4c20}
+.bibyt-amount-wrap>span{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:#c6a94d;font-size:11px;font-weight:800}
+.bibyt-plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 15px}
+.bibyt-plan-option{display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:4px;padding:11px 9px;border:1px solid #38383d;border-radius:12px;background:linear-gradient(145deg,#1a1b20,#101115);color:#e7e7eb;text-align:left;transition:border-color .18s,background .18s,transform .18s}
+.bibyt-plan-option:hover{border-color:#a8862d;transform:translateY(-1px)}
+.bibyt-plan-option.selected{border-color:#e0b83f;background:linear-gradient(145deg,#3a2e12,#17140d);box-shadow:inset 0 0 0 1px #e0b83f30,0 0 14px #d5a72b16}
+.bibyt-plan-rate{color:#f4d36b;font-size:19px;font-weight:900;line-height:1.1}
+.bibyt-plan-option strong{font-size:11px;color:#f4f4f5}
+.bibyt-plan-option small{font-size:9px;line-height:1.3;color:#92939b}
+.bibyt-plan-summary,.bibyt-review-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;overflow:hidden;margin:0 0 12px;border:1px solid #343238;border-radius:12px;background:#343238}
+.bibyt-plan-summary>div,.bibyt-review-grid>div{display:flex;min-width:0;flex-direction:column;gap:5px;padding:11px;background:#111216}
+.bibyt-plan-summary span,.bibyt-review-grid span{color:#96979f;font-size:10px}
+.bibyt-plan-summary strong,.bibyt-review-grid strong{color:#f0f0f2;font-size:12px;overflow-wrap:anywhere}
+.bibyt-plan-summary .bibyt-plan-total,.bibyt-review-grid .bibyt-review-total{grid-column:1/-1;background:linear-gradient(100deg,#30250d,#17140e)}
+.bibyt-plan-total strong,.bibyt-review-total strong{color:#f4d36b;font-size:17px}
+.bibyt-plan-disclaimer{margin:0 0 14px;color:#a2a3aa;font-size:10px;line-height:1.55}
+.bibyt-plan-primary{width:100%;min-height:46px;margin:0 0 8px;background:linear-gradient(135deg,#ffe37a,#d7a51c)!important;color:#17130a!important;font-weight:900;box-shadow:0 8px 22px #d9a51c20}
+.bibyt-plan-primary:disabled{opacity:.42;cursor:not-allowed}
+.bibyt-investment-panel .trade-secondary-button{width:100%;margin-top:7px}
+.bibyt-review-grid{margin-top:14px}
+.bibyt-review-grid .bibyt-review-total{grid-column:1/-1}
+@media(max-width:520px){.bibyt-investment-panel{padding:16px!important}.bibyt-plan-grid{gap:6px}.bibyt-plan-option{padding:9px 7px}.bibyt-plan-rate{font-size:17px}.bibyt-plan-option small{font-size:8px}.bibyt-investment-panel h2{font-size:21px}}
