@@ -286,7 +286,7 @@ async function loadDepositRequestHistory(content, getUser) {
     }).join('');
     host.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Pending deposit requests</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div>' + (rows || '<small>No pending deposit requests.</small>');
   } catch (error) {
-    host.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Deposit request history</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div><small>' + escapeHtml(error.message || 'Could not load your deposit history.') + '</small>';
+    host.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><strong>Pending deposit requests</strong><button class="button button-quiet" type="button" id="refreshDepositHistory">Refresh</button></div><small>' + escapeHtml(error.message || 'Could not load your pending deposit requests.') + '</small>';
   }
 }
 
