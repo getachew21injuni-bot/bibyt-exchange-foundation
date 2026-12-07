@@ -149,13 +149,13 @@ async function loadWalletAccount(root, getUser) {
         ];
         const detailMarkup = details.filter(([,value]) => value !== '—').map(([label,value]) => '<div><small>' + escapeHtml(label) + '</small><strong>' + escapeHtml(value) + '</strong></div>').join('');
         return '<div class="wallet-history-row"><span>' + escapeHtml(item.type || 'wallet') + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(item.type === 'withdrawal' && item.displayStatus === 'completed' ? 'Successful · Approved' : item.displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
-      }).join('') : '<div class="wallet-history-empty">No transaction records to display.</div>';
+      }).join('') : '<div class="wallet-history-empty">Your transaction history will appear here.</div>';
     }
     if (notice) notice.textContent = 'Your wallet details are up to date.';
   } catch (error) {
     if (holdings) holdings.innerHTML = '<p class="wallet-helper">' + escapeHtml(error.message) + '</p>';
     if (history) history.innerHTML = '<p class="wallet-helper">Your account activity will appear here when the latest records are available.</p>';
-    if (notice) notice.textContent = 'Your wallet is ready to refresh. Your balance remains unchanged until the latest update is confirmed.';
+    if (notice) notice.textContent = 'Wallet details are refreshing. Your balance remains unchanged until the latest update is confirmed.';
   }
 }
 
