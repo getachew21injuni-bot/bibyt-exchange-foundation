@@ -208,12 +208,14 @@ async function loadQuickTrades(renderAfter=true) {
  if(!state.user||state.page!=="trade"||quickTradeRefreshInFlight)return;
  quickTradeRefreshInFlight=true;
  try {
+  const previousKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   const result=await quickTradeApi("/wallet/quick-trades");
   state.activeTrade=(result.activeTrades||[])[0]||null;
   const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation"));
   state.tradeResult=state.activeTrade?null:recent||null;
   state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":"choose");
-  if(renderAfter)render();
+  const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
+  if(renderAfter||previousKey!==nextKey)render();
  } catch(error) { showToast(error.message||"Your trade status could not be refreshed."); }
  finally { quickTradeRefreshInFlight=false; }
 }
