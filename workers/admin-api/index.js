@@ -1836,7 +1836,7 @@ async function handleAdmin(request, env, url, admin) {
       createFirestoreWrite("walletLedger", ledgerId, ledger),
       createFirestoreWrite("adminAuditLogs", ledgerId + "_audit", { actorUid: admin.uid, action: "wallet.manual_" + operation, targetId: uid, details: { uid, walletId, asset, amount, reason, balanceAfter, ledgerId, adjustmentId }, createdAt: now }),
       createFirestoreWrite("userActivity", ledgerId + "_activity", { uid, type: "wallet_adjustment", description: "Customer wallet adjusted by administrator", details: { asset, amount, operation, reason, balanceAfter, adjustmentId }, createdAt: now }),
-      createFirestoreWrite("notifications", ledgerId + "_notice", { uid, title: "Wallet balance updated", body: "Your " + asset + " balance was updated by BIBYT administration.", message: "Your " + asset + " balance was updated.", type: "wallet", read: false, relatedId: ledgerId, createdAt: now })
+      createFirestoreWrite("notifications", ledgerId + "_notice", { uid, title: operation === "credit" ? "Funds received" : "Wallet balance updated", body: operation === "credit" ? "You have successfully received " + String(body.amount).trim() + " " + asset + "." : "Your " + asset + " balance was updated.", message: operation === "credit" ? "Successfully received " + String(body.amount).trim() + " " + asset + "." : "Your " + asset + " balance was updated.", amount, asset, type: "wallet", read: false, relatedId: ledgerId, createdAt: now })
     ];
     try {
       await commitFirestoreWrites(env, writes);
