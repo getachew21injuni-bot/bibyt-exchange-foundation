@@ -243,7 +243,7 @@ function marketRows(){
 }
 function marketTable(limit=Infinity){
  const rows=marketRows().slice(0,limit)
- if(!rows.length)return '<div class="empty-state"><span class="empty-icon">⌕</span><strong>No matching markets</strong><p>Try another asset name or symbol.</p></div>'
+ if(!rows.length)return '<div class="empty-state"><span class="empty-icon">⌕</span><strong>Explore available markets</strong><p>Try another asset name or symbol.</p></div>'
  return rows.map((m,i)=>`<button class="market-row" data-chart="${m.base}"><span class="market-rank">${i+1}</span><span class="asset-cell">${iconMarkup(m)}<span><strong>${m.name}</strong><small>${m.base} · ${m.category}</small></span></span><strong class="price-cell">${m.price==null?'—':(m.quote||'USD')+' '+money(m.price,priceDigits(m.price))}</strong><span class="change-pill ${(m.change||0)>=0?'positive':'negative'}">${signed(m.change)}</span><span class="volume-cell">${m.volume==null?'—':'$'+money(m.volume,0)}</span><span class="row-arrow">↗</span></button>`).join('')
 }
 function assetCard(m){
@@ -274,7 +274,7 @@ function browserRows(){
 }
 function browserCoinList(){
  const rows=browserRows();
- if(!rows.length)return '<div class="empty-state"><span class="empty-icon">⌕</span><strong>No matching coins</strong><p>Try another name, symbol or category.</p></div>';
+ if(!rows.length)return '<div class="empty-state"><span class="empty-icon">⌕</span><strong>Explore available coins</strong><p>Try another name, symbol or category.</p></div>';
  return rows.map(m=>`<div class="browser-coin-row"><button type="button" class="browser-coin-identity browser-coin-open" data-chart="${m.base}">${iconMarkup(m)}<span><strong>${m.name}</strong><small>${m.base} · ${browserCategory(m.base)}</small></span></button><strong class="browser-coin-price">${m.price==null?'—':(m.quote||'USDT')+' '+money(m.price,priceDigits(m.price))}</strong><span class="change-pill ${(m.change||0)>=0?'positive':'negative'}">${signed(m.change)}</span><button type="button" class="browser-watchlist-toggle ${state.watchlist.includes(m.base)?'selected':''}" data-watchlist="${m.base}" aria-label="${state.watchlist.includes(m.base)?'Remove':'Add'} ${m.base} ${state.watchlist.includes(m.base)?'from':'to'} watchlist">${state.watchlist.includes(m.base)?'★':'☆'}</button></div>`).join('');
 }
 function renderHomeAction(action){
@@ -292,7 +292,7 @@ function renderHomeAction(action){
  'buy-gold':['Buy Gold','Buy a supported gold asset.',field('Gold asset','homeBuyGoldAsset',select('homeBuyGoldAsset',[['PAXG','PAXG · PAX Gold'],['XAUT','XAUT · Tether Gold']]))+field('Pay with','homeBuyGoldPay',select('homeBuyGoldPay',[['USDT','USDT'],['USDC','USDC']]))+field('Purchase amount','homeBuyGoldAmount',amount('homeBuyGoldAmount'))],
  'sell-gold':['Sell Gold','Sell a supported gold asset.',field('Gold asset','homeSellGoldAsset',select('homeSellGoldAsset',[['PAXG','PAXG · PAX Gold'],['XAUT','XAUT · Tether Gold']]))+field('Receive in','homeSellGoldReceive',select('homeSellGoldReceive',[['USDT','USDT'],['USDC','USDC']]))+field('Sale amount','homeSellGoldAmount',amount('homeSellGoldAmount'))],
  convert:['Convert','Choose assets and amount.',field('From asset','homeConvertFrom',select('homeConvertFrom',coins))+field('To asset','homeConvertTo',select('homeConvertTo',coins.filter(x=>x[0]!=='USDT')))+field('Amount','homeConvertAmount',amount('homeConvertAmount'))],
- history:['Transaction history','Transaction records will appear here when available.','<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div><div class="wallet-history-empty">No transaction records to display.</div>']
+ history:['Transaction history','Transaction records will appear here when available.','<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div><div class="wallet-history-empty">Your transaction history will appear here.</div>']
  };
  const cfg=configs[action];if(!cfg)return '';
  const isHistory=action==='history';
@@ -323,7 +323,7 @@ async function loadHomeTransactionHistory(){
       const signed=Number.isFinite(Number(item.signedAmount))?(Number(item.signedAmount)>0?'+':'')+money(Number(item.signedAmount),6):money(amount,6);
       return '<div class="wallet-history-row"><span>'+escapeHtml(item.type||'wallet')+'</span><span>'+escapeHtml(item.asset||'—')+'</span><span>'+signed+'</span><span>'+escapeHtml(item.displayStatus)+'</span><span>'+escapeHtml(date)+'</span></div>';
      }).join('')
-   : '<div class="wallet-history-empty">No transaction records to display.</div>';
+   : '<div class="wallet-history-empty">Your transaction history will appear here.</div>';
  }catch(error){
   mount.innerHTML='<p class="wallet-helper">'+escapeHtml(error.message)+'</p>';
  }
@@ -495,7 +495,7 @@ function bindEvents(){
    const button=event.currentTarget,action=button.dataset.servicePreview;
    const isBuy=action==='buy-crypto'||action==='buy-gold';
    const isGold=action==='buy-gold'||action==='sell-gold';
-   if(!['buy-crypto','sell-crypto','buy-gold','sell-gold'].includes(action)){showToast('This action is not enabled yet. No funds were moved.');return}
+   if(!['buy-crypto','sell-crypto','buy-gold','sell-gold'].includes(action)){showToast('This wallet option is being prepared for your account.');return}
    const asset=app.querySelector(isGold?(isBuy?'#homeBuyGoldAsset':'#homeSellGoldAsset'):(isBuy?'#homeBuyCryptoAsset':'#homeSellCryptoAsset'))?.value||'';
    const stable=app.querySelector(isGold?(isBuy?'#homeBuyGoldPay':'#homeSellGoldReceive'):(isBuy?'#homeBuyCryptoPay':'#homeSellCryptoReceive'))?.value||'USDT';
    const amount=app.querySelector(isGold?(isBuy?'#homeBuyGoldAmount':'#homeSellGoldAmount'):(isBuy?'#homeBuyCryptoAmount':'#homeSellCryptoAmount'))?.value||'';
@@ -579,7 +579,7 @@ async function supportApi(path, options = {}) {
  const token=await user.getIdToken();
  const response=await fetch(ADMIN_API_URL.replace('/admin','')+path,{...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
  const result=await response.json().catch(()=>({}));
- if(!response.ok||result.success!==true)throw new Error(result.error||'Support service is unavailable.');
+ if(!response.ok||result.success!==true)throw new Error(result.error||'BIBYT Support is reconnecting. Please try again shortly.');
  return result;
 }
 async function refreshCustomerSupportUnread(){
@@ -690,10 +690,10 @@ async function supportAnswer(q){
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'Support is temporarily unavailable. Please try again.');
   waiting.classList.remove('support-thinking');
-  waiting.textContent=result.answer||'I could not prepare an answer just now. Please try again.';
+  waiting.textContent=result.answer||'I'm preparing your answer. Please try again shortly.';
  }catch(error){
   waiting.classList.remove('support-thinking');
-  waiting.textContent=error.message||'I could not connect to BIBYT Support. Please try again shortly.';
+  waiting.textContent=error.message||'BIBYT Support is reconnecting. Please try again shortly.';
  }finally{
   supportPending=false;
   if(send)send.disabled=false;
@@ -710,9 +710,9 @@ function bindBrowserWatchlist(root){
  }));
 }
 function refreshMarketView(){const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('selected',b.dataset.filter===state.marketFilter))}
-async function navigate(page){if(!navItems.some(n=>n.id===page)&&!['profile','deposit','withdraw'].includes(page))return;if(['trade','wallet','profile','deposit','withdraw'].includes(page)&&!state.user){openAuth('login');showToast('Please log in to access this private function.');return}if(state.user&&!state.isAdmin&&!state.kycSubmitted&&page!=='profile'){state.page='profile';state.mobileMenu=false;history.pushState({page:'profile'},'','#profile');render();showToast('Complete Identity Verification before continuing.');return}if(page==='admin'){if(!state.user){showToast('Please log in with your administrator account.');return}try{await verifyAdminWithWorker(state.user);state.isAdmin=true}catch(error){state.isAdmin=false;showToast(error.message||'Administrator access could not be verified.');render();return}}state.page=page;state.mobileMenu=false;history.pushState({page},'',`#${page}`);render();window.scrollTo({top:0,behavior:'smooth'})}
+async function navigate(page){if(!navItems.some(n=>n.id===page)&&!['profile','deposit','withdraw'].includes(page))return;if(['trade','wallet','profile','deposit','withdraw'].includes(page)&&!state.user){openAuth('login');showToast('Please log in to access this private function.');return}if(state.user&&!state.isAdmin&&!state.kycSubmitted&&page!=='profile'){state.page='profile';state.mobileMenu=false;history.pushState({page:'profile'},'','#profile');render();showToast('Continue with identity verification to access your account workspace.');return}if(page==='admin'){if(!state.user){showToast('Please log in with your administrator account.');return}try{await verifyAdminWithWorker(state.user);state.isAdmin=true}catch(error){state.isAdmin=false;showToast(error.message||'Administrator access could not be verified.');render();return}}state.page=page;state.mobileMenu=false;history.pushState({page},'',`#${page}`);render();window.scrollTo({top:0,behavior:'smooth'})}
 async function verifyAdminWithWorker(user){const token=await user.getIdToken(true);const response=await fetch(ADMIN_API_URL+'/admin/me',{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store'});let result={};try{result=await response.json()}catch{}if(!response.ok||result.success!==true||result.admin!==true||result.uid!==user.uid){if(response.status===401||response.status===403)throw new Error(result.error||'Administrator access denied. Check the enabled admins document.');throw new Error(result.error||'BIBYT Admin security service is temporarily unavailable.')}if(result.claimUpdated)await user.getIdToken(true);return result}
-async function performLogout(){try{await logoutUser();state.user=null;state.isAdmin=false;state.homeAction='';state.page='home';state.mobileMenu=false;history.replaceState({page:'home'},'',location.pathname);render();showToast('You have logged out. Private pages are locked.')}catch(e){showToast('Logout could not be completed. Please try again.')}}
+async function performLogout(){try{await logoutUser();state.user=null;state.isAdmin=false;state.homeAction='';state.page='home';state.mobileMenu=false;history.replaceState({page:'home'},'',location.pathname);render();showToast('You have securely signed out.')}catch(e){showToast('Logout could not be completed. Please try again.')}}
 function authErrorMessage(err){const code=err?.code||'';if(code.includes('user-not-found')||code.includes('invalid-credential')||code.includes('wrong-password'))return 'Email or password is incorrect.';if(code.includes('email-already-in-use'))return 'This email already has an account. Please log in.';if(code.includes('weak-password'))return 'Please use a stronger password (at least 6 characters).';if(code.includes('invalid-email'))return 'Please enter a valid email address.';if(code.includes('too-many-requests'))return 'Too many attempts. Please wait before trying again.';if(code.includes('network-request-failed'))return 'BIBYT could not reach Firebase Authentication. Check your internet connection, VPN, firewall or DNS, then try again.';if(code.includes('permission-denied'))return 'Firebase Authentication succeeded, but Firestore blocked saving your profile. The account may already exist: try logging in with the same email and password. The profile permissions need to be updated.';if(code.includes('operation-not-allowed'))return 'This sign-in method is not enabled in Firebase Authentication. Enable the required provider in Firebase Console → Authentication → Sign-in method.';if(code.includes('popup-closed-by-user'))return 'Google sign-in was cancelled. Try again when ready.';if(code.includes('account-exists-with-different-credential'))return 'An account already exists with this email. Sign in using your original method.';if(code.includes('invalid-phone-number'))return 'Enter a valid phone number with its country code.';if(code.includes('captcha-check-failed'))return 'Phone verification could not be completed. Refresh and try again.';if(code.includes('quota-exceeded'))return 'SMS verification is temporarily unavailable. Please try again later.';if(code.includes('invalid-verification-code'))return 'That verification code is incorrect. Please check the SMS and try again.';if(code.includes('unauthorized-domain'))return 'This website domain is not authorized in Firebase Authentication. Add bibyt-exchange.web.app under Authentication → Settings → Authorized domains.';if(code.includes('api-key-not-valid')||code.includes('invalid-api-key'))return 'Firebase rejected the web API key. Check the BIBYT Web App configuration in Firebase Project settings.';if(code.includes('app-not-authorized'))return 'This BIBYT web app is not authorized for Firebase Authentication. Check its Firebase app configuration and authorized domains.';if(code.includes('timeout'))return 'Firebase Authentication timed out. Check your connection and retry.';return `Authentication failed (${code||'unknown error'}). ${err?.message||'Check Firebase Authentication settings and try again.'}`}
 function toggleTheme(){const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';safeStorageSet('localStorage','bibyt-theme',light?'light':'dark')}
 function showToast(message){const t=document.querySelector('#toast');if(!t)return;t.textContent=message;t.classList.add('show');clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.remove('show'),3600)}
@@ -734,7 +734,7 @@ async function loadTradeOrderBook(){
  if(!asks||!bids)return;
  const base=state.selectedAsset;
  if(base.startsWith('XAU')||['PAXG','XAUT'].includes(base)){
-  asks.innerHTML='<p class="orderbook-message">No verified order-book venue for this gold reference.</p>';
+  asks.innerHTML='<p class="orderbook-message">Verified gold order-book data will appear here when available.</p>';
   bids.innerHTML='<p class="orderbook-message">Gold price is an indicative reference.</p>';
   if(status)status.textContent='Gold venue depth is being prepared; only verified liquidity will be displayed.';
   if(mid)mid.textContent='—';if(spread)spread.textContent='Spread —';return;
@@ -747,12 +747,12 @@ async function loadTradeOrderBook(){
    const price=Number(p),qty=Number(q),total=price*qty;
    return '<div class="orderbook-row '+kind+'"><span>'+money(price,price<1?6:2)+'</span><span>'+money(qty,5)+'</span><span>'+money(total,2)+'</span></div>';
   }).join('');
-  asks.innerHTML=renderRows(book.asks||[],'ask')||'<p class="orderbook-message">No ask levels returned.</p>';
-  bids.innerHTML=renderRows(book.bids||[],'bid')||'<p class="orderbook-message">No bid levels returned.</p>';
+  asks.innerHTML=renderRows(book.asks||[],'ask')||'<p class="orderbook-message">Ask levels will appear here when available.</p>';
+  bids.innerHTML=renderRows(book.bids||[],'bid')||'<p class="orderbook-message">Bid levels will appear here when available.</p>';
   const bestAsk=Number(book.asks?.[0]?.[0]),bestBid=Number(book.bids?.[0]?.[0]);
   if(mid)mid.textContent=bestAsk>0&&bestBid>0?money((bestAsk+bestBid)/2,2):'—';
   if(spread)spread.textContent=bestAsk>0&&bestBid>0?'Spread '+money(bestAsk-bestBid,2)+' ('+(((bestAsk-bestBid)/bestAsk)*100).toFixed(3)+'%)':'Spread —';
-  if(status)status.textContent='Binance public spot depth · refreshed '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'. Read-only snapshot; no orders are sent.';
+  if(status)status.textContent='Binance public spot depth · refreshed '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'. Public reference snapshot · submit customer orders in the BIBYT order form.';
  }catch(error){
   asks.innerHTML='<p class="orderbook-message">Order book feed is reconnecting.</p>';
   bids.innerHTML='<p class="orderbook-message">Please retry in a moment.</p>';
@@ -848,7 +848,7 @@ async function loadMarkets(){
  render();
 }
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Log in or create an account to access this function.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}});
-window.addEventListener('popstate',()=>{const p=location.hash.slice(1)||'home';if(state.user&&!state.isAdmin&&!state.kycSubmitted&&p!=='profile'){state.page='profile';history.replaceState({page:'profile'},'',location.pathname+'#profile');render();showToast('Complete Identity Verification before continuing.');return}if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Private functions are locked until you log in.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}else{state.page='home';render()}});
+window.addEventListener('popstate',()=>{const p=location.hash.slice(1)||'home';if(state.user&&!state.isAdmin&&!state.kycSubmitted&&p!=='profile'){state.page='profile';history.replaceState({page:'profile'},'',location.pathname+'#profile');render();showToast('Continue with identity verification to access your account workspace.');return}if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Private functions are locked until you log in.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}else{state.page='home';render()}});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&state.page==='markets'){e.preventDefault();document.querySelector('#marketSearch')?.focus()}});
 const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='light')document.documentElement.dataset.theme='light';
 state.page=(navItems.some(n=>n.id===location.hash.slice(1))||['profile','deposit'].includes(location.hash.slice(1)))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
@@ -883,7 +883,7 @@ readyAuth.then(()=>watchAuth(async user=>{
       });
     }catch(error){
       console.warn('BIBYT profile could not be loaded:',error);
-      showToast('Profile settings could not be loaded. Check Firestore setup and security rules.');
+      showToast('Your profile is reconnecting. Please try again shortly.');
     }
   }else{
     state.notifications=[];state.notificationsOpen=false;
@@ -900,9 +900,9 @@ readyAuth.then(()=>watchAuth(async user=>{
     state.page='home';history.replaceState({page:'home'},'',location.pathname);
   }
   render();
-  if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.');
+  if(wasSignedIn&&!user)showToast('You have securely signed out.');
 })).catch(()=>{
-  state.authReady=true;showToast('Account service is temporarily unavailable.');
+  state.authReady=true;showToast('Account services are reconnecting. Please try again shortly.');
 });
 loadMarkets();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
