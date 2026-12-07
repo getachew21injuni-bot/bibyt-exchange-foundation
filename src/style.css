@@ -1554,3 +1554,12 @@ html,body{background:#0b0e11;color:#eaecef}
 .my-trade-fill-row span,.my-trade-fill-row strong{min-width:0;overflow-wrap:anywhere}
 .my-trade-fill-row strong{font-weight:700;color:var(--text)}
 @media(max-width:420px){.customer-fill-columns,.my-trade-fill-row{grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,.8fr) minmax(0,.9fr);gap:5px;font-size:8px}}
+
+
+/* Compact BIBYT portfolio header */
+.wallet-overview{padding:18px 22px;min-height:112px}
+.wallet-overview .eyebrow{font-size:9px;letter-spacing:1.05px;font-weight:700;line-height:1.2}
+.wallet-total{font-size:29px;margin:7px 0 0;letter-spacing:-.7px}
+.wallet-total small{font-size:11px}
+.wallet-overview p{display:none}
+@media(max-width:480px){.wallet-overview{padding:16px 18px;min-height:102px}.wallet-total{font-size:26px}}
