@@ -2089,6 +2089,17 @@ async function handleAdmin(request, env, url, admin) {
       })));
       return {success:true,items};
     }
+    if (collection === "walletRequests") {
+      const [items, users, profiles] = await Promise.all([
+        listDocuments(env, "walletRequests", 1000), listAuthUsers(env), listDocuments(env, "users", 1000)
+      ]);
+      const authByUid = new Map(users.map(user => [user.uid, user]));
+      const profileByUid = new Map(profiles.map(profile => [profile.id, profile]));
+      return { success:true, items:items.map(item => {
+        const auth = authByUid.get(item.uid) || {}, profile = profileByUid.get(item.uid) || {};
+        return { ...item, email:auth.email || profile.email || "", displayName:profile.displayName || auth.displayName || auth.email || "Customer" };
+      }).sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+    }
     if (collection === "wallets") {
       const [items, users, ledger] = await Promise.all([listDocuments(env, "wallets", 1000), listAuthUsers(env), listDocuments(env, "walletLedger", 1000)]);
       const userByUid = new Map(users.map(user => [user.uid, user]));
