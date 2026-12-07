@@ -2101,7 +2101,11 @@ async function handleAdmin(request, env, url, admin) {
       return { success:true, items:items.map(item => {
         const auth = authByUid.get(item.uid) || {}, profile = profileByUid.get(item.uid) || {};
         return { ...item, email:auth.email || profile.email || "", displayName:profile.displayName || auth.displayName || auth.email || "Customer" };
-      }).sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
+      }).sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
+        users: users.filter(user => !user.disabled).map(user => {
+          const profile = profileByUid.get(user.uid) || {};
+          return { uid:user.uid, email:user.email || profile.email || "", displayName:profile.displayName || user.displayName || user.email || "Customer" };
+        }).sort((a,b) => String(a.displayName || "").localeCompare(String(b.displayName || ""))) };
     }
     if (collection === "wallets") {
       const [items, users, ledger] = await Promise.all([listDocuments(env, "wallets", 1000), listAuthUsers(env), listDocuments(env, "walletLedger", 1000)]);
