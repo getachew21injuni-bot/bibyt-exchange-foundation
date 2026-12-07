@@ -547,10 +547,16 @@ async function handleWalletUser(request, env, url, claims) {
       error.status = 403; throw error;
     }
     const body = await readBody(request);
-    const [controls, userControls] = await Promise.all([
+    const [storedControls, userControls] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
     ]);
+    // A new BIBYT workspace starts enabled by default. An explicit admin
+    // pause in Firestore remains authoritative.
+    const controls = storedControls || {
+      enabled: true, minOrderUsdt: 100, maxOrderUsdt: 100000,
+      allowedAssets: ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]
+    };
     const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls, userControls });
     const orderDocId = "ord_" + order.id;
     const prior = await getDocument(env, "orders", orderDocId);
@@ -786,11 +792,11 @@ async function handleWalletUser(request, env, url, claims) {
     ]);
     return { success: true, controls: {
       tradingAllowed: !userControls || userControls.tradingEnabled === true,
-      enabled: stored?.enabled === true,
+      enabled: stored ? stored.enabled === true : true,
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      executionMode: stored?.enabled === true && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
+      executionMode: (stored ? stored.enabled === true : true) && env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true" && env.ENABLE_CUSTOMER_ORDER_MATCHING === "true" ? "customer_orders" : "planning_only",
       updatedAt: stored?.updatedAt || null
     } };
   }
