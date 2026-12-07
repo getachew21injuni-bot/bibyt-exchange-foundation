@@ -471,12 +471,12 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     event.preventDefault();
     const data = new FormData(form);
     const payload = {
-      enabled: data.get('enabled') === 'on',
+      enabled: true,
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
     };
-    if (!window.confirm('Save these BIBYT customer order settings? Worker placement and matching switches must also be enabled before customers can place orders.')) return;
+    if (!window.confirm('Save BIBYT order limits and supported markets? Customer order placement stays open.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
@@ -487,7 +487,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       });
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save trade controls');
-      notify('Trade workspace controls saved successfully.');
+      notify('BIBYT order limits and markets saved. Customer orders remain open.');
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
