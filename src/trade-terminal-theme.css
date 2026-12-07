@@ -205,3 +205,8 @@ html[data-theme=light] #page-trade .investment-tier-row{background:linear-gradie
 .bibyt-review-grid{margin-top:14px}
 .bibyt-review-grid .bibyt-review-total{grid-column:1/-1}
 @media(max-width:520px){.bibyt-investment-panel{padding:16px!important}.bibyt-plan-grid{gap:6px}.bibyt-plan-option{padding:9px 7px}.bibyt-plan-rate{font-size:17px}.bibyt-plan-option small{font-size:8px}.bibyt-investment-panel h2{font-size:21px}}
+
+/* Keep the optional limit-order ticket compact and separate from the main trade view. */
+.bibyt-limit-order-section{margin-top:18px}
+.bibyt-limit-order-grid{display:block;max-width:560px;margin-left:auto}
+.bibyt-limit-order-grid .customer-limit-order-card{width:100%}
