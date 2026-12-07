@@ -54,7 +54,7 @@ const signed = v => Number.isFinite(v) ? `${v>=0?'+':''}${v.toFixed(2)}%` : '—
 const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const iconMarkup = item => `<span class="coin-icon ${item.tone}">${item.icon}</span>`
 const getAsset = base => state.markets.find(m=>m.base===base) || featured.find(m=>m.base===base)
-const statusText = () => state.marketStatus==='loading'?'Connecting to market data':state.marketStatus==='error'?'Market data connection needs attention':state.lastUpdated?`Updated ${state.lastUpdated.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:'Market data connected'
+const statusText = () => state.marketStatus==='loading'?'Connecting to market data':state.marketStatus==='error'?'Market data is reconnecting':state.lastUpdated?`Updated ${state.lastUpdated.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:'Market data connected'
 const investmentTiers = [
  { min: 100, max: 4999.99, label: '100–4,999.99 USDT', rate: 12, seconds: 30 },
  { min: 5000, max: 9999.99, label: '5,000–9,999.99 USDT', rate: 15, seconds: 60 },
