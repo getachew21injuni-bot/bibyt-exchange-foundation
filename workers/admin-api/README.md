@@ -53,6 +53,15 @@ The service account must belong to project `bibyt-exchange`.
 - Set `ENABLE_VERIFIED_DEPOSIT_CREDITS=true` only after confirming the canonical wallet balance field and reconciling any legacy `available` / `total` records. Withdrawal approval is an internal ledger completion only; it does not broadcast an external blockchain transaction.
 - Deposit approval now fails closed with HTTP 409 if the target wallet document still contains legacy `available` or `total` fields. It reads only the canonical `balance` field; do not enable the credit flag until those legacy records are explicitly reconciled.
 
+## Customer order execution switches
+
+The non-secret Worker variables are maintained in `wrangler.toml`:
+
+- `ENABLE_CUSTOMER_ORDER_PLACEMENT = "true"`
+- `ENABLE_CUSTOMER_ORDER_MATCHING = "true"`
+
+A deployment applies these values to the existing `bibyt-admin-api` Worker. Do not put secrets in `wrangler.toml`. The Firestore `platformSettings/tradeControls` document must still have `enabled: true`; customer-specific `userTradeControls/{uid}` records with `tradingEnabled: false` continue to block that account. The order engine matches only against other BIBYT customers and uses actual resting customer limit prices.
+
 ## Deploying to the existing Worker
 
 From this directory, deploy to the existing Worker name:
