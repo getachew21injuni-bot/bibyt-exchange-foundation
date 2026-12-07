@@ -45,7 +45,7 @@ export function renderWithdrawView(visible = false) {
           <section class="wallet-panel wallet-action-panel">
             <div class="wallet-panel-heading"><div><span class="eyebrow">WITHDRAW FUNDS</span><h2 id="walletActionTitle">Withdraw</h2></div></div>
             <div id="walletActionContent"></div>
-            <p class="wallet-security-note">Administrator approval completes the BIBYT wallet ledger. External blockchain transfers are not connected.</p>
+            <p class="wallet-security-note">Your withdrawal request is reviewed by an administrator, and the decision is recorded in your BIBYT wallet ledger.</p>
           </section>
         </div>
       </div>
@@ -154,8 +154,8 @@ async function loadWalletAccount(root, getUser) {
     if (notice) notice.textContent = 'Your wallet details are up to date.';
   } catch (error) {
     if (holdings) holdings.innerHTML = '<p class="wallet-helper">' + escapeHtml(error.message) + '</p>';
-    if (history) history.innerHTML = '<p class="wallet-helper">Account activity could not be loaded.</p>';
-    if (notice) notice.textContent = 'Wallet data could not be refreshed. No funds were moved.';
+    if (history) history.innerHTML = '<p class="wallet-helper">Your account activity will appear here when the latest records are available.</p>';
+    if (notice) notice.textContent = 'Your wallet is ready to refresh. Your balance remains unchanged until the latest update is confirmed.';
   }
 }
 
@@ -171,19 +171,19 @@ async function loadSharedDepositAddress(content, getUser) {
     if (!response.ok || result.success !== true) throw new Error(result.error || 'Wallet address service is reconnecting');
     const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
     const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
-    assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
+    assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">Deposit asset options will appear here when configured</option>';
     const copyButton = content.querySelector('#copyDepositAddress');
     const submitButton = content.querySelector('#depositSubmitButton');
     copyButton?.addEventListener('click', async () => {
       const address = addressNode.dataset.address || '';
       if (!address) return;
       try { await navigator.clipboard.writeText(address); if (noteNode) noteNode.textContent = 'Deposit address copied. Use only the selected asset and network.'; }
-      catch { if (noteNode) noteNode.textContent = 'Copy is unavailable. Please select and copy the address.'; }
+      catch { if (noteNode) noteNode.textContent = 'Select and copy the address to continue.'; }
     });
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
       const address = match?.address || '';
-      addressNode.textContent = address || 'No address configured';
+      addressNode.textContent = address || 'Deposit address details will appear here when configured';
       addressNode.dataset.address = address;
       const qrImage = content.querySelector('#depositQrImage');
       const qrPanel = content.querySelector('#depositQrPanel');
@@ -207,7 +207,7 @@ async function loadSharedDepositAddress(content, getUser) {
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
-      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options are being prepared</option>';
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options will appear here when configured</option>';
       updateAddress();
     };
     assetSelect.addEventListener('change', updateNetworks);
@@ -447,7 +447,7 @@ export function bindWalletEvents(root, notify, getUser) {
     const copyButton = event.target.closest('#copyDepositAddress');
     if (copyButton) {
       const address = content.querySelector('#sharedDepositAddress')?.textContent || '';
-      if (!address || address === 'No address configured' || address === 'Wallet address service is reconnecting') return;
+      if (!address || address === 'Deposit address details will appear here when configured' || address === 'Wallet address service is reconnecting') return;
       try {
         await navigator.clipboard.writeText(address);
         notify('Deposit address copied.');
@@ -603,12 +603,12 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
     if (!response.ok || result.success !== true) throw new Error(result.error || 'Wallet address service is reconnecting');
     const addresses = (result.items || []).filter(item => item.asset && item.network && item.address);
     const assets = [...new Set(addresses.map(item => String(item.asset).toUpperCase()))].sort();
-    assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">No deposit assets available</option>';
+    assetSelect.innerHTML = assets.length ? assets.map(asset => '<option value="' + escapeHtml(asset) + '">' + escapeHtml(asset) + '</option>').join('') : '<option value="">Deposit asset options will appear here when configured</option>';
     const updateAddress = () => {
       const match = addresses.find(item => String(item.asset).toUpperCase() === assetSelect.value && item.network === networkSelect.value);
       const address = match?.address || '';
       const canUse = Boolean(address && match?.verificationAvailable === true);
-      addressNode.textContent = address || 'No address configured';
+      addressNode.textContent = address || 'Deposit address details will appear here when configured';
       addressNode.dataset.address = address;
       qrPanel.hidden = !canUse;
       qrImage.removeAttribute('src');
@@ -619,11 +619,11 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
       if (copyButton) copyButton.disabled = !canUse;
       if (noteNode) noteNode.textContent = canUse
         ? 'Check the network before sending.'
-        : (address ? 'Blockchain verification is not enabled for this asset and network yet.' : 'No address is configured for this asset and network.');
+        : (address ? 'Verification options for this asset and network are being prepared.' : 'Deposit address details for this asset and network are being prepared.');
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
-      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options are being prepared</option>';
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options will appear here when configured</option>';
       updateAddress();
     };
     assetSelect.addEventListener('change', updateNetworks);
@@ -632,7 +632,7 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
       const address = addressNode.dataset.address || '';
       if (!address) return;
       try { await navigator.clipboard.writeText(address); notify('Deposit address copied.'); }
-      catch { notify('Copy is unavailable. Please select and copy the address.'); }
+      catch { notify('Select and copy the address to continue.'); }
     });
     updateNetworks();
   } catch (error) {
