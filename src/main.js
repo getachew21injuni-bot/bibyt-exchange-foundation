@@ -173,7 +173,7 @@ function renderTradeOrderPanel(current,price){
  if(state.tradeStage==="result"&&state.tradeResult){
   const r=state.tradeResult,won=String(r.type||"").endsWith("_win")||r.result==="win",lost=String(r.type||"").endsWith("_loss")||r.result==="loss";
   const pnl=Number(r.signedAmount??r.pnlUSDT??0),resultClass=won?"bibyt-result-win":lost?"bibyt-result-loss":"bibyt-result-even";
-  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">TRADE RESULT</span><span class="bibyt-plan-status">${won?"COMPLETED":lost?"COMPLETED":"SETTLED"}</span></div><div class="bibyt-result-banner ${resultClass}"><strong>${won?"SUCCESSFULLY WON":lost?"TRADE COMPLETED":"TRADE SETTLED"}</strong><span>${pnl>0?"+":pnl<0?"−":""}${money(Math.abs(pnl))} USDT</span></div><div class="bibyt-review-grid"><div><span>Market</span><strong>${escapeHtml(r.market||((r.asset||"")+"/USDT"))}</strong></div><div><span>Trade amount</span><strong>${money(r.investmentAmount||r.amount||0)} USDT</strong></div><div><span>Entry price</span><strong>${money(r.entryPrice||0,priceDigits(Number(r.entryPrice||0)))}</strong></div><div><span>Exit price</span><strong>${money(r.exitPrice||0,priceDigits(Number(r.exitPrice||0)))}</strong></div><div class="bibyt-review-total"><span>Wallet balance after settlement</span><strong>${money(r.balanceAfter??0)} USDT</strong></div></div><button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade</button></aside>`;
+  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">TRADE RESULT</span><span class="bibyt-plan-status">${won?"COMPLETED":lost?"COMPLETED":"SETTLED"}</span></div><div class="bibyt-result-banner ${resultClass}"><strong>${won?"SUCCESSFULLY WON":lost?"TRADE LOST":"TRADE SETTLED"}</strong><span>${pnl>0?"+":pnl<0?"−":""}${money(Math.abs(pnl))} USDT</span></div><div class="bibyt-review-grid"><div><span>Market</span><strong>${escapeHtml(r.market||((r.asset||"")+"/USDT"))}</strong></div><div><span>Trade amount</span><strong>${money(r.investmentAmount||r.amount||0)} USDT</strong></div><div><span>Entry price</span><strong>${money(r.entryPrice||0,priceDigits(Number(r.entryPrice||0)))}</strong></div><div><span>Exit price</span><strong>${money(r.exitPrice||0,priceDigits(Number(r.exitPrice||0)))}</strong></div><div class="bibyt-review-total"><span>Wallet balance after settlement</span><strong>${money(r.balanceAfter??0)} USDT</strong></div></div><button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade</button></aside>`;
  }
  if(state.tradeStage==="confirm"&&state.pendingTrade){
   const p=state.pendingTrade;
@@ -213,6 +213,7 @@ async function loadQuickTrades(renderAfter=true) {
   state.activeTrade=(result.activeTrades||[])[0]||null;
   const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation"));
   state.tradeResult=state.activeTrade?null:recent||null;
+  state.tradeAvailableUSDT=result.availableUSDT??state.tradeAvailableUSDT??null;
   state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":"choose");
   const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   if(renderAfter||previousKey!==nextKey)render();
@@ -226,7 +227,7 @@ async function startQuickTrade() {
  if(button){button.disabled=true;button.textContent="Starting trade…";}
  try {
   const result=await quickTradeApi("/wallet/quick-trades",{method:"POST",body:JSON.stringify({asset:p.base,side:p.side,amount:p.amount})});
-  state.activeTrade=result.trade;state.tradeResult=null;state.pendingTrade=null;state.tradeStage="active";render();
+  state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.pendingTrade=null;state.tradeStage="active";render();
   showToast("Your trade has started.");
  } catch(error) { showToast(error.message||"The trade could not be started."); if(button){button.disabled=false;button.textContent="Confirm trade";} }
 }
