@@ -134,12 +134,12 @@ async function loadWalletAccount(root, getUser, getMarkets) {
     const overviewLabel = root.querySelector('.wallet-overview .eyebrow');
     if (overviewLabel) overviewLabel.textContent = 'TOTAL PORTFOLIO VALUE · USDT';
     const overviewNote = root.querySelector('.wallet-overview p');
-    if (overviewNote) overviewNote.textContent = hasUnpriced ? 'USDT equivalent · Some asset prices are updating' : 'Estimated value of all available assets in USDT';
+    if (overviewNote) overviewNote.textContent = 'Estimated value of your available assets in USDT';
     if (holdings) {
       root.querySelector('#walletAssetCount').textContent = wallets.length + ' assets';
       holdings.innerHTML = holdingsValues.length ? holdingsValues.map(item => {
         const quantity = money(item.available);
-        const usdtValue = item.value === null ? 'Price updating' : '≈ ' + money(item.value) + ' USDT';
+        const usdtValue = item.value === null ? '— USDT' : '≈ ' + money(item.value) + ' USDT';
         return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(item.asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(item.asset) + '</strong><small>' + quantity + ' ' + escapeHtml(item.asset) + ' available</small></span><strong>' + usdtValue + '</strong></div>';
       }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Your asset holdings will appear here.</small></div>';
     }
