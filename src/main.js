@@ -736,6 +736,18 @@ function bindBrowserWatchlist(root){
  }));
 }
 function refreshMarketView(){const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('selected',b.dataset.filter===state.marketFilter))}
+function refreshMarketDisplays(){
+ refreshMarketView();
+ renderHotCoins();
+ const cards=document.querySelector('#page-home .asset-card-grid');
+ if(cards){const featuredCards=featured.map(f=>state.markets.find(m=>m.base===f.base)).filter(Boolean);cards.innerHTML=featuredCards.length?featuredCards.slice(0,4).map(assetCard).join(''):'<div class="loading-card">Connecting to public market data…</div>';}
+ const browser=document.querySelector('#browserCoinRows');
+ if(browser){browser.innerHTML=browserCoinList();bindChartRows(browser);bindBrowserWatchlist(browser);}
+ const tradePrice=document.querySelector('#page-trade .trade-marketbar strong');
+ const selected=getAsset(state.selectedAsset);
+ if(tradePrice)tradePrice.textContent=selected?.price?(selected.quote||'USD')+' '+money(selected.price,selected.price<1?5:2):'Price loading';
+ document.querySelectorAll('.market-live-status').forEach(node=>{const label=node.querySelector('span:last-child');if(label)label.textContent=statusText();});
+}
 async function navigate(page){if(!navItems.some(n=>n.id===page)&&!['profile','deposit','withdraw'].includes(page))return;if(['trade','wallet','profile','deposit','withdraw'].includes(page)&&!state.user){openAuth('login');showToast('Please log in to access this private function.');return}if(state.user&&!state.isAdmin&&!state.kycSubmitted&&page!=='profile'){state.page='profile';state.mobileMenu=false;history.pushState({page:'profile'},'','#profile');render();showToast('Continue with identity verification to access your account workspace.');return}if(page==='admin'){if(!state.user){showToast('Please log in with your administrator account.');return}try{await verifyAdminWithWorker(state.user);state.isAdmin=true}catch(error){state.isAdmin=false;showToast(error.message||'Administrator access could not be verified.');render();return}}state.page=page;state.mobileMenu=false;history.pushState({page},'',`#${page}`);render();window.scrollTo({top:0,behavior:'smooth'})}
 async function verifyAdminWithWorker(user){const token=await user.getIdToken(true);const response=await fetch(ADMIN_API_URL+'/admin/me',{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store'});let result={};try{result=await response.json()}catch{}if(!response.ok||result.success!==true||result.admin!==true||result.uid!==user.uid){if(response.status===401||response.status===403)throw new Error(result.error||'Administrator access denied. Check the enabled admins document.');throw new Error(result.error||'BIBYT Admin security service is temporarily unavailable.')}if(result.claimUpdated)await user.getIdToken(true);return result}
 async function performLogout(){try{await logoutUser();state.user=null;state.isAdmin=false;state.homeAction='';state.page='home';state.mobileMenu=false;history.replaceState({page:'home'},'',location.pathname);render();showToast('You have securely signed out.')}catch(e){showToast('Logout could not be completed. Please try again.')}}
@@ -871,7 +883,7 @@ async function loadMarkets(){
   }catch(error){console.warn('BIBYT gold reference feed unavailable:',error)}
   state.markets=[...crypto,...gold];state.marketStatus=state.markets.length?'ready':'error';state.lastUpdated=new Date();
  }catch(error){state.marketStatus='error';console.warn('BIBYT market refresh failed:',error)}
- if(!['wallet','deposit','withdraw','admin','profile','notifications','trade'].includes(state.page))safeRender();
+ refreshMarketDisplays();
 }
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Log in or create an account to access this function.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}});
 window.addEventListener('popstate',()=>{const p=location.hash.slice(1)||'home';if(state.user&&!state.isAdmin&&!state.kycSubmitted&&p!=='profile'){state.page='profile';history.replaceState({page:'profile'},'',location.pathname+'#profile');render();showToast('Continue with identity verification to access your account workspace.');return}if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Private functions are locked until you log in.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}else{state.page='home';render()}});
