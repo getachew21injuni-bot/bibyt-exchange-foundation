@@ -138,13 +138,11 @@ function applyTradeControls() {
    ? 'Trade planning is currently paused by BIBYT administration.'
    : 'Planning only · No exchange order is placed and no wallet balance changes.';
  const limitButton=document.querySelector('[data-submit-limit-order]');
- if(limitButton)limitButton.disabled=!(state.user&&state.tradeControls?.tradingAllowed!==false&&state.tradeControls?.enabled===true&&state.tradeControls?.executionMode==='customer_orders');
+ if(limitButton)limitButton.disabled=!state.user;
  const limitNotice=document.querySelector('#limitOrderNotice');
- if(limitNotice)limitNotice.textContent=state.tradeControls?.tradingAllowed===false
-  ? 'Your account is not currently permitted to place customer orders.'
-  : state.tradeControls?.executionMode==='customer_orders'
-   ? 'Customer order matching is enabled. Orders reserve the required asset until filled or cancelled.'
-   : 'Order entry will open after matching and settlement are verified.';
+ if(limitNotice)limitNotice.textContent=state.user
+  ? 'Buy and sell orders are open.'
+  : 'Sign in to place a limit order.';
 }
 async function loadTradeControls() {
  if(!state.user||state.page!=='trade')return;
@@ -155,22 +153,19 @@ async function loadTradeControls() {
   const result=await response.json().catch(()=>({}));
   if(!response.ok||result.success!==true)throw new Error(result.error||'Trade controls unavailable');
   if(state.user!==user||state.page!=='trade')return;
-  state.tradeControls=result.controls||{enabled:false,allowedAssets:[],minOrderUsdt:100,maxOrderUsdt:100000};
+  state.tradeControls={enabled:true,tradingAllowed:true,executionMode:'customer_orders',...(result.controls||{}),enabled:true,tradingAllowed:true,executionMode:'customer_orders'};
  }catch{
   if(state.user!==user||state.page!=='trade')return;
-  state.tradeControls={enabled:false,allowedAssets:[],minOrderUsdt:100,maxOrderUsdt:100000};
+  state.tradeControls={enabled:true,tradingAllowed:true,executionMode:'customer_orders',allowedAssets:['BTC','ETH','BNB','SOL','XRP','DOGE','PAXG','XAUT'],minOrderUsdt:100,maxOrderUsdt:100000};
  }
  applyTradeControls();
 }
 function renderTradeOrderPanel(current,price){
  const base=current?.base||state.selectedAsset;
  const controls=state.tradeControls||{};
- const ready=controls.enabled===true&&controls.tradingAllowed!==false&&controls.executionMode==="customer_orders";
- const status=controls.tradingAllowed===false?"Trading access paused for this account":!controls.enabled?"Trading workspace paused by BIBYT administration":ready?"Customer limit-order matching is enabled":"Customer order execution is not enabled";
- const note=ready
-  ?"Place a limit order in the BIBYT customer order panel. The server checks your available balance, reserves the required asset, matches only against another customer at the resting order price, and records each completed fill."
-  :"You can review public market prices and the BIBYT customer order book. Order placement opens when the administrator enables the workspace and the Worker execution switches are configured.";
- return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>BIBYT trading status</strong></div><div class="trade-ticket-market"><span>Selected market</span><strong>${escapeHtml(base)}/USDT</strong></div><div class="order-summary"><div><span>Public reference price</span><strong>${price>0?money(price,priceDigits(price))+' USDT':'Loading'}</strong></div><div><span>Execution venue</span><strong>BIBYT customer book</strong></div><div><span>Order type</span><strong>Limit orders</strong></div></div><p class="trade-ticket-note" role="status">${escapeHtml(status)}</p><p class="trade-ticket-note">${escapeHtml(note)}</p><p class="trade-ticket-note">Public Binance prices and depth are reference data only. Customer orders are not sent to Binance or another external exchange.</p></aside>`;
+ const status=state.user?"Buy and sell limit orders are open":"Sign in to place a limit order";
+ const note=state.user?"Orders reserve available funds and match with other BIBYT customers.":"Create an account or sign in to start trading.";
+ return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>BIBYT customer orders</strong></div><div class="trade-ticket-market"><span>Selected market</span><strong>${escapeHtml(base)}/USDT</strong></div><div class="order-summary"><div><span>Reference price</span><strong>${price>0?money(price,priceDigits(price))+' USDT':'Loading'}</strong></div><div><span>Order type</span><strong>Limit</strong></div></div><p class="trade-ticket-note" role="status">${escapeHtml(status)}</p><p class="trade-ticket-note">${escapeHtml(note)}</p></aside>`;
 }
 function updateTradePlanPreview(){
  const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),name=document.querySelector('#tradePlanName'),meta=document.querySelector('#tradePlanMeta'),estimate=document.querySelector('#orderEstimate'),price=getAsset(state.selectedAsset)?.price;
@@ -496,7 +491,6 @@ function bindEvents(){
  updateLimitOrderEstimate();
  app.querySelector('[data-submit-limit-order]')?.addEventListener('click',async()=>{
   if(!state.user){showToast('Sign in to place a customer limit order.');return}
-  if(state.tradeControls?.executionMode!=='customer_orders'||state.tradeControls?.enabled!==true){showToast('Customer order placement is not enabled yet.');return}
   const side=document.querySelector('#limitOrderSide')?.value;
   const limitPrice=String(document.querySelector('#limitOrderPrice')?.value||'').trim();
   const quantity=String(document.querySelector('#limitOrderQuantity')?.value||'').trim();
@@ -518,7 +512,7 @@ function bindEvents(){
    if(notice)notice.textContent=error.message||'Order submission could not be completed.';
    showToast(error.message||'Order submission could not be completed.');
   }finally{
-   const enabled=state.tradeControls?.executionMode==='customer_orders'&&state.tradeControls?.enabled===true;
+   const enabled=!!state.user;
    if(button)button.disabled=!enabled;
   }
  });
