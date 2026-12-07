@@ -152,20 +152,20 @@ async function loadWalletAccount(root, getUser, getMarkets) {
       root.querySelector('#walletHistoryCount').textContent = activity.length + ' records';
       history.innerHTML = activity.length ? '<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div>' + activity.map(item => {
         const date = item.createdAt ? new Date(item.createdAt).toLocaleString() : '—';
+        const rawType = String(item.type || item.requestType || 'wallet').toLowerCase();
+        const isCredit = /admin[_ -]?credit|credit/.test(rawType);
+        const isDeposit = /deposit/.test(rawType);
+        const isWithdrawal = /withdraw/.test(rawType);
+        const displayType = isCredit ? 'Received' : isDeposit ? 'Deposit' : isWithdrawal ? 'Withdrawal' : item.type || 'Wallet';
+        const displayStatus = isCredit && item.displayStatus === 'completed' ? 'Received successfully' : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully' : isWithdrawal && item.displayStatus === 'completed' ? 'Successful' : String(item.displayStatus || 'completed').replace(/_/g, ' ');
         const details = [
-          ['Reference', item.id || item.requestId || item.transferId || '—'],
           ['Network', item.network || '—'],
-          ['Recipient address', item.destinationAddress || '—'],
+          ['Destination address', item.destinationAddress || '—'],
           ['Recipient', item.counterpartyEmail || item.recipientEmail || '—'],
-          ['Recipient account', item.counterpartyUid || item.recipientUid || '—'],
-          ['Reviewed', item.reviewedAt ? new Date(item.reviewedAt).toLocaleString() : '—'],
-          ['Admin reviewer', item.reviewedBy || item.createdBy || '—'],
-          ['Admin note', item.adminNote || '—'],
-          ['Processing', /withdraw/i.test(String(item.type || item.requestType || '')) ? (item.status === 'completed' ? 'Approved and completed in the BIBYT internal wallet ledger.' : 'Pending administrator review; available funds are reserved.') : /deposit/i.test(String(item.type || item.requestType || '')) ? 'Deposit credit follows independent payment verification and administrator approval.' : 'Shown when the transaction type supports processing details.'],
-          ['Execution', item.settlementType === 'internal_ledger' ? 'Administrator-approved internal ledger completion · no external blockchain transfer' : item.simulationOnly ? 'Legacy internal simulation · no blockchain transfer' : 'Internal account record']
+          ['Status', isCredit && item.displayStatus === 'completed' ? 'Received successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : displayStatus]
         ];
         const detailMarkup = details.filter(([,value]) => value !== '—').map(([label,value]) => '<div><small>' + escapeHtml(label) + '</small><strong>' + escapeHtml(value) + '</strong></div>').join('');
-        return '<div class="wallet-history-row"><span>' + escapeHtml(item.type || 'wallet') + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(item.type === 'withdrawal' && item.displayStatus === 'completed' ? 'Successful · Approved' : item.displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
+        return '<div class="wallet-history-row"><span>' + escapeHtml(displayType) + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
       }).join('') : '<div class="wallet-history-empty">Your transaction history will appear here.</div>';
     }
     if (notice) notice.textContent = 'Your wallet details are up to date.';
