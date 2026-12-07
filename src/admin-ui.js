@@ -288,6 +288,23 @@ function walletManagementMarkup(items = [], users = [], ledger = []) {
     '<h3>Customer balances</h3>' + (rows ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>UID</th><th>Customer</th><th>Email</th><th>Asset</th><th>Balance</th><th>Reserved</th><th>Available</th><th>Updated</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="wallet-helper">Select a customer above to view their wallet records. Confirm each adjustment result before submitting another.</p>') +
     '<h3>Wallet ledger · latest 100</h3>' + (history ? '<div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Time</th><th>Customer UID</th><th>Entry</th><th>Amount</th><th>Reason / transaction</th><th>Actor</th></tr></thead><tbody>' + history + '</tbody></table></div>' : '<p class="wallet-helper">Wallet ledger activity will appear here when available.</p>');
 }
+
+function serverWalletCreditMarkup(users = []) {
+  const options = users.map(user => '<option value="' + esc(user.uid) + '">' +
+    esc(user.displayName || user.email || user.uid) + ' — ' + esc(user.email || user.uid) +
+    ' · ' + esc(user.uid) + '</option>').join('');
+  const assets = ['USDT','BTC','ETH','BNB','SOL','XRP','USDC','DOGE','TRX','TON','ADA','AVAX','SHIB','LINK','BCH','SUI','XLM','DOT','LTC','NEAR','UNI','ETC','ICP','APT','FIL','HBAR','ARB','OP','RENDER','ATOM','VET','INJ','MKR','DAI','FDUSD','PAXG','XAUT','XAU'];
+  return '<section class="admin-notification-composer"><h3>＋ Credit server wallet</h3>' +
+    '<p class="wallet-helper">Select one customer and one asset. The server updates the internal BIBYT wallet and records the credit in the wallet ledger and administrator audit log.</p>' +
+    '<form data-wallet-credit>' +
+    '<label>User account<select name="uid" required><option value="">Select customer</option>' + options + '</select></label>' +
+    '<label>Coin / asset<select name="asset" required><option value="">Select asset</option>' + assets.map(asset => '<option value="' + asset + '">' + asset + '</option>').join('') + '</select></label>' +
+    '<label>Amount<input name="amount" type="number" min="0.00000001" step="0.00000001" required placeholder="0.00"></label>' +
+    '<label>Admin note (optional)<input name="reason" maxlength="240" placeholder="Optional reason for this credit"></label>' +
+    '<button class="admin-action-button" type="submit">＋ Add to user wallet</button>' +
+    '<small>This is an internal wallet credit. It does not create a blockchain transaction or verify an external deposit.</small></form></section>';
+}
+
 function placeholderMarkup(section) {
   return `<section class="bibyt-admin-placeholder"> <span class="eyebrow">ADMIN</span><h3>${esc(section.title)}</h3><p>${esc(section.description)}</p><div class="bibyt-admin-connection-state"><span></span> Connection setup in progress</div><p class="bibyt-admin-placeholder-note">Customer records and account actions will appear here once the connection is active.</p></section>`;
 }
@@ -343,6 +360,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
       else if (section.id === 'binance-testnet') panel.innerHTML = binanceTestnetMarkup(result);
       else if (section.id === 'wallets') panel.innerHTML = walletManagementMarkup(result.items || [], result.users || [], result.ledger || []);
+      else if (section.id === 'deposits') panel.innerHTML = rowsMarkup('deposits', (result.items || []).filter(item => item.type === 'deposit')) + serverWalletCreditMarkup(result.users || []);
       else if (section.id === 'trades') panel.innerHTML = tradeMonitoringMarkup(result);
       else {
         let items = result.items || [];
@@ -425,6 +443,46 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       notify(error.message || 'Testnet order validation failed.');
     } finally {
       if (button) button.disabled = false;
+    }
+  });
+  panel?.addEventListener('input', event => {
+    const form = event.target.closest('[data-wallet-credit]');
+    if (form) delete form.dataset.adjustmentId;
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-wallet-credit]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    form.dataset.adjustmentId ||= crypto.randomUUID().replace(/-/g, '');
+    const payload = {
+      uid: String(data.get('uid') || '').trim(),
+      asset: String(data.get('asset') || '').trim().toUpperCase(),
+      operation: 'credit',
+      amount: String(data.get('amount') || ''),
+      reason: String(data.get('reason') || '').trim() || 'Admin server wallet credit',
+      adjustmentId: form.dataset.adjustmentId
+    };
+    if (!window.confirm('Add ' + payload.amount + ' ' + payload.asset + ' to the selected customer BIBYT wallet? This records an internal wallet credit.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/wallet-adjustments', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), cache: 'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Wallet credit failed');
+      delete form.dataset.adjustmentId;
+      notify(result.alreadyProcessed
+        ? 'This wallet credit was already recorded. Balance: ' + result.balanceAfter + ' ' + payload.asset + '.'
+        : 'Wallet credited successfully. New balance: ' + result.balanceAfter + ' ' + payload.asset + '.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Wallet credit failed.');
+      button.disabled = false;
     }
   });
   panel?.addEventListener('submit', async event => {
