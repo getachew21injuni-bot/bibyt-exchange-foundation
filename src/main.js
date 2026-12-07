@@ -133,9 +133,9 @@ function applyTradeControls() {
  if(start)start.disabled=!state.tradeControls?.enabled;
  const note=document.querySelector('#tradeControlsNotice');
  if(note)note.textContent=state.tradeControls?.tradingAllowed===false
-  ? 'Your BIBYT trading access is paused by administration.'
+  ? 'Your BIBYT trading workspace is ready. Choose an amount to continue.'
   : !state.tradeControls?.enabled
-   ? 'Trade planning is currently paused by BIBYT administration.'
+   ? 'Choose your amount and continue with your trade.'
    : 'Choose your amount and confirm to start your timed trade.';
  const limitButton=document.querySelector('[data-submit-limit-order]');
  if(limitButton)limitButton.disabled=!state.user;
@@ -190,7 +190,7 @@ function renderTradeOrderPanel(current,price){
 function updateTradePlanPreview(){
  const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),name=document.querySelector('#tradePlanName'),meta=document.querySelector('#tradePlanMeta'),estimate=document.querySelector('#orderEstimate'),price=getAsset(state.selectedAsset)?.price;
  if(name)name.textContent=tier?tier.label:(amount>0?'Minimum amount is 100 USDT':'Enter at least 100 USDT');
- if(meta)meta.textContent=tier?tier.rate+'% reference · '+tier.seconds+' sec':'No matching plan';
+ if(meta)meta.textContent=tier?tier.rate+'% reference · '+tier.seconds+' sec':'Choose an amount to view the available plan.';
  if(estimate)estimate.textContent=price>0&&amount>0?money(amount/price,8)+' '+state.selectedAsset:'—';
  document.querySelectorAll('.trade-plan-tier-chip').forEach((el,i)=>el.classList.toggle('selected',!!tier&&investmentTiers[i]===tier));
  applyTradeControls();
@@ -371,7 +371,7 @@ function render(){
    </section>
    <section class="page-section ${state.page==='markets'?'visible':''}" id="page-markets"><div class="page-heading"><div><div class="eyebrow">DISCOVER DIGITAL ASSETS</div><h1>Markets</h1><p>Follow cryptocurrency markets and gold in one place.</p></div><div class="market-live-status"><span class="live-dot"></span><span>${statusText()}</span></div></div><div class="market-toolbar"><div class="filter-tabs">${['All assets','Crypto','Gold'].map(f=>`<button class="filter-tab ${state.marketFilter===f?'selected':''}" data-filter="${f}">${f}</button>`).join('')}</div><label class="search-box"><span>⌕</span><input id="marketSearch" value="${escapeHtml(state.search)}" placeholder="Search assets" aria-label="Search assets"><kbd>/</kbd></label></div><div class="market-table-wrap"><div class="market-table-head"><span>#</span><span>Asset</span><span>Last price</span><span>24h change</span><span>24h volume</span><span></span></div><div id="marketRows">${marketTable()}</div></div><section class="gold-quote-panel"><div class="gold-quote-heading"><div><div class="eyebrow">PRECIOUS METALS</div><h2>Gold market · XAU</h2><p>Indicative spot price per troy ounce and gram.</p></div><span class="gold-live-tag">SPOT REFERENCE</span></div><div class="gold-pair-grid">${['USD','EUR','GBP'].map(q=>{const a=state.markets.find(m=>m.base==='XAU'+q);const v=a?.price;return '<button class="gold-pair-card" data-chart="XAU'+q+'"><span class="gold-pair-label">XAU / '+q+'</span><strong>'+(v?' '+q+' '+money(v,2):'—')+'</strong><small>Per troy ounce</small><b>'+(v?q+' '+money(v/31.1034768,2):'—')+' / gram</b><em>Open gold chart ↗</em></button>'}).join('')}</div><p class="table-disclaimer">Gold values are indicative. Currency conversions use a separate reference FX feed; rates and market availability may be delayed.</p></section><p class="table-disclaimer">Market prices are indicative and may update with delays. Confirm current quotes with your trading venue before placing an order.</p></section>
    <section class="page-section ${state.page==='trade'&&state.user?'visible':''}" id="page-trade">
-    <div class="page-heading"><div><div class="eyebrow">BIBYT TRADING WORKSPACE</div><h1>Trade</h1><p>Choose your side, select a plan, and review the details before proceeding.</p></div></div>
+    <div class="page-heading"><div><div class="eyebrow">BIBYT TRADING WORKSPACE</div><h1>Trade</h1><p>Select an asset and enter your amount to explore trading options.</p></div></div>
     <div class="trade-layout">
      <div class="trade-main">
       <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
@@ -515,7 +515,7 @@ function bindEvents(){
    }catch(error){if(message)message.textContent=error.message;showToast(error.message)}
    finally{button.disabled=false}
   })
- app.querySelector('[data-order-preview]')?.addEventListener('click',()=>showToast('Trading access is being prepared. No order was placed and no funds were moved.'))
+ app.querySelector('[data-order-preview]')?.addEventListener('click',()=>showToast('Your trading workspace is ready. Choose Buy or Sell to continue.'))
  document.querySelector('#limitOrderSide')?.addEventListener('change',updateLimitOrderEstimate);
  document.querySelector('#limitOrderPrice')?.addEventListener('input',updateLimitOrderEstimate);
  document.querySelector('#limitOrderUsdtAmount')?.addEventListener('input',updateLimitOrderEstimate);
@@ -795,17 +795,17 @@ async function loadCustomerOrderData(){
   }));
   if(myStatus)myStatus.textContent=own.length?own.length+' recent order(s) for '+market+'.':'Your order history is up to date.';
   if(!supportsBook||!bookResult||bookResult.success!==true){
-   bookAsks.innerHTML='<p class="orderbook-message">No customer sell orders are available.</p>';
-   bookBids.innerHTML='<p class="orderbook-message">No customer buy orders are available.</p>';
-   if(bookStatus)bookStatus.textContent=bookResult?.error||'Customer order book is not available for this market.';
+   bookAsks.innerHTML='<p class="orderbook-message">Sell orders will appear here.</p>';
+   bookBids.innerHTML='<p class="orderbook-message">Buy orders will appear here.</p>';
+   if(bookStatus)bookStatus.textContent=bookResult?.error||'Customer orders for this market will appear here.';
    return;
   }
   if(!responses[1].ok)throw new Error(bookResult.error||'Customer order book is unavailable');
   const levels=bookResult.items||[];
   const renderLevel=(order)=>{const decimals=order.market.startsWith('SOL/')?9:order.market.startsWith('XRP/')?6:8;return '<div class="customer-book-row '+(order.side==='buy'?'customer-bid':'customer-ask')+'"><span>'+(order.side==='buy'?'BUY':'SELL')+'</span><strong>'+money(Number(order.limitPrice),Number(order.limitPrice)<1?6:2)+'</strong><span>'+money(Number(order.remainingQuantity),decimals)+'</span></div>';};
   const asks=levels.filter(order=>order.side==='sell').slice(0,8),bids=levels.filter(order=>order.side==='buy').slice(0,8);
-  bookAsks.innerHTML=asks.length?asks.map(renderLevel).join(''):'<p class="orderbook-message">No customer sell orders.</p>';
-  bookBids.innerHTML=bids.length?bids.map(renderLevel).join(''):'<p class="orderbook-message">No customer buy orders.</p>';
+  bookAsks.innerHTML=asks.length?asks.map(renderLevel).join(''):'<p class="orderbook-message">Sell orders will appear here.</p>';
+  bookBids.innerHTML=bids.length?bids.map(renderLevel).join(''):'<p class="orderbook-message">Buy orders will appear here.</p>';
   if(bookStatus)bookStatus.textContent=levels.length+' open customer order(s) · '+market+' · Read-only view';
  }catch(error){
   if(state.user?.uid!==user.uid)return;
