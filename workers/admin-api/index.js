@@ -2259,7 +2259,9 @@ async function handleAdmin(request, env, url, admin) {
         };
         const writes = [
           updateFirestoreWrite("walletRequests", id, requestUpdate, current._updateTime),
-          updateFirestoreWrite("wallets", walletId, walletUpdate, wallet?._updateTime),
+          wallet
+            ? updateFirestoreWrite("wallets", walletId, walletUpdate, wallet._updateTime)
+            : createFirestoreWrite("wallets", walletId, walletUpdate),
           createFirestoreWrite("walletLedger", id, ledger),
           createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
             actorUid: admin.uid, action: "wallet_request.deposit_approved",
