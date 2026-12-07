@@ -132,7 +132,7 @@ async function loadWalletAccount(root, getUser, getMarkets) {
     root.dataset.walletBalanceRaw = money(totalUsdt);
     if (total) total.innerHTML = '<span id="walletBalanceValue">' + (root.dataset.balanceHidden === 'true' ? '••••••' : root.dataset.walletBalanceRaw) + '</span> <small>USDT</small>';
     const overviewLabel = root.querySelector('.wallet-overview .eyebrow');
-    if (overviewLabel) overviewLabel.textContent = 'PORTFOLIO VALUE';
+    if (overviewLabel) overviewLabel.textContent = 'TOTAL PORTFOLIO VALUE · USDT';
     const overviewNote = root.querySelector('.wallet-overview p');
     if (overviewNote) overviewNote.remove();
     if (holdings) {
