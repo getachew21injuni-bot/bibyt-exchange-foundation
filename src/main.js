@@ -214,7 +214,7 @@ async function loadQuickTrades(renderAfter=true) {
   const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation"));
   state.tradeResult=state.activeTrade?null:recent||null;
   state.tradeAvailableUSDT=result.availableUSDT??state.tradeAvailableUSDT??null;
-  state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":"choose");
+  state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":state.tradeStage);
   const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage,state.tradeAvailableUSDT??""].join("|");
   if(renderAfter||previousKey!==nextKey)safeRender();
  } catch(error) { showToast(error.message||"Your trade status could not be refreshed."); }
