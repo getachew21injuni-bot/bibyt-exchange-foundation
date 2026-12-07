@@ -671,7 +671,7 @@ async function handleQuickTrade(request, env, url, claims) {
     return {
       success: true,
       activeTrades: active.filter(t => t.status === "active").sort((a,b) => String(a.expiresAt).localeCompare(String(b.expiresAt))),
-      recentTrades: recent.filter(t => String(t.type || "").startsWith("quick_trade_")).sort((a,b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || ""))).slice(0,30)
+      recentTrades: recent.filter(t => String(t.type || "").startsWith("quick_trade_") && t.status === "completed").sort((a,b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || ""))).slice(0,30)
     };
   }
   const error = new Error("Timed trade endpoint not found."); error.status = 404; throw error;
