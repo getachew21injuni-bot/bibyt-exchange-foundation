@@ -247,7 +247,8 @@ async function commitFirestoreWrites(env, writes) {
   });
 }
 const firestoreDocumentName = (collection, id) =>
-  FIRESTORE_ROOT + "/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id);
+  "projects/" + PROJECT_ID + "/databases/(default)/documents/" +
+  encodeURIComponent(collection) + "/" + encodeURIComponent(id);
 const createFirestoreWrite = (collection, id, data) => ({
   update: { name: firestoreDocumentName(collection, id), fields: toFsFields(data) },
   currentDocument: { exists: false }
