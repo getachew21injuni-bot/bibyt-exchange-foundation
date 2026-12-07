@@ -13,3 +13,5 @@ bucket_name = "bibyt-kyc-private"
 
 [triggers]
 crons = ["* * * * *"]
+
+# Timed-trade settlement runs on the Worker scheduled trigger.
