@@ -97,7 +97,11 @@ function tradeControlsMarkup(data = {}) {
   const users = Array.isArray(data.users) ? data.users : [];
   const saved = Array.isArray(data.userControls) ? data.userControls : [];
   const state = (value, label) => `<div class="admin-trade-status-item"><span>${label}</span><strong class="${value ? 'is-ready' : 'is-off'}">${value ? 'Enabled' : 'Off'}</strong></div>`;
-  const userOptions = users.map(user => `<option value="${esc(user.uid)}">${esc(user.displayName || user.email || user.uid)} · ${esc(user.uid)}</option>`).join('');
+  const userOptions = users.map(user => {
+    const control = saved.find(item => item.uid === user.uid);
+    const tradingEnabled = !control || control.tradingEnabled !== false;
+    return `<option value="${esc(user.uid)}" data-trading-enabled="${tradingEnabled ? 'true' : 'false'}">${esc(user.displayName || user.email || user.uid)} · ${esc(user.uid)}${tradingEnabled ? '' : ' · Trading blocked'}</option>`;
+  }).join('');
   const savedRows = saved.map(item => `<tr><td>${esc(item.displayName || item.email || item.uid)}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.tradingEnabled === false ? 'Blocked' : 'Allowed')}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Trade control center</h3><p>Configure customer limit-order access, order sizes and supported markets.</p></div><span class="admin-trade-mode ${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'CUSTOMER ORDER MODE' : 'PLANNING MODE'}</span></div>
@@ -448,6 +452,12 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
         : 'Wallet updated. New balance: ' + result.balanceAfter + ' ' + payload.asset + '.');
       await load();
     } catch (error) { notify(error.message || 'Wallet adjustment failed.'); button.disabled = false; }
+  });
+  panel?.addEventListener('change', event => {
+    const select = event.target.closest('[data-user-trade-control] select[name="uid"]');
+    if (!select) return;
+    const checkbox = select.closest('[data-user-trade-control]')?.querySelector('input[name="tradingEnabled"]');
+    if (checkbox) checkbox.checked = select.selectedOptions[0]?.dataset.tradingEnabled !== 'false';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
