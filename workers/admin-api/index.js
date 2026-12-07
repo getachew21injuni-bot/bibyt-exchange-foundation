@@ -1731,11 +1731,11 @@ async function handleAdmin(request, env, url, admin) {
     return runAdminDependencyCheck(env);
   }
   if (path === "/admin/trades" && request.method === "GET") {
-    const [legacyTrades, activeTrades, tradeLedger, orders, fills, wallets, users, profiles] = await Promise.all([
+    const [legacyTrades, activeTrades, tradeLedger, orders, fills, wallets, users, profiles, walletLedger] = await Promise.all([
       listDocuments(env, "trades", 1000), listDocuments(env, "activeTrades", 1000),
       listDocuments(env, "tradeLedger", 1000), listDocuments(env, "orders", 1000),
       listDocuments(env, "tradeFills", 1000), listDocuments(env, "wallets", 2000),
-      listAuthUsers(env), listDocuments(env, "users", 1000)
+      listAuthUsers(env), listDocuments(env, "users", 1000), listDocuments(env, "walletLedger", 2000)
     ]);
     const userByUid = new Map(users.map(user => [user.uid, user]));
     const profileByUid = new Map(profiles.map(user => [user.id, user]));
@@ -1763,9 +1763,12 @@ async function handleAdmin(request, env, url, admin) {
     });
     const holdings = wallets.filter(item => String(item.asset || item.coin || "").toUpperCase() !== "USDT" && Number(item.balance || 0) > 0)
       .map(item => enrich({ ...item, asset:String(item.asset || item.coin || "").toUpperCase() }));
-    return { success:true, items, customers, holdings,
+    const customerOrders = orders.map(item => enrich(item)).sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    const conversions = walletLedger.filter(item => item.type === "conversion").map(item => enrich(item))
+      .sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    return { success:true, items, customers, holdings, customerOrders, conversions,
       summary:{ users:users.length, activeTrades:active.length, completedQuickTrades:completed.length,
-        customerOrders:orders.length, tradeFills:fills.length, currentCoinHoldings:holdings.length } };
+        customerOrders:orders.length, tradeFills:fills.length, conversions:conversions.length, currentCoinHoldings:holdings.length } };
   }
   if (path === "/admin/trade-ledger" && request.method === "GET") {
     const items = await listDocuments(env, "tradeLedger", 1000);
