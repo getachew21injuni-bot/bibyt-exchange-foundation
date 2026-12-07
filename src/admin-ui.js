@@ -89,46 +89,24 @@ function assetsMarkup(items = []) {
 }
 function tradeControlsMarkup(data = {}) {
   const controls = data.controls || {};
-  const enabled = controls.enabled === true;
-  const placementEnabled = controls.placementEnabled === true;
-  const matchingEnabled = controls.matchingEnabled === true;
-  const executionReady = controls.executionMode === 'customer_orders';
   const assets = Array.isArray(controls.allowedAssets) ? controls.allowedAssets.join(', ') : 'BTC, ETH, BNB, SOL, XRP, DOGE, PAXG, XAUT';
-  const users = Array.isArray(data.users) ? data.users : [];
-  const saved = Array.isArray(data.userControls) ? data.userControls : [];
-  const state = (value, label) => `<div class="admin-trade-status-item"><span>${label}</span><strong class="${value ? 'is-ready' : 'is-off'}">${value ? 'Enabled' : 'Off'}</strong></div>`;
-  const userOptions = users.map(user => {
-    const control = saved.find(item => item.uid === user.uid);
-    const tradingEnabled = !control || control.tradingEnabled !== false;
-    return `<option value="${esc(user.uid)}" data-trading-enabled="${tradingEnabled ? 'true' : 'false'}">${esc(user.displayName || user.email || user.uid)} · ${esc(user.uid)}${tradingEnabled ? '' : ' · Trading blocked'}</option>`;
-  }).join('');
-  const savedRows = saved.map(item => `<tr><td>${esc(item.displayName || item.email || item.uid)}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.tradingEnabled === false ? 'Blocked' : 'Allowed')}</td><td>${date(item.updatedAt)}</td></tr>`).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Trade control center</h3><p>Configure customer limit-order access, order sizes and supported markets.</p></div><span class="admin-trade-mode ${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'CUSTOMER ORDER MODE' : 'PLANNING MODE'}</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Customer order markets</h3><p>Customer buy and sell orders are always open.</p></div><span class="admin-trade-mode is-ready">CUSTOMER ORDERS OPEN</span></div>
     <div class="admin-trade-status-grid">
-      ${state(enabled, 'Customer workspace')}${state(placementEnabled, 'Worker order placement')}${state(matchingEnabled, 'Worker order matching')}
-      <div class="admin-trade-status-item"><span>Effective mode</span><strong class="${executionReady ? 'is-ready' : 'is-planning'}">${executionReady ? 'Customer orders' : 'Planning only'}</strong></div>
+      <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="is-ready">Always enabled</strong></div>
+      <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="is-ready">Always enabled</strong></div>
+      <div class="admin-trade-status-item"><span>Execution venue</span><strong class="is-ready">BIBYT customer book</strong></div>
     </div>
     <form data-trade-controls>
-      <h4>Global settings · applies to all registered customers by default</h4>
-      <label class="admin-trade-toggle"><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Enable the customer order workspace</label>
+      <h4>Order limits and supported markets</h4>
       <div class="admin-trade-limit-grid">
         <label>Minimum order value (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Maximum order value (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
       </div>
       <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required><small>Separate symbols with commas, for example BTC, ETH, SOL, PAXG.</small></label>
-      <button class="admin-action-button" type="submit">Save global trade controls</button>
+      <button class="admin-action-button" type="submit">Save order limits and markets</button>
     </form>
-    <form data-user-trade-control>
-      <h4>Individual customer settings</h4>
-      <label>Select registered customer<select name="uid" required><option value="">Choose a customer</option>${userOptions}</select></label>
-      <label class="admin-trade-toggle"><input type="checkbox" name="tradingEnabled" checked> Customer trading permission</label>
-      <button class="admin-action-button" type="submit">Save customer controls</button>
-      <small>Administrators can pause or restore trading access for an individual customer.</small>
-    </form>
-    <h4>Saved individual settings</h4>
-    <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Customer</th><th>UID</th><th>Access</th><th>Updated</th></tr></thead><tbody>${savedRows || '<tr><td colspan="4">No individual customer access overrides saved.</td></tr>'}</tbody></table></div>
-    <div class="admin-safe-note"><strong>Execution safety</strong><span>Orders are reserved and settled by the BIBYT Worker only when customer workspace access and both Worker switches are enabled. Customer orders match only against other BIBYT customers. No forced wins or losses and no external exchange order submission.</span></div>
+    <p class="admin-safe-note"><strong>Order handling</strong><span>Customers place buy and sell limit orders directly. The BIBYT server reserves available funds and matches orders with other customers.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
