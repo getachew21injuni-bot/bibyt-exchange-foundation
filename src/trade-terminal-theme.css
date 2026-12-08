@@ -223,3 +223,25 @@ html[data-theme=light] #page-trade .investment-tier-row{background:linear-gradie
 .bibyt-result-even{color:#e8c66d;background:rgba(232,198,109,.10);border-color:rgba(232,198,109,.32)}
 .bibyt-active-trade .bibyt-review-grid{margin-top:14px}
 .bibyt-investment-panel .bibyt-review-grid strong{font-variant-numeric:tabular-nums}
+
+/* Refined BIBYT settlement card: clear P&L hierarchy and wallet confirmation. */
+.bibyt-settlement-panel .bibyt-result-banner{position:relative;gap:7px;min-height:142px;margin:14px 0 16px;padding:22px 16px;border-radius:18px;overflow:hidden}
+.bibyt-settlement-panel .bibyt-result-banner:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.09),transparent 68%);pointer-events:none}
+.bibyt-settlement-panel .bibyt-result-kicker{font-size:10px;font-weight:900;letter-spacing:.16em;opacity:.82}
+.bibyt-settlement-panel .bibyt-result-banner strong{font-size:clamp(30px,7vw,40px);line-height:1.08;letter-spacing:-.045em;font-weight:900}
+.bibyt-settlement-panel .bibyt-result-banner strong small{font-size:13px;letter-spacing:.04em}
+.bibyt-settlement-panel .bibyt-result-banner em{font-size:11px;font-style:normal;opacity:.78}
+.bibyt-settlement-summary{display:grid;grid-template-columns:1fr 1fr;gap:1px;overflow:hidden;border:1px solid #343238;border-radius:14px;background:#343238}
+.bibyt-settlement-summary>div{display:flex;min-width:0;flex-direction:column;gap:5px;padding:12px;background:#111216}
+.bibyt-settlement-summary span{color:#999ba4;font-size:10px}
+.bibyt-settlement-summary strong{color:#f1f1f3;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bibyt-settlement-summary .bibyt-settlement-total{grid-column:1/-1;background:linear-gradient(100deg,#30250d,#17140e)}
+.bibyt-settlement-summary .bibyt-settlement-total strong{color:#f4d36b;font-size:16px}
+.bibyt-settlement-direction.buy{color:#27d17f}
+.bibyt-settlement-direction.sell{color:#ff6672}
+.bibyt-wallet-settlement{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px;padding:13px;border:1px solid #5b4a22;border-radius:12px;background:linear-gradient(100deg,#30250d66,#111216)}
+.bibyt-wallet-settlement>span{display:flex;align-items:center;gap:8px;color:#d7d1bd;font-size:11px}
+.bibyt-wallet-settlement i{display:grid;width:19px;height:19px;place-items:center;border-radius:50%;background:#27d17f20;color:#27d17f;font-size:12px;font-style:normal;font-weight:900}
+.bibyt-wallet-settlement strong{color:#f4d36b;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.bibyt-settlement-panel .bibyt-plan-primary{display:flex;align-items:center;justify-content:center;gap:10px}
+@media(max-width:420px){.bibyt-wallet-settlement{align-items:flex-start;flex-direction:column}.bibyt-wallet-settlement strong{text-align:left}.bibyt-settlement-summary>div{padding:10px}}
