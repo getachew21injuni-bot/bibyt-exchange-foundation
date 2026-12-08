@@ -1572,7 +1572,7 @@ html,body{background:#0b0e11;color:#eaecef}
 .bibyt-footer-tagline{color:#e7bd4e;font-size:9px;font-weight:800;letter-spacing:.12em}
 .bibyt-footer-column{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 .bibyt-footer-column>strong,.bibyt-footer-connect strong{color:#edc65d;font-size:12px;font-weight:800;margin-bottom:3px}
-.bibyt-footer-column a,.bibyt-footer-column button,.bibyt-footer-column span{padding:0;border:0;background:none;color:var(--muted);font:500 11px/1.5 inherit;text-align:left;text-decoration:none;cursor:pointer}
+.bibyt-footer-column a,.bibyt-footer-column button,.bibyt-footer-column span{padding:0;border:0;background:none;color:var(--muted);font-size:11px;font-weight:500;line-height:1.5;font-family:inherit;text-align:left;text-decoration:none;cursor:pointer}
 .bibyt-footer-column a:hover,.bibyt-footer-column button:hover{color:#f0b90b}
 .bibyt-footer-connect{display:grid;gap:17px}
 .bibyt-footer-connect p{font-size:10px;color:var(--muted);line-height:1.55;margin:7px 0}
