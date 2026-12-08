@@ -2553,7 +2553,7 @@ export default {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
-    if (url.pathname.replace(/\\/+$/, "") === "/market/ticker" && request.method === "GET") {
+    if (url.pathname === "/market/ticker" && request.method === "GET") {
       try {
         const hosts = ["https://data-api.binance.vision", "https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com", "https://api3.binance.com", "https://api4.binance.com"];
         const feeds = hosts.map(async host => {
