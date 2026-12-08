@@ -881,21 +881,16 @@ async function loadMarkets(){
   // Try Binance's regional spot API hosts together; use the first complete live response.
   const marketHosts=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com','https://api2.binance.com','https://api3.binance.com','https://api4.binance.com'];
   const marketFeeds=marketHosts.map(async host=>{
-   const options={cache:'no-store',signal:AbortSignal.timeout(7000),headers:{'Accept':'application/json'}};
-   const [infoResponse,tickerResponse]=await Promise.all([
-    fetch(host+'/api/v3/exchangeInfo',options),
-    fetch(host+'/api/v3/ticker/24hr',options)
-   ]);
-   if(!infoResponse.ok||!tickerResponse.ok)throw new Error('Market host unavailable');
-   const [exchangeInfo,tickers]=await Promise.all([infoResponse.json(),tickerResponse.json()]);
-   if(!Array.isArray(exchangeInfo.symbols)||!Array.isArray(tickers)||!tickers.length)throw new Error('Incomplete market catalog');
-   return {exchangeInfo,tickers};
+   const response=await fetch(host+'/api/v3/ticker/24hr',{cache:'no-store',signal:AbortSignal.timeout(10000),headers:{'Accept':'application/json'}});
+   if(!response.ok)throw new Error('Live ticker host unavailable ('+response.status+')');
+   const tickers=await response.json();
+   if(!Array.isArray(tickers)||!tickers.length)throw new Error('Live ticker feed returned no markets');
+   return tickers;
   });
-  const {exchangeInfo,tickers}=await Promise.any(marketFeeds);
-  const bySymbol=new Map(tickers.map(t=>[t.symbol,t]));
-  const spotPairs=exchangeInfo.symbols.filter(s=>s.status==='TRADING'&&s.quoteAsset==='USDT'&&s.isSpotTradingAllowed!==false);
+  const tickers=await Promise.any(marketFeeds);
   const featuredOrder=new Map(featured.map((a,i)=>[a.base,i]));
-  const crypto=spotPairs.map(s=>{const ticker=bySymbol.get(s.symbol);return ticker?makeMarketAsset(s.baseAsset,ticker):null}).filter(Boolean)
+  const crypto=tickers.filter(t=>typeof t.symbol==='string'&&t.symbol.endsWith('USDT')&&Number.isFinite(Number(t.lastPrice))&&Number(t.lastPrice)>0)
+   .map(t=>makeMarketAsset(t.symbol.slice(0,-4),t))
    .sort((a,b)=>(featuredOrder.get(a.base)??999)-(featuredOrder.get(b.base)??999)||a.base.localeCompare(b.base));
   let gold=[];
   try{
