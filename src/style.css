@@ -1563,3 +1563,24 @@ html,body{background:#0b0e11;color:#eaecef}
 .wallet-total small{font-size:11px}
 .wallet-overview p{display:none}
 @media(max-width:480px){.wallet-overview{padding:16px 18px;min-height:102px}.wallet-total{font-size:26px}}
+
+/* BIBYT premium official-information footer */
+.bibyt-official-footer{display:block!important;margin-top:42px;padding:30px 0 22px;border-top:1px solid rgba(240,185,11,.42);background:linear-gradient(180deg,rgba(240,185,11,.035),transparent 72%)}
+.bibyt-footer-top{display:grid;grid-template-columns:1.35fr .8fr .9fr 1fr 1.25fr;gap:24px;padding-bottom:24px}
+.bibyt-official-footer .footer-main{display:block}
+.bibyt-official-footer .footer-main p{margin:12px 0;color:var(--muted);font-size:12px;line-height:1.7}
+.bibyt-footer-tagline{color:#e7bd4e;font-size:9px;font-weight:800;letter-spacing:.12em}
+.bibyt-footer-column{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.bibyt-footer-column>strong,.bibyt-footer-connect strong{color:#edc65d;font-size:12px;font-weight:800;margin-bottom:3px}
+.bibyt-footer-column a,.bibyt-footer-column button,.bibyt-footer-column span{padding:0;border:0;background:none;color:var(--muted);font:500 11px/1.5 inherit;text-align:left;text-decoration:none;cursor:pointer}
+.bibyt-footer-column a:hover,.bibyt-footer-column button:hover{color:#f0b90b}
+.bibyt-footer-connect{display:grid;gap:17px}
+.bibyt-footer-connect p{font-size:10px;color:var(--muted);line-height:1.55;margin:7px 0}
+.bibyt-social-placeholders{display:flex;gap:8px;align-items:center;margin-top:10px}
+.bibyt-social-placeholders span{width:29px;height:29px;display:grid;place-items:center;border:1px solid rgba(240,185,11,.45);border-radius:8px;color:#f0c44f;font-size:14px;font-weight:800;background:rgba(240,185,11,.06)}
+.bibyt-footer-support{display:grid;gap:7px}
+.bibyt-footer-support>span,.bibyt-footer-support small{color:var(--muted);font-size:10px;line-height:1.5}
+.bibyt-footer-support button{justify-self:start;border:1px solid rgba(240,185,11,.65);border-radius:7px;background:rgba(240,185,11,.09);color:#f0c44f;padding:8px 11px;font-size:10px;font-weight:800;cursor:pointer}
+.bibyt-official-footer .footer-bottom{padding-top:15px;border-top:1px solid var(--line)}
+@media(max-width:900px){.bibyt-footer-top{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.bibyt-footer-connect{grid-column:1/-1;grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.bibyt-official-footer{margin-top:28px;padding:24px 0 18px}.bibyt-footer-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 16px}.bibyt-official-footer .footer-main,.bibyt-footer-connect{grid-column:1/-1}.bibyt-footer-connect{grid-template-columns:1fr 1fr}.bibyt-footer-column{gap:9px}.bibyt-footer-column>strong,.bibyt-footer-connect strong{font-size:11px}.bibyt-footer-column a,.bibyt-footer-column button,.bibyt-footer-column span{font-size:10px}}
