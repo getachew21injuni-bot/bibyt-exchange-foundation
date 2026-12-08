@@ -554,15 +554,32 @@ const QUICK_TRADE_TIERS = [
 const QUICK_TRADE_ASSETS = new Set(["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]);
 async function quickTradeQuote(asset) {
   const pair = asset + "USDT";
-  for (const host of ["https://data-api.binance.vision","https://api.binance.com"]) {
-    try {
-      const response = await fetch(host + "/api/v3/ticker/price?symbol=" + encodeURIComponent(pair), { signal: AbortSignal.timeout(5000) });
-      if (!response.ok) continue;
-      const data = await response.json(), price = Number(data.price);
-      if (price > 0 && Number.isFinite(price)) return price;
-    } catch (_) {}
+  // Binance publishes the same public spot ticker through several API hosts.
+  // Query them together so a regional/API-host outage does not block a customer trade.
+  const hosts = [
+    "https://data-api.binance.vision",
+    "https://api.binance.com",
+    "https://api1.binance.com",
+    "https://api2.binance.com",
+    "https://api3.binance.com",
+    "https://api4.binance.com"
+  ];
+  const quotes = hosts.map(async host => {
+    const response = await fetch(host + "/api/v3/ticker/price?symbol=" + encodeURIComponent(pair), {
+      signal: AbortSignal.timeout(4500),
+      headers: { "Accept": "application/json" }
+    });
+    if (!response.ok) throw new Error("Market source unavailable");
+    const data = await response.json();
+    const price = Number(data?.price);
+    if (!(price > 0) || !Number.isFinite(price)) throw new Error("Invalid market quote");
+    return price;
+  });
+  try {
+    return await Promise.any(quotes);
+  } catch (_) {
+    throw new Error("Live market data is reconnecting. Please try again shortly.");
   }
-  throw new Error("The market price is temporarily unavailable. Please try again.");
 }
 async function settleDueQuickTrades(env) {
   const active = await queryDocuments(env, "activeTrades", "status", "active", 100);
