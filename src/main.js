@@ -876,37 +876,59 @@ async function loadCustomerOrderData(){
   if(myStatus)myStatus.textContent=error.message||'Order history is reconnecting.';
  }
 }
+let marketLoadInFlight=false;
 async function loadMarkets(){
+ if(marketLoadInFlight)return;
+ marketLoadInFlight=true;
+ let crypto=[],gold=[];
  try{
-  // Retrieve live Binance spot tickers through the BIBYT Cloudflare Worker.
-  // This avoids browser-side regional/CORS failures against public exchange hosts.
-  const marketResponse=await fetch(ADMIN_API_URL+'/market/ticker',{cache:'no-store',headers:{'Accept':'application/json'},signal:AbortSignal.timeout(15000)});
-  if(!marketResponse.ok)throw new Error('BIBYT live market service unavailable ('+marketResponse.status+')');
-  const marketPayload=await marketResponse.json();
-  if(marketPayload.success!==true||!Array.isArray(marketPayload.items)||!marketPayload.items.length)throw new Error(marketPayload.error||'Live ticker feed returned no markets');
-  const tickers=marketPayload.items;
+  // The Worker is the primary feed; use Binance's public data-only host if it is down.
+  let tickers=[];
+  try{
+   const marketResponse=await fetch(ADMIN_API_URL+'/market/ticker',{cache:'no-store',headers:{'Accept':'application/json'},signal:AbortSignal.timeout(12000)});
+   if(!marketResponse.ok)throw new Error('Market service returned '+marketResponse.status);
+   const marketPayload=await marketResponse.json();
+   if(marketPayload.success!==true||!Array.isArray(marketPayload.items)||!marketPayload.items.length)throw new Error(marketPayload.error||'Ticker feed returned no markets');
+   tickers=marketPayload.items;
+  }catch(workerError){
+   const fallback=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store',headers:{'Accept':'application/json'},signal:AbortSignal.timeout(10000)});
+   if(!fallback.ok)throw workerError;
+   const payload=await fallback.json();
+   if(!Array.isArray(payload)||!payload.length)throw workerError;
+   tickers=payload.filter(t=>typeof t.symbol==='string'&&t.symbol.endsWith('USDT')).map(t=>({symbol:t.symbol,lastPrice:t.lastPrice,priceChangePercent:t.priceChangePercent,quoteVolume:t.quoteVolume}));
+  }
   const featuredOrder=new Map(featured.map((a,i)=>[a.base,i]));
-  const crypto=tickers.filter(t=>typeof t.symbol==='string'&&t.symbol.endsWith('USDT')&&Number.isFinite(Number(t.lastPrice))&&Number(t.lastPrice)>0)
+  crypto=tickers.filter(t=>typeof t.symbol==='string'&&t.symbol.endsWith('USDT')&&Number.isFinite(Number(t.lastPrice))&&Number(t.lastPrice)>0)
    .map(t=>makeMarketAsset(t.symbol.slice(0,-4),t))
    .sort((a,b)=>(featuredOrder.get(a.base)??999)-(featuredOrder.get(b.base)??999)||a.base.localeCompare(b.base));
-  let gold=[];
-  try{
-   const [goldResponse,fxResponse]=await Promise.all([
-    fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store',signal:AbortSignal.timeout(4500)}),
-    fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store',signal:AbortSignal.timeout(4500)})
-   ]);
-   if(goldResponse.ok){
-    const p=await goldResponse.json(),usd=Number(p.price??p.gold??p.data?.price);
-    if(Number.isFinite(usd)&&usd>0){
-     let rates={EUR:null,GBP:null};if(fxResponse.ok){const fx=await fxResponse.json();rates={EUR:Number(fx.rates?.EUR)||null,GBP:Number(fx.rates?.GBP)||null}}
-     const change=Number(p.changePercent??p.change_percent);
-     gold=[{base:'XAUUSD',name:'Gold',category:'Gold',icon:'Au',tone:'gold',quote:'USD',price:usd,change,volume:null},{base:'XAUEUR',name:'Gold',category:'Gold',icon:'Au',tone:'gold',quote:'EUR',price:rates.EUR?usd*rates.EUR:null,change,volume:null},{base:'XAUGBP',name:'Gold',category:'Gold',icon:'Au',tone:'gold',quote:'GBP',price:rates.GBP?usd*rates.GBP:null,change,volume:null}];
-     state.goldPerOunce=usd;state.goldRates=rates;
-    }
+ }catch(error){console.warn('BIBYT crypto market feed reconnecting:',error)}
+ try{
+  const goldSources=[
+   async()=>{const response=await fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!response.ok)throw new Error('Gold spot source unavailable');return await response.json()},
+   async()=>{const response=await fetch('https://api.gold-api.com/price/XAU',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!response.ok)throw new Error('Gold fallback source unavailable');return await response.json()}
+  ];
+  let p=null;
+  for(const read of goldSources){try{p=await read();break}catch(error){console.warn('BIBYT gold source unavailable:',error)}}
+  if(p){
+   // XAUS returns spot_usd_oz / xau.price; Gold API returns price.
+   const usd=Number(p.price??p.gold??p.data?.price??p.spot_usd_oz??p.xau?.price);
+   if(Number.isFinite(usd)&&usd>0){
+    let rates={EUR:null,GBP:null};
+    try{const fxResponse=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(fxResponse.ok){const fx=await fxResponse.json();rates={EUR:Number(fx.rates?.EUR)||null,GBP:Number(fx.rates?.GBP)||null}}}catch(error){console.warn('BIBYT FX reference feed unavailable:',error)}
+    const change=Number(p.changePercent??p.change_percent);
+    gold=[{base:'XAUUSD',name:'Gold',category:'Gold',icon:'Au',tone:'gold',quote:'USD',price:usd,change,volume:null},{base:'XAUEUR',name:'Gold',category:'Gold',icon:'Au',tone:'gold',quote:'EUR',price:rates.EUR?usd*rates.EUR:null,change,volume:null},{base:'XAUGBP',name:'Gold',category:'Gold',icon:'Au',tone:'gold',quote:'GBP',price:rates.GBP?usd*rates.GBP:null,change,volume:null}];
+    state.goldPerOunce=usd;state.goldRates=rates;
    }
-  }catch(error){console.warn('BIBYT gold reference feed unavailable:',error)}
-  state.markets=[...crypto,...gold];state.marketStatus=state.markets.length?'ready':'error';state.lastUpdated=new Date();
- }catch(error){state.marketStatus='error';console.warn('BIBYT market refresh failed:',error)}
+  }
+ }catch(error){console.warn('BIBYT gold reference feed unavailable:',error)}
+ if(crypto.length||gold.length){
+  state.markets=[...crypto,...gold];
+  state.marketStatus='ready';
+  state.lastUpdated=new Date();
+ }else{
+  state.marketStatus='error';
+ }
+ marketLoadInFlight=false;
  refreshMarketDisplays();
 }
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile','deposit'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Log in or create an account to access this function.');return}if((navItems.some(n=>n.id===p)||['profile','deposit'].includes(p))){state.page=p;render()}});
@@ -969,4 +991,7 @@ readyAuth.then(()=>watchAuth(async user=>{
 // Load market and customer-trade data on entry; do not poll in the background
 // while customers are selecting amounts or placing orders.
 loadMarkets();
+window.setInterval(()=>{if(document.visibilityState!=='hidden')loadMarkets()},30000);
+window.addEventListener('online',()=>loadMarkets());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state.marketStatus!=='ready')loadMarkets()});
 window.setInterval(updateTradeCountdown,1000);
