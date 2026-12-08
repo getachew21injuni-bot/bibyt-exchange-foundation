@@ -172,8 +172,30 @@ function renderTradeOrderPanel(current,price){
  }
  if(state.tradeStage==="result"&&state.tradeResult){
   const r=state.tradeResult,won=String(r.type||"").endsWith("_win")||r.result==="win",lost=String(r.type||"").endsWith("_loss")||r.result==="loss";
-  const pnl=Number(r.signedAmount??r.pnlUSDT??0),resultClass=won?"bibyt-result-win":lost?"bibyt-result-loss":"bibyt-result-even";
-  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">TRADE RESULT</span><span class="bibyt-plan-status">${won?"COMPLETED":lost?"COMPLETED":"SETTLED"}</span></div><div class="bibyt-result-banner ${resultClass}"><strong>${won?"SUCCESSFULLY WON":lost?"TRADE LOST":"TRADE SETTLED"}</strong><span>${pnl>0?"+":pnl<0?"−":""}${money(Math.abs(pnl))} USDT</span></div><div class="bibyt-review-grid"><div><span>Market</span><strong>${escapeHtml(r.market||((r.asset||"")+"/USDT"))}</strong></div><div><span>Trade amount</span><strong>${money(r.investmentAmount||r.amount||0)} USDT</strong></div><div><span>Entry price</span><strong>${money(r.entryPrice||0,priceDigits(Number(r.entryPrice||0)))}</strong></div><div><span>Exit price</span><strong>${money(r.exitPrice||0,priceDigits(Number(r.exitPrice||0)))}</strong></div><div class="bibyt-review-total"><span>Wallet balance after settlement</span><strong>${money(r.balanceAfter??0)} USDT</strong></div></div><button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade</button></aside>`;
+  const pnl=Number(r.signedAmount??r.pnlUSDT??0),amount=Number(r.investmentAmount??r.amount??0);
+  const resultClass=won?"bibyt-result-win":lost?"bibyt-result-loss":"bibyt-result-even";
+  const pnlLabel=won?"NET PROFIT":lost?"NET LOSS":"SETTLED P&L";
+  const side=String(r.side||r.direction||"").toLowerCase();
+  const totalAfterTrade=amount+pnl;
+  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel bibyt-settlement-panel">
+   <div class="bibyt-ticket-top"><span class="eyebrow">TRADE SETTLEMENT</span><span class="bibyt-plan-status">${won||lost?"COMPLETED":"SETTLED"}</span></div>
+   <div class="bibyt-result-banner ${resultClass}">
+    <span class="bibyt-result-kicker">${pnlLabel}</span>
+    <strong>${pnl>0?"+":pnl<0?"−":""}${money(Math.abs(pnl))} <small>USDT</small></strong>
+    <em>${won?"Trade completed successfully":lost?"Trade completed":"Trade settlement confirmed"}</em>
+   </div>
+   <div class="bibyt-settlement-summary">
+    <div><span>Market</span><strong>${escapeHtml(r.market||((r.asset||"")+"/USDT"))}</strong></div>
+    <div><span>Trade amount</span><strong>${money(amount)} USDT</strong></div>
+    ${side?`<div><span>Direction</span><strong class="bibyt-settlement-direction ${side==="sell"?"sell":"buy"}">${escapeHtml(side.toUpperCase())}</strong></div>`:""}
+    ${r.rate!=null?`<div><span>Plan rate</span><strong>${money(Number(r.rate),2)}%</strong></div>`:""}
+    <div><span>Entry price</span><strong>${r.entryPrice==null?"—":money(r.entryPrice,priceDigits(Number(r.entryPrice)))} USDT</strong></div>
+    <div><span>Exit price</span><strong>${r.exitPrice==null?"—":money(r.exitPrice,priceDigits(Number(r.exitPrice)))} USDT</strong></div>
+    <div class="bibyt-settlement-total"><span>Trade amount + result</span><strong>${money(Math.max(0,totalAfterTrade))} USDT</strong></div>
+   </div>
+   <div class="bibyt-wallet-settlement"><span><i>✓</i> Wallet balance after settlement</span><strong>${r.balanceAfter==null?"Updating…":money(r.balanceAfter)+" USDT"}</strong></div>
+   <button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade <span aria-hidden="true">→</span></button>
+  </aside>`;
  }
  if(state.tradeStage==="confirm"&&state.pendingTrade){
   const p=state.pendingTrade,estimatedProfit=Number(p.amount)*Number(p.rate)/100,potentialReturn=Number(p.amount)+estimatedProfit;
