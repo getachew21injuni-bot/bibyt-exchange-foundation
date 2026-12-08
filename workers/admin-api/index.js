@@ -2602,28 +2602,42 @@ export default {
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
     if (url.pathname === "/market/ticker" && request.method === "GET") {
-      try {
-        const hosts = ["https://data-api.binance.vision", "https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com", "https://api3.binance.com", "https://api4.binance.com"];
-        const feeds = hosts.map(async host => {
-          const upstream = await fetch(host + "/api/v3/ticker/24hr", {
+      const hosts = ["https://data-api.binance.vision", "https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com", "https://api3.binance.com", "https://api4.binance.com"];
+      const readTickerFeed = async (path) => {
+        const responses = hosts.map(async host => {
+          const upstream = await fetch(host + path, {
             headers: { "Accept": "application/json" },
-            cf: { cacheTtl: 3, cacheEverything: true },
-            signal: AbortSignal.timeout(10000)
+            cf: { cacheTtl: 5, cacheEverything: true },
+            signal: AbortSignal.timeout(8000)
           });
           if (!upstream.ok) throw new Error("Market source returned " + upstream.status);
-          const tickers = await upstream.json();
-          if (!Array.isArray(tickers) || !tickers.length) throw new Error("Market source returned no tickers");
-          return tickers
-            .filter(item => typeof item.symbol === "string" && item.symbol.endsWith("USDT"))
-            .map(item => ({
-              symbol: item.symbol,
-              lastPrice: item.lastPrice,
-              priceChangePercent: item.priceChangePercent,
-              quoteVolume: item.quoteVolume
-            }));
+          const payload = await upstream.json();
+          if (!Array.isArray(payload) || !payload.length) throw new Error("Market source returned no tickers");
+          return payload;
         });
-        const items = await Promise.any(feeds);
-        return json({ success: true, source: "Binance Spot", items, updatedAt: new Date().toISOString() }, 200, origin);
+        return await Promise.any(responses);
+      };
+      try {
+        let tickers;
+        let source = "Binance Spot · 24h ticker";
+        try {
+          tickers = await readTickerFeed("/api/v3/ticker/24hr");
+        } catch (_) {
+          // Last-resort public price endpoint keeps the market list usable during
+          // regional 24-hour ticker outages; unavailable 24h fields stay blank.
+          tickers = await readTickerFeed("/api/v3/ticker/price");
+          source = "Binance Spot · price fallback";
+        }
+        const items = tickers
+          .filter(item => typeof item.symbol === "string" && item.symbol.endsWith("USDT") && Number(item.lastPrice ?? item.price) > 0)
+          .map(item => ({
+            symbol: item.symbol,
+            lastPrice: item.lastPrice ?? item.price,
+            priceChangePercent: item.priceChangePercent ?? null,
+            quoteVolume: item.quoteVolume ?? null
+          }));
+        if (!items.length) throw new Error("No USDT market prices were returned");
+        return json({ success: true, source, items, updatedAt: new Date().toISOString() }, 200, origin);
       } catch (error) {
         return json({ success: false, error: "Live Binance market data is temporarily unavailable. Please retry shortly." }, 503, origin);
       }
