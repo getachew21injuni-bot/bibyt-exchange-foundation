@@ -172,7 +172,7 @@ function renderTradeOrderPanel(current,price){
  }
  if(state.tradeStage==="result"&&state.tradeResult){
   const r=state.tradeResult,won=String(r.type||"").endsWith("_win")||r.result==="win",lost=String(r.type||"").endsWith("_loss")||r.result==="loss";
-  const pnl=Number(r.signedAmount??r.pnlUSDT??0),amount=Number(r.investmentAmount??r.amount??0);
+  const rawPnl=Number(r.signedAmount??r.pnlUSDT??0),pnl=lost?-Math.abs(rawPnl):won?Math.abs(rawPnl):rawPnl,amount=Number(r.investmentAmount??r.amount??0);
   const resultClass=won?"bibyt-result-win":lost?"bibyt-result-loss":"bibyt-result-even";
   const pnlLabel=won?"NET PROFIT":lost?"NET LOSS":"SETTLED P&L";
   const side=String(r.side||r.direction||"").toLowerCase();
