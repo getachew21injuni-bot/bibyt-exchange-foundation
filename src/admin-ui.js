@@ -22,7 +22,7 @@ const sections = [
   { id: 'activity', label: 'User Activity', icon: '', title: 'User Activity', endpoint: '/admin/activity', description: 'Account and admin activity.' },
   { id: 'notifications', label: 'Notifications', icon: '', title: 'Notifications', endpoint: '/admin/notifications', description: 'Send customer notifications.' },
   { id: 'kyc', label: 'KYC', icon: '', title: 'KYC Submissions', endpoint: '/admin/kyc-requests', description: 'Review identity checks.' },
-  { id: 'email', label: 'Email', icon: '', title: 'Email Center', description: 'Email templates, drafts and delivery controls will be connected here.' },
+  { id: 'email', label: 'Email', icon: '', title: 'Email Center', endpoint: '/admin/notifications', description: 'Send a one-time email and BIBYT inbox message to selected customers.' },
   { id: 'analytics', label: 'Analytics', icon: '', title: 'Platform Analytics', endpoint: '/admin/analytics', description: 'Live summaries of recorded platform activity and wallet balances.' },
   { id: 'deposits', label: 'Deposits', icon: '', title: 'Deposit Requests', endpoint: '/admin/wallet-requests', requestType: 'deposit', description: 'Review deposit requests.' },
   { id: 'withdrawals', label: 'Withdrawals', icon: '', title: 'Withdrawal Requests', endpoint: '/admin/wallet-requests', requestType: 'withdrawal', description: 'Review withdrawals.' },
@@ -201,6 +201,13 @@ function supportConversationMarkup(thread, messages = []) {
 function notificationComposerMarkup(items = [], users = []) {
   return `<section class="admin-notification-composer"><h3>Send a BIBYT notification</h3><form data-admin-notification><label>Audience<select name="audience"><option value="user">One customer</option><option value="all">All active customers</option></select></label><label>Choose customer<select name="uid"><option value="">Select a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Title<input name="title" maxlength="120" required placeholder="Notification title"></label><label>Message<textarea name="message" maxlength="4000" required placeholder="Write the notification for the customer inbox"></textarea></label><button class="admin-action-button" type="submit">Send notification</button><small>Broadcast sends one inbox notification to each active account. This does not send email.</small></form></section><h3>Recent notifications</h3>${rowsMarkup('notifications',items)}`;
 }
+function supportDirectComposerMarkup(users = []) {
+  return `<section class="admin-notification-composer"><h3>Send a private message to a user</h3><form data-support-direct><label>Choose registered user<select name="uid" required><option value="">Choose a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Subject<input name="subject" maxlength="120" required placeholder="Message subject"></label><label>Private message<textarea name="message" maxlength="4000" required placeholder="Write a message for the customer's BIBYT inbox"></textarea></label><button class="admin-action-button" type="submit">Send private message</button><small>The message is saved in the customer's BIBYT Support conversation and inbox.</small></form></section><h3>Customer conversations</h3>`;
+}
+function emailComposerMarkup(items = [], users = [], emailConfigured = false, sender = '') {
+  const senderLine=emailConfigured?`Email sender: ${esc(sender)}`:'Email delivery is awaiting a verified sender and Resend API configuration.';
+  return `<section class="admin-notification-composer"><h3>Send from BIBYT Support</h3><p class="wallet-helper">${senderLine}</p><form data-admin-communication><label>Recipient<select name="audience"><option value="user">One registered user</option><option value="all">All active registered users</option></select></label><label>Choose user<select name="uid"><option value="">Select a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Subject<input name="title" maxlength="120" required placeholder="Email subject"></label><label>Message<textarea name="message" maxlength="4000" required placeholder="Write your message"></textarea></label><label><input type="checkbox" name="includeInbox" checked> Also deliver to the BIBYT inbox</label><label><input type="checkbox" name="sendEmail" ${emailConfigured?'checked':'disabled'}> Send email to Gmail / registered email address</label><button class="admin-action-button" type="submit">Send once</button><small>Each selected customer receives one email and/or one private BIBYT inbox notification. Email delivery is enabled only after the sender is verified and configured.</small></form></section><h3>Recent BIBYT notifications</h3>${rowsMarkup('notifications',items)}`;
+}
 function userDetailMarkup(data) {
   const u=data.user||{};
   const holdings=data.wallets||[];
@@ -357,6 +364,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       else if (section.id === 'analytics') panel.innerHTML = analyticsMarkup(result);
       else if (section.id === 'assets') panel.innerHTML = assetsMarkup(result.items || []);
       else if (section.id === 'notifications') panel.innerHTML = notificationComposerMarkup(result.items || [], result.users || []);
+      else if (section.id === 'email') panel.innerHTML = emailComposerMarkup(result.items || [], result.users || [], result.emailConfigured === true, result.sender || '');
+      else if (section.id === 'support') panel.innerHTML = supportDirectComposerMarkup(result.users || []) + rowsMarkup('support', result.items || []);
       else if (section.id === 'addresses') panel.innerHTML = depositAddressesMarkup(result.items || []);
       else if (section.id === 'binance-testnet') panel.innerHTML = binanceTestnetMarkup(result);
       else if (section.id === 'wallets') panel.innerHTML = walletManagementMarkup(result.items || [], result.users || [], result.ledger || []);
@@ -614,6 +623,45 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       notify('Shared deposit address saved.');
       await load();
     } catch(error) { notify(error.message || 'Could not save deposit address.'); button.disabled = false; }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-support-direct]');
+    if (!form) return;
+    event.preventDefault();
+    const data=new FormData(form);
+    const payload={uid:String(data.get('uid')||'').trim(),subject:String(data.get('subject')||'').trim(),message:String(data.get('message')||'').trim()};
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const token=await getToken();
+      const response=await fetch(API+'/admin/support-threads/direct',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+      const result=await response.json();
+      if(!response.ok||result.success!==true)throw new Error(result.error||'Private message could not be sent');
+      notify('Private message sent to the customer BIBYT inbox.');
+      await load();
+    }catch(error){notify(error.message||'Private message could not be sent.');button.disabled=false;}
+  });
+  panel?.addEventListener('submit', async event => {
+    const form=event.target.closest('[data-admin-communication]');
+    if(!form)return;
+    event.preventDefault();
+    const data=new FormData(form),audience=String(data.get('audience')||'user');
+    const payload={audience,uid:String(data.get('uid')||'').trim(),title:String(data.get('title')||'').trim(),message:String(data.get('message')||'').trim(),includeInbox:data.get('includeInbox')==='on',sendEmail:data.get('sendEmail')==='on'};
+    if(audience==='all'&&!window.confirm('Send this message once to every active registered customer?'))return;
+    if(!payload.includeInbox&&!payload.sendEmail){notify('Choose at least one delivery method.');return;}
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;
+    try{
+      const token=await getToken();
+      const response=await fetch(API+'/admin/communications',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+      const result=await response.json();
+      if(!response.ok||result.success!==true)throw new Error(result.error||'Message could not be sent');
+      let summary=result.inboxSent+' inbox message(s) sent';
+      if(payload.sendEmail)summary+=' · '+result.emailSent+' email(s) sent';
+      if(result.emailFailed)summary+=' · '+result.emailFailed+' email(s) failed';
+      if(result.emailSkipped)summary+=' · '+result.emailSkipped+' email(s) skipped';
+      if(payload.sendEmail&&!result.emailConfigured)summary+=' · email service not configured; inbox delivery completed';
+      notify(summary+'.');
+      await load();
+    }catch(error){notify(error.message||'Message could not be sent.');button.disabled=false;}
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-admin-notification]');
