@@ -878,16 +878,13 @@ async function loadCustomerOrderData(){
 }
 async function loadMarkets(){
  try{
-  // Try Binance's regional spot API hosts together; use the first complete live response.
-  const marketHosts=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com','https://api2.binance.com','https://api3.binance.com','https://api4.binance.com'];
-  const marketFeeds=marketHosts.map(async host=>{
-   const response=await fetch(host+'/api/v3/ticker/24hr',{cache:'no-store',signal:AbortSignal.timeout(10000),headers:{'Accept':'application/json'}});
-   if(!response.ok)throw new Error('Live ticker host unavailable ('+response.status+')');
-   const tickers=await response.json();
-   if(!Array.isArray(tickers)||!tickers.length)throw new Error('Live ticker feed returned no markets');
-   return tickers;
-  });
-  const tickers=await Promise.any(marketFeeds);
+  // Retrieve live Binance spot tickers through the BIBYT Cloudflare Worker.
+  // This avoids browser-side regional/CORS failures against public exchange hosts.
+  const marketResponse=await fetch(ADMIN_API_URL+'/market/ticker',{cache:'no-store',headers:{'Accept':'application/json'},signal:AbortSignal.timeout(15000)});
+  if(!marketResponse.ok)throw new Error('BIBYT live market service unavailable ('+marketResponse.status+')');
+  const marketPayload=await marketResponse.json();
+  if(marketPayload.success!==true||!Array.isArray(marketPayload.items)||!marketPayload.items.length)throw new Error(marketPayload.error||'Live ticker feed returned no markets');
+  const tickers=marketPayload.items;
   const featuredOrder=new Map(featured.map((a,i)=>[a.base,i]));
   const crypto=tickers.filter(t=>typeof t.symbol==='string'&&t.symbol.endsWith('USDT')&&Number.isFinite(Number(t.lastPrice))&&Number(t.lastPrice)>0)
    .map(t=>makeMarketAsset(t.symbol.slice(0,-4),t))
