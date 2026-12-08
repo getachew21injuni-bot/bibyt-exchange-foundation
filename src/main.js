@@ -944,7 +944,7 @@ readyAuth.then(()=>watchAuth(async user=>{
 })).catch(()=>{
   state.authReady=true;showToast('Account services are reconnecting. Please try again shortly.');
 });
-loadMarkets();window.setInterval(loadMarkets,60000);
-window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
-window.setInterval(()=>{if(state.page==='trade')void loadCustomerOrderData()},15000);
+// Load market and customer-trade data on entry; do not poll in the background
+// while customers are selecting amounts or placing orders.
+loadMarkets();
 window.setInterval(updateTradeCountdown,1000);
