@@ -560,6 +560,47 @@ async function loadMarkets(){
  }catch(error){state.marketStatus='error';console.warn('BIBYT market refresh failed:',error)}
  render();
 }
+let marketSocket=null,marketSocketRetry=1000,marketSocketTimer=null,marketSocketState='connecting',marketRenderTimer=null;
+function connectLiveMarketStream(){
+ if(marketSocketTimer){clearTimeout(marketSocketTimer);marketSocketTimer=null}
+ try{marketSocket?.close()}catch{}
+ marketSocketState='connecting';
+ const socket=new WebSocket('wss://stream.binance.com:9443/ws/!ticker@arr');
+ marketSocket=socket;
+ socket.onopen=()=>{
+  marketSocketRetry=1000;marketSocketState='live';
+  if(state.page==='markets')render();
+ };
+ socket.onmessage=event=>{
+  try{
+   const payload=JSON.parse(event.data);
+   if(!Array.isArray(payload))return;
+   const updates=new Map(payload.filter(t=>t.e==='24hrTicker'&&typeof t.s==='string'&&t.s.endsWith('USDT')).map(t=>[t.s,t]));
+   if(!updates.size)return;
+   let changed=false;
+   state.markets=state.markets.map(asset=>{
+    const t=updates.get(asset.base+'USDT');if(!t)return asset;
+    changed=true;
+    return {...asset,price:Number(t.c),change:Number(t.P),volume:Number(t.q)};
+   });
+   if(changed){
+    state.lastUpdated=new Date();
+    if(state.page==='markets'){
+     if(marketRenderTimer)return;
+     marketRenderTimer=setTimeout(()=>{marketRenderTimer=null;if(state.page==='markets')render()},1000);
+    }
+   }
+  }catch(error){console.warn('BIBYT live ticker message could not be read:',error)}
+ };
+ socket.onerror=()=>{marketSocketState='reconnecting'};
+ socket.onclose=()=>{
+  if(marketSocket!==socket)return;
+  marketSocketState='reconnecting';
+  if(state.page==='markets')render();
+  marketSocketTimer=setTimeout(connectLiveMarketStream,marketSocketRetry);
+  marketSocketRetry=Math.min(marketSocketRetry*2,30000);
+ };
+}
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Log in or create an account to access this function.');return}if(navItems.some(n=>n.id===p)){state.page=p;render()}});
 window.addEventListener('popstate',()=>{const p=location.hash.slice(1)||'home';if(p==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();showToast('Administrator access is restricted.');return}if(['trade','wallet','profile'].includes(p)&&!state.user){state.page='home';history.replaceState({page:'home'},'',location.pathname);render();openAuth('login');showToast('Private functions are locked until you log in.');return}if(navItems.some(n=>n.id===p)){state.page=p;render()}else{state.page='home';render()}});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')closeChart();if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&state.page==='markets'){e.preventDefault();document.querySelector('#marketSearch')?.focus()}});
@@ -567,6 +608,6 @@ const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='l
 state.page=navItems.some(n=>n.id===location.hash.slice(1))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
 render();
 readyAuth.then(()=>watchAuth(async user=>{const wasSignedIn=!!state.user;state.user=user;state.profile=null;state.isAdmin=false;if(user){try{await verifyAdminWithWorker(user);state.isAdmin=true}catch(error){state.isAdmin=false;console.warn('BIBYT server-side admin verification failed:',error)}try{state.profile=await loadMyProfile();state.notifications=await loadMyNotifications()}catch(error){console.warn('BIBYT profile could not be loaded:',error);showToast('Profile settings could not be loaded. Check Firestore setup and security rules.')}}else{state.notifications=[];state.notificationsOpen=false}state.authReady=true;if(!user&&['trade','wallet','profile','admin'].includes(state.page)){state.homeAction='';state.page='home';history.replaceState({page:'home'},'',location.pathname)}if(state.page==='admin'&&!state.isAdmin){state.page='home';history.replaceState({page:'home'},'',location.pathname)}render();if(wasSignedIn&&!user)showToast('You have logged out. Private pages are locked.')})).catch(()=>{state.authReady=true;showToast('Account service is temporarily unavailable.')});
-loadMarkets();window.setInterval(loadMarkets,60000);
+loadMarkets();connectLiveMarketStream();window.setInterval(loadMarkets,60000);
 window.setInterval(()=>{if(state.page==='trade')loadTradeOrderBook()},5000);
 window.setInterval(updateTradeCountdown,1000);
