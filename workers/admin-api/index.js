@@ -2553,6 +2553,33 @@ export default {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
+    if (url.pathname.replace(/\\/+$/, "") === "/market/ticker" && request.method === "GET") {
+      try {
+        const hosts = ["https://data-api.binance.vision", "https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com", "https://api3.binance.com", "https://api4.binance.com"];
+        const feeds = hosts.map(async host => {
+          const upstream = await fetch(host + "/api/v3/ticker/24hr", {
+            headers: { "Accept": "application/json" },
+            cf: { cacheTtl: 3, cacheEverything: true },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!upstream.ok) throw new Error("Market source returned " + upstream.status);
+          const tickers = await upstream.json();
+          if (!Array.isArray(tickers) || !tickers.length) throw new Error("Market source returned no tickers");
+          return tickers
+            .filter(item => typeof item.symbol === "string" && item.symbol.endsWith("USDT"))
+            .map(item => ({
+              symbol: item.symbol,
+              lastPrice: item.lastPrice,
+              priceChangePercent: item.priceChangePercent,
+              quoteVolume: item.quoteVolume
+            }));
+        });
+        const items = await Promise.any(feeds);
+        return json({ success: true, source: "Binance Spot", items, updatedAt: new Date().toISOString() }, 200, origin);
+      } catch (error) {
+        return json({ success: false, error: "Live Binance market data is temporarily unavailable. Please retry shortly." }, 503, origin);
+      }
+    }
     if (url.pathname.startsWith("/wallet/") &&
         url.pathname.replace(/\/+$/, "") !== "/wallet/deposit-addresses") {
       try {
