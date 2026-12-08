@@ -240,7 +240,7 @@ async function loadQuickTrades(renderAfter=true) {
   if(availableLabel&&state.tradeAvailableUSDT!==null)availableLabel.textContent=money(state.tradeAvailableUSDT)+" USDT";
   state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":state.tradeStage);
   const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
-  if(renderAfter||previousKey!==nextKey)safeRender();
+  if(renderAfter||previousKey!==nextKey){safeRender();updateTradeCountdown();}
  } catch(error) { showToast(error.message||"Your trade status could not be refreshed."); }
  finally { quickTradeRefreshInFlight=false; }
 }
@@ -251,7 +251,7 @@ async function startQuickTrade() {
  if(button){button.disabled=true;button.textContent="Starting trade…";}
  try {
   const result=await quickTradeApi("/wallet/quick-trades",{method:"POST",body:JSON.stringify({asset:p.base,side:p.side,amount:p.amount})});
-  state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.pendingTrade=null;state.tradeStage="active";render();
+  state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.pendingTrade=null;state.tradeStage="active";render();updateTradeCountdown();
   showToast("Trade confirmed. "+money(p.amount)+" USDT reserved and countdown started.");
  } catch(error) { showToast(error.message||"The trade could not be started."); if(button){button.disabled=false;button.textContent="Confirm trade";} }
 }
