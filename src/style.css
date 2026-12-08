@@ -1577,7 +1577,7 @@ html,body{background:#0b0e11;color:#eaecef}
 .bibyt-footer-connect{display:grid;gap:17px}
 .bibyt-footer-connect p{font-size:10px;color:var(--muted);line-height:1.55;margin:7px 0}
 .bibyt-social-placeholders{display:flex;gap:8px;align-items:center;margin-top:10px}
-.bibyt-social-placeholders span{width:29px;height:29px;display:grid;place-items:center;border:1px solid rgba(240,185,11,.45);border-radius:8px;color:#f0c44f;font-size:14px;font-weight:800;background:rgba(240,185,11,.06)}
+.bibyt-social-placeholders span,.bibyt-social-placeholders a{width:29px;height:29px;display:grid;place-items:center;border:1px solid rgba(240,185,11,.45);border-radius:8px;color:#f0c44f;font-size:14px;font-weight:800;background:rgba(240,185,11,.06)}
 .bibyt-footer-support{display:grid;gap:7px}
 .bibyt-footer-support>span,.bibyt-footer-support small{color:var(--muted);font-size:10px;line-height:1.5}
 .bibyt-footer-support button{justify-self:start;border:1px solid rgba(240,185,11,.65);border-radius:7px;background:rgba(240,185,11,.09);color:#f0c44f;padding:8px 11px;font-size:10px;font-weight:800;cursor:pointer}
