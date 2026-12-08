@@ -878,12 +878,20 @@ async function loadCustomerOrderData(){
 }
 async function loadMarkets(){
  try{
-  const [infoResponse,tickerResponse]=await Promise.all([
-   fetch('https://data-api.binance.vision/api/v3/exchangeInfo',{cache:'no-store'}),
-   fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store'})
-  ]);
-  if(!infoResponse.ok||!tickerResponse.ok)throw new Error('Binance spot market catalog unavailable');
-  const [exchangeInfo,tickers]=await Promise.all([infoResponse.json(),tickerResponse.json()]);
+  // Try Binance's regional spot API hosts together; use the first complete live response.
+  const marketHosts=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com','https://api2.binance.com','https://api3.binance.com','https://api4.binance.com'];
+  const marketFeeds=marketHosts.map(async host=>{
+   const options={cache:'no-store',signal:AbortSignal.timeout(7000),headers:{'Accept':'application/json'}};
+   const [infoResponse,tickerResponse]=await Promise.all([
+    fetch(host+'/api/v3/exchangeInfo',options),
+    fetch(host+'/api/v3/ticker/24hr',options)
+   ]);
+   if(!infoResponse.ok||!tickerResponse.ok)throw new Error('Market host unavailable');
+   const [exchangeInfo,tickers]=await Promise.all([infoResponse.json(),tickerResponse.json()]);
+   if(!Array.isArray(exchangeInfo.symbols)||!Array.isArray(tickers)||!tickers.length)throw new Error('Incomplete market catalog');
+   return {exchangeInfo,tickers};
+  });
+  const {exchangeInfo,tickers}=await Promise.any(marketFeeds);
   const bySymbol=new Map(tickers.map(t=>[t.symbol,t]));
   const spotPairs=exchangeInfo.symbols.filter(s=>s.status==='TRADING'&&s.quoteAsset==='USDT'&&s.isSpotTradingAllowed!==false);
   const featuredOrder=new Map(featured.map((a,i)=>[a.base,i]));
@@ -892,8 +900,8 @@ async function loadMarkets(){
   let gold=[];
   try{
    const [goldResponse,fxResponse]=await Promise.all([
-    fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store'}),
-    fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'})
+    fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store',signal:AbortSignal.timeout(4500)}),
+    fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store',signal:AbortSignal.timeout(4500)})
    ]);
    if(goldResponse.ok){
     const p=await goldResponse.json(),usd=Number(p.price??p.gold??p.data?.price);
