@@ -2066,7 +2066,7 @@ async function handleAdmin(request, env, url, admin) {
   }
   if (path === "/admin/notifications" && request.method === "GET") {
     const [items, users]=await Promise.all([listDocuments(env,"notifications",500),listAuthUsers(env)]);
-    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))),users:users.filter(user=>!user.disabled).map(user=>({uid:user.uid,email:user.email,displayName:user.displayName}))};
+    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))),users:users.filter(user=>!user.disabled).map(user=>({uid:user.uid,email:user.email,displayName:user.displayName})),emailConfigured:Boolean(env.RESEND_API_KEY&&env.BIBYT_SUPPORT_EMAIL),sender:env.BIBYT_SUPPORT_EMAIL||""};
   }
   const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
   if(userDetailMatch&&request.method==="GET"){
@@ -2156,7 +2156,7 @@ async function handleAdmin(request, env, url, admin) {
       return { success:true, items:threads.map(thread => {
         const authUser=authByUid.get(thread.uid)||{}, profile=profileByUid.get(thread.uid)||{};
         return {...thread, customerName:profile.displayName||authUser.displayName||authUser.email||"Customer", email:authUser.email||profile.email||""};
-      }) };
+      }), users:authUsers.filter(user=>!user.disabled).map(user=>{const profile=profileByUid.get(user.uid)||{};return {uid:user.uid,email:user.email||profile.email||"",displayName:profile.displayName||user.displayName||user.email||"Customer"};}).sort((a,b)=>String(a.displayName||"").localeCompare(String(b.displayName||""))) };
     }
     return { success: true, items: await listDocuments(env, collection, 100) };
   }
@@ -2263,6 +2263,54 @@ async function handleAdmin(request, env, url, admin) {
       }
       await createAudit(env,admin.uid,"notification.sent",audience === "all" ? "all-users" : uid,{recipientCount:recipients.length,title});
       return {success:true,recipientCount:recipients.length};
+    }
+    if (path === "/admin/support-threads/direct") {
+      const uid=String(body.uid||"").trim();
+      const subject=String(body.subject||"").trim().slice(0,120);
+      const message=String(body.message||"").trim().slice(0,4000);
+      if(!uid||!subject||!message)throw new Error("Choose a customer and enter a subject and message.");
+      const [authUsers,profiles]=await Promise.all([listAuthUsers(env),listDocuments(env,"users",1000)]);
+      const authUser=authUsers.find(user=>user.uid===uid&&!user.disabled);
+      if(!authUser) {const e=new Error("The selected customer account is unavailable.");e.status=404;throw e;}
+      const profile=profiles.find(user=>user.id===uid)||{};
+      const now=new Date().toISOString();
+      const thread=await createDocument(env,"supportThreads",{uid,subject,status:"open",createdAt:now,updatedAt:now,lastMessage:message.slice(0,240),lastSender:"admin",unreadByAdmin:false,unreadByUser:true,createdBy:admin.uid,directMessage:true});
+      const saved=await createDocument(env,"supportMessages",{threadId:thread.id,uid,senderUid:admin.uid,senderRole:"admin",message,createdAt:now,edited:false});
+      await createUserNotification(env,uid,"New message from BIBYT Support",message.slice(0,240),thread.id);
+      await createAudit(env,admin.uid,"support.direct_message_sent",thread.id,{uid,subject});
+      await createUserActivity(env,uid,"support_message","BIBYT Support sent you a private message",{threadId:thread.id});
+      return {success:true,thread:{...thread,customerName:profile.displayName||authUser.displayName||authUser.email||"Customer",email:authUser.email||profile.email||""},message:saved};
+    }
+    if (path === "/admin/communications") {
+      const title=String(body.title||"").trim().slice(0,120);
+      const message=String(body.message||"").trim().slice(0,4000);
+      const uid=String(body.uid||"").trim();
+      const audience=body.audience==="all"?"all":"user";
+      const includeInbox=body.includeInbox!==false;
+      const sendEmail=body.sendEmail===true;
+      if(!title||!message)throw new Error("Enter an email subject and message.");
+      if(!includeInbox&&!sendEmail)throw new Error("Choose at least one delivery method.");
+      const authUsers=await listAuthUsers(env);
+      let recipients;
+      if(audience==="all")recipients=authUsers.filter(user=>!user.disabled);
+      else {if(!uid)throw new Error("Choose a registered customer.");const target=authUsers.find(user=>user.uid===uid&&!user.disabled);if(!target)throw new Error("The selected customer account is unavailable.");recipients=[target];}
+      if(!recipients.length)throw new Error("No eligible recipients were found.");
+      if(recipients.length>100)throw new Error("Send to a maximum of 100 customers at a time.");
+      const emailConfigured=Boolean(env.RESEND_API_KEY&&env.BIBYT_SUPPORT_EMAIL);
+      let inboxSent=0,emailSent=0,emailFailed=0,emailSkipped=0;
+      const createdAt=new Date().toISOString();
+      for(const recipient of recipients){
+        if(includeInbox){await createDocument(env,"notifications",{uid:recipient.uid,title,body:message,message,type:"admin",read:false,createdAt,createdBy:admin.uid});inboxSent++;}
+        if(sendEmail){
+          if(!emailConfigured||!recipient.email){emailSkipped++;continue;}
+          try{
+            const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:"BIBYT Support <"+env.BIBYT_SUPPORT_EMAIL+">",to:[recipient.email],subject:title,text:message})});
+            if(emailResponse.ok)emailSent++;else emailFailed++;
+          }catch{emailFailed++;}
+        }
+      }
+      await createAudit(env,admin.uid,"communication.sent",audience==="all"?"all-users":uid,{recipientCount:recipients.length,inboxSent,emailSent,emailFailed,emailSkipped,title});
+      return {success:true,recipientCount:recipients.length,inboxSent,emailSent,emailFailed,emailSkipped,emailConfigured};
     }
     const supportReplyMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/messages$/);
     if (supportReplyMatch) {
