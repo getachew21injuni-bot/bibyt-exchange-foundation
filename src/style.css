@@ -1614,3 +1614,21 @@ html,body{background:#0b0e11;color:#eaecef}
 .profile-resource-links{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}.profile-resource-links .button{font-size:12px}
 @media(max-width:850px){.about-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.about-hero{grid-template-columns:1fr}.about-orbit{width:250px}.contact-method-grid{grid-template-columns:1fr}.contact-method-card{min-height:220px}}
 @media(max-width:600px){.about-intro-grid,.about-values{grid-template-columns:1fr;gap:15px;padding:35px 3%}.about-feature-grid{grid-template-columns:1fr}.about-cta,.help-contact-strip{align-items:flex-start;flex-direction:column;padding:23px}.help-section-heading{align-items:flex-start;flex-direction:column}.help-faq-item summary{padding:15px}.help-faq-item>p{padding:0 15px 16px}.contact-security-note{align-items:flex-start;flex-direction:column;gap:6px}.about-hero{padding:25px}.about-orbit{width:220px}}
+
+
+/* BIBYT account activity: spaced horizontal transaction cards. */
+.wallet-history-list{display:grid;gap:12px;padding-top:12px}
+.wallet-history-card{display:grid;grid-template-columns:minmax(105px,1fr) minmax(72px,.65fr) minmax(110px,1fr) minmax(150px,1.25fr) minmax(165px,1.2fr);align-items:center;gap:18px;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,rgba(255,255,255,.025));min-width:0}
+.wallet-history-item{display:grid;gap:6px;min-width:0}
+.wallet-history-item>small{color:var(--muted);font-size:9px;font-weight:750;letter-spacing:.08em}
+.wallet-history-item>strong{font-size:12px;line-height:1.45;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.wallet-history-amount>strong{font-size:14px}
+.wallet-history-status>strong{color:#d8b66e;text-transform:capitalize}
+.wallet-history-date>strong{font-size:11px;color:var(--muted);font-weight:600}
+.wallet-status-details{margin-top:2px;font-size:10px}
+.wallet-status-details summary{color:#e5bd54;cursor:pointer;font-weight:700}
+.wallet-status-details>div{display:grid;gap:3px;padding-top:8px}
+.wallet-status-details>div small{color:var(--muted);font-size:9px}
+.wallet-status-details>div strong{font-size:10px;overflow-wrap:anywhere}
+@media(max-width:900px){.wallet-history-card{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px}}
+@media(max-width:560px){.wallet-history-card{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:14px}.wallet-history-date{grid-column:1/-1}}
