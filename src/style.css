@@ -1627,3 +1627,16 @@ html,body{background:#0b0e11;color:#eaecef}
 .buy-hold-panels .orderbook-rows{max-height:260px;overflow:auto}
 .buy-hold-layout .customer-orders-panel{margin-top:0}
 @media(max-width:760px){.buy-hold-panels{grid-template-columns:minmax(0,1fr)}.buy-hold-panels .my-order-row{grid-template-columns:1fr 1fr;gap:8px}.buy-hold-panels .buy-holding-row{grid-template-columns:1fr 1fr}}
+
+
+/* Professional signed-in identity header for the profile workspace. */
+.profile-identity-card{display:flex;align-items:center;gap:16px;grid-column:1/-1;padding:20px!important}
+.profile-identity-avatar{width:64px;height:64px;flex:0 0 64px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:linear-gradient(145deg,#62a7ff,#2366d6);color:#fff;font:700 25px 'Space Grotesk'}
+.profile-identity-avatar img{width:100%;height:100%;object-fit:cover}
+.profile-identity-copy{min-width:0;display:flex;flex-direction:column;gap:4px}
+.profile-identity-copy h2{margin:0;font:700 19px 'Space Grotesk';overflow-wrap:anywhere}
+.profile-identity-copy p{margin:0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.profile-identity-copy small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.profile-identity-copy small strong{color:var(--text);font-weight:600}
+.profile-account-information{grid-column:1/-1}
+@media(max-width:600px){.profile-identity-card{align-items:flex-start;padding:16px!important}.profile-identity-avatar{width:54px;height:54px;flex-basis:54px}.profile-identity-copy h2{font-size:17px}}
