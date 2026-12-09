@@ -75,11 +75,7 @@ export function renderWalletView() {
           <div id="walletHoldings"><p class="wallet-helper">Loading your secure wallet…</p></div>
         </section>
       </div>
-      <section class="wallet-panel wallet-history-panel">
-        <div class="wallet-panel-heading"><div><span class="eyebrow">ACCOUNT ACTIVITY</span><h2>Recent transactions</h2></div><span class="wallet-asset-count" id="walletHistoryCount">—</span></div>
-        <div id="walletHistory"><p class="wallet-helper">Loading account activity…</p></div>
-      </section>
-      <p class="wallet-notice" id="walletNotice" role="status">Wallet balances and transaction history are loaded from your secure BIBYT account.</p>
+      <p class="wallet-notice" id="walletNotice" role="status">Wallet balances and wallet services are loaded from your secure BIBYT account.</p>
     </div>`;
 }
 
