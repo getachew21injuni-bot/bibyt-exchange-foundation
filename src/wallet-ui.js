@@ -114,35 +114,16 @@ async function loadWalletAccount(root, getUser, getMarkets) {
     const requests = Array.isArray(data.requests) ? data.requests : [];
     const ledger = Array.isArray(data.transactions) ? data.transactions : [];
     const markets = Array.isArray(getMarkets?.()) ? getMarkets() : [];
-    const valueInUsdt = (asset, quantity) => {
-      if (asset === 'USDT' || asset === 'USDC' || asset === 'FDUSD' || asset === 'DAI') return quantity;
-      const pair = markets.find(m => String(m.base || '').toUpperCase() === asset && String(m.quote || '').toUpperCase() === 'USDT' && Number(m.price) > 0);
-      if (pair) return quantity * Number(pair.price);
-      const usdPair = markets.find(m => String(m.base || '').toUpperCase() === asset && String(m.quote || '').toUpperCase() === 'USD' && Number(m.price) > 0);
-      if (usdPair) return quantity * Number(usdPair.price);
-      return null;
-    };
-    const holdingsValues = wallets.map(w => {
-      const asset = String(w.asset || w.coin || 'Asset').toUpperCase();
-      const available = Math.max(0, (Number(w.balance) || 0) - (Number(w.reserved) || 0));
-      return { asset, available, value: valueInUsdt(asset, available) };
-    });
-    const totalUsdt = holdingsValues.reduce((sum, item) => sum + (item.value === null ? 0 : item.value), 0);
-    const hasUnpriced = holdingsValues.some(item => item.available > 0 && item.value === null);
-    root.dataset.walletBalanceRaw = money(totalUsdt);
-    if (total) total.innerHTML = '<span id="walletBalanceValue">' + (root.dataset.balanceHidden === 'true' ? '••••••' : root.dataset.walletBalanceRaw) + '</span> <small>USDT</small>';
+    root._bibytWalletHoldings = wallets.map(w => ({
+      asset: String(w.asset || w.coin || 'Asset').toUpperCase(),
+      balance: Math.max(0, Number(w.balance) || 0),
+      reserved: Math.max(0, Number(w.reserved) || 0)
+    }));
+    refreshWalletValuations(root, () => markets);
     const overviewLabel = root.querySelector('.wallet-overview .eyebrow');
     if (overviewLabel) overviewLabel.textContent = 'TOTAL PORTFOLIO VALUE · USDT';
     const overviewNote = root.querySelector('.wallet-overview p');
     if (overviewNote) overviewNote.remove();
-    if (holdings) {
-      root.querySelector('#walletAssetCount').textContent = wallets.length + ' assets';
-      holdings.innerHTML = holdingsValues.length ? holdingsValues.map(item => {
-        const quantity = money(item.available);
-        const usdtValue = item.value === null ? '— USDT' : '≈ ' + money(item.value) + ' USDT';
-        return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(item.asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(item.asset) + '</strong><small>' + quantity + ' ' + escapeHtml(item.asset) + ' available</small></span><strong>' + usdtValue + '</strong></div>';
-      }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Your asset holdings will appear here.</small></div>';
-    }
     const pending = requests.filter(r => !['approved','completed'].includes(r.status) || !ledger.some(l => l.requestId === r.id));
     const activity = [
       ...ledger.map(item => ({...item, displayStatus: item.status || 'completed'})),
@@ -173,6 +154,47 @@ async function loadWalletAccount(root, getUser, getMarkets) {
     if (holdings) holdings.innerHTML = '<p class="wallet-helper">' + escapeHtml(error.message) + '</p>';
     if (history) history.innerHTML = '<p class="wallet-helper">Your account activity will appear here when the latest records are available.</p>';
     if (notice) notice.textContent = 'Wallet details are refreshing. Your balance remains unchanged until the latest update is confirmed.';
+  }
+}
+
+export function refreshWalletValuations(root, getMarkets) {
+  if (!root || !Array.isArray(root._bibytWalletHoldings)) return;
+  const markets = Array.isArray(getMarkets?.()) ? getMarkets() : [];
+  const valueInUsdt = (asset, quantity) => {
+    if (asset === 'USDT') return quantity;
+    if (['USDC','FDUSD','DAI','TUSD','USDE','PYUSD'].includes(asset)) {
+      const stablePair = markets.find(m => String(m.base || '').toUpperCase() === asset && String(m.quote || '').toUpperCase() === 'USDT' && Number(m.price) > 0);
+      return stablePair ? quantity * Number(stablePair.price) : quantity;
+    }
+    const pair = markets.find(m => String(m.base || '').toUpperCase() === asset && String(m.quote || '').toUpperCase() === 'USDT' && Number(m.price) > 0);
+    if (pair) return quantity * Number(pair.price);
+    const usdPair = markets.find(m => String(m.base || '').toUpperCase() === asset && String(m.quote || '').toUpperCase() === 'USD' && Number(m.price) > 0);
+    if (usdPair) return quantity * Number(usdPair.price);
+    return null;
+  };
+  const holdings = root._bibytWalletHoldings.map(item => ({
+    ...item,
+    available: Math.max(0, item.balance - item.reserved),
+    value: valueInUsdt(item.asset, item.balance)
+  }));
+  const totalUsdt = holdings.reduce((sum, item) => sum + (item.value === null ? 0 : item.value), 0);
+  root.dataset.walletBalanceRaw = money(totalUsdt);
+  const total = root.querySelector('#walletTotal');
+  if (total) total.innerHTML = '<span id="walletBalanceValue">' + (root.dataset.balanceHidden === 'true' ? '••••••' : root.dataset.walletBalanceRaw) + '</span> <small>USDT</small>';
+  const holdingsNode = root.querySelector('#walletHoldings');
+  if (holdingsNode) {
+    const count = root.querySelector('#walletAssetCount');
+    if (count) count.textContent = holdings.length + ' assets';
+    holdingsNode.innerHTML = holdings.length ? holdings.map(item => {
+      const quantity = money(item.balance);
+      const available = money(item.available);
+      const reserved = money(Math.min(item.balance, item.reserved));
+      const details = item.reserved > 0
+        ? quantity + ' ' + escapeHtml(item.asset) + ' held · ' + available + ' available · ' + reserved + ' reserved'
+        : quantity + ' ' + escapeHtml(item.asset) + ' held';
+      const usdtValue = item.value === null ? 'Market quote unavailable' : '≈ ' + money(item.value) + ' USDT';
+      return '<div class="wallet-holding-row"><span class="wallet-coin">' + escapeHtml(item.asset.slice(0,3)) + '</span><span><strong>' + escapeHtml(item.asset) + '</strong><small>' + details + '</small></span><strong>' + usdtValue + '</strong></div>';
+    }).join('') : '<div class="wallet-empty-history"><strong>No asset balances yet</strong><small>Your asset holdings will appear here.</small></div>';
   }
 }
 
