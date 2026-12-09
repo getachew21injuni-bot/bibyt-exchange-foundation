@@ -1617,3 +1617,13 @@ html,body{background:#0b0e11;color:#eaecef}
 
 /* BIBYT Activity: five independent vertical lists, aligned by transaction. */
 .activity-panel{overflow-x:auto}.activity-columns{display:grid;grid-template-columns:1.05fr .7fr 1fr 1.15fr 1.5fr;min-width:820px;gap:0}.activity-column{min-width:0;border-right:1px solid var(--line)}.activity-column:last-child{border-right:0}.activity-column h2{margin:0;padding:14px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.1em}.activity-column-list{display:grid}.activity-cell{display:flex;align-items:center;min-height:58px;padding:12px;border-bottom:1px solid rgba(255,255,255,.055);font-size:12px;line-height:1.45;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.activity-column:nth-child(3) .activity-cell{font-weight:700;color:var(--text)}.activity-column:nth-child(4) .activity-cell{text-transform:capitalize;color:#d8b66e}.activity-column:nth-child(5) .activity-cell{font-size:11px;color:var(--muted)}
+
+/* BIBYT spot Buy & Hold workspace is separate from timed Trade. */
+.buy-hold-layout{display:grid;gap:18px;min-width:0}
+.buy-hold-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
+.buy-hold-panels>.customer-orders-card{min-width:0}
+.buy-hold-panels .my-order-row{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:10px;align-items:center}
+.buy-hold-panels .buy-holding-row{grid-template-columns:.7fr 1.2fr 1.2fr 1fr}
+.buy-hold-panels .orderbook-rows{max-height:260px;overflow:auto}
+.buy-hold-layout .customer-orders-panel{margin-top:0}
+@media(max-width:760px){.buy-hold-panels{grid-template-columns:minmax(0,1fr)}.buy-hold-panels .my-order-row{grid-template-columns:1fr 1fr;gap:8px}.buy-hold-panels .buy-holding-row{grid-template-columns:1fr 1fr}}
