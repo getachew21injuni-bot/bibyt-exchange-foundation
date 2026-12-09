@@ -1592,7 +1592,7 @@ html,body{background:#0b0e11;color:#eaecef}
 .account-overflow-menu[open]>summary{border-color:#d9ad3c;color:#f1c75b}
 .account-overflow-panel{position:absolute;right:0;top:calc(100% + 9px);width:218px;padding:8px;border:1px solid rgba(217,173,60,.28);border-radius:13px;background:#101722;box-shadow:0 18px 42px rgba(0,0,0,.38);display:grid;gap:4px}
 .account-overflow-user{padding:10px 11px 12px;border-bottom:1px solid rgba(255,255,255,.09);margin-bottom:3px;color:#aeb8c8;font-size:11px;overflow-wrap:anywhere}
-.account-overflow-panel>button{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:40px;padding:9px 11px;border:0;border-radius:8px;background:transparent;color:#eef2f7;text-align:left;font:600 12px inherit;cursor:pointer}
+.account-overflow-panel>button{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:40px;padding:9px 11px;border:0;border-radius:8px;background:transparent;color:#eef2f7;text-align:left;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .account-overflow-panel>button:hover{background:rgba(255,255,255,.07)}
 .account-overflow-panel>.account-menu-logout{margin-top:5px;border-top:1px solid rgba(255,255,255,.09);border-radius:0 0 8px 8px;color:#ff7777}
 .account-menu-count{margin-left:auto;color:#f1c75b}
