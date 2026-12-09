@@ -1371,7 +1371,7 @@ async function handleWalletUser(request, env, url, claims) {
       updateFirestoreWrite("wallets", wallet.id, walletUpdate, wallet._updateTime),
       createFirestoreWrite("walletRequests", requestId, record),
       createFirestoreWrite("userActivity", crypto.randomUUID(), { uid: claims.sub, type: "withdrawal_requested", description: "Withdrawal request submitted; funds reserved pending administrator review", details: { requestId, asset, amount }, createdAt: now }),
-      createFirestoreWrite("notifications", crypto.randomUUID(), { uid: claims.sub, title: "Withdrawal request received", body: "Your withdrawal is pending administrator review. Funds are reserved; no payout has been sent.", message: "Your withdrawal is pending administrator review.", type: "wallet", read: false, relatedId: requestId, createdAt: now })
+      createFirestoreWrite("notifications", crypto.randomUUID(), { uid: claims.sub, title: "Withdrawal pending review", body: "Your withdrawal is pending review.", message: "Your withdrawal is pending review.", type: "wallet", read: false, relatedId: requestId, createdAt: now })
     ]);
     return { success: true, request: { id: requestId, ...record } };
   }
@@ -2408,9 +2408,9 @@ async function handleAdmin(request, env, url, admin) {
             createdAt: now
           }),
           createFirestoreWrite("notifications", crypto.randomUUID(), {
-            uid: current.uid, title: "Withdrawal approved",
-            body: "Your withdrawal request was approved and completed in your BIBYT wallet ledger. No external blockchain transfer was sent.",
-            message: "Your withdrawal was approved by BIBYT administration.", type: "wallet",
+            uid: current.uid, title: "Withdrawal completed",
+            body: "Your withdrawal was completed successfully.",
+            message: "Your withdrawal was completed successfully.", type: "wallet",
             read: false, relatedId: id, createdAt: now
           })
         ];
