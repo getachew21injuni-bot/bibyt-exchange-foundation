@@ -347,21 +347,7 @@ async function verifyStoredDeposit(env, request) {
   throw error;
 }
 async function getPublicConversionPrice(asset) {
-  const symbol = String(asset || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{2,15}$/.test(symbol)) {
-    const error = new Error("Choose a supported wallet asset."); error.status = 400; throw error;
-  }
-  if (symbol === "USDT") return 1;
-  const response = await fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=" + encodeURIComponent(symbol + "USDT"), {
-    headers: { Accept: "application/json" }, cf: { cacheTtl: 15, cacheEverything: true }
-  });
-  const data = await response.json().catch(() => ({}));
-  const price = Number(data?.price);
-  if (!response.ok || !(price > 0 && Number.isFinite(price))) {
-    const error = new Error(symbol + " does not have an available USDT market quote. No wallet balance was changed.");
-    error.status = 409; throw error;
-  }
-  return price;
+  return getBinanceConversionPrice(asset);
 }
 async function getWalletConversionQuote(fromAsset, toAsset, amountText) {
   const from = String(fromAsset || "").trim().toUpperCase();
