@@ -56,6 +56,24 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
   const toggle = (name, title, description, value) => `<label class="profile-toggle"><span><strong>${title}</strong><small>${description}</small></span><input type="checkbox" name="${name}" ${on(value)}></label>`
   return `
   <div class="profile-layout-full">
+    <section class="profile-identity-card account-panel">
+      <div class="profile-identity-avatar">${photo ? `<img src="${esc(photo)}" alt="Profile picture">` : `<span>${esc(initials)}</span>`}</div>
+      <div class="profile-identity-copy">
+        <span class="eyebrow">SIGNED-IN ACCOUNT</span>
+        <h2>${esc(profile.displayName || user.displayName || 'BIBYT Account')}</h2>
+        <p>${esc(user.email || 'Email not available')}</p>
+        <small>UID: <strong>${esc(user.uid)}</strong></small>
+      </div>
+    </section>
+    <section class="account-panel profile-account-information">
+      <div class="account-panel-heading"><div><span class="eyebrow">ACCOUNT OVERVIEW</span><h2>Your account information</h2></div></div>
+      <div class="metric-line"><span>Account status</span><strong>Active</strong></div>
+      <div class="metric-line"><span>Email verification</span><strong>${user.emailVerified ? 'Verified' : 'Not verified'}</strong></div>
+      <div class="metric-line"><span>Member since</span><strong>${esc(user.metadata?.creationTime ? new Date(user.metadata.creationTime).toLocaleDateString(undefined,{year:'short',month:'short',day:'numeric'}) : '—')}</strong></div>
+      <div class="metric-line"><span>Phone</span><strong>${esc(profile.phone || 'Not added')}</strong></div>
+    </section>
+    <section class="account-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">PERSONAL DETAILS</span><h2>Edit personal profile</h2></div></div>
     <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>Personal information</h2></div></div>
       <div class="profile-photo-editor"><img id="profilePhotoPreview" src="${esc(photo)}" alt="Profile picture" ${photo ? '' : 'hidden'}><div id="profilePhotoFallback" class="profile-photo-fallback" ${photo ? 'hidden' : ''}>${esc(initials)}</div><div class="profile-photo-actions"><strong>Profile picture</strong><small>JPG, PNG or WebP · maximum 5 MB</small><label class="button button-outline" for="profilePhotoFile">Choose image</label><input id="profilePhotoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden><button id="removeProfilePhoto" type="button" class="text-link">Remove picture</button><p id="profilePhotoFeedback" class="account-feedback" role="status"></p></div></div>
@@ -113,12 +131,6 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <div class="account-panel-heading"><div><span class="eyebrow">DEVICE SECURITY</span><h2>Passkeys & biometrics</h2></div><span class="account-status status-pending">Setup pending</span></div>
       <p class="account-note">Fingerprint, face recognition and device passkeys can be added without BIBYT storing biometric data. Secure enrollment will be available after device challenge verification is completed.</p>
       <button id="checkBiometricSupport" type="button" class="button button-outline">Check device support</button><p id="biometricFeedback" class="account-feedback" role="status"></p>
-    </section>
-    <section class="account-panel">
-      <div class="account-panel-heading"><div><span class="eyebrow">ACCOUNT INFORMATION</span><h2>Account details</h2></div></div>
-      <div class="metric-line"><span>Email verification</span><strong>${user.emailVerified ? 'Verified' : 'Not verified'}</strong></div>
-      <div class="metric-line"><span>Account ID</span><strong class="profile-uid">${esc(user.uid)}</strong></div>
-      <div class="account-note">Keep your account ID private. BIBYT will never ask for your password or wallet recovery phrase.</div>
     </section>
     <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">BIBYT INFORMATION &amp; HELP</span><h2>Platform resources</h2></div></div>
