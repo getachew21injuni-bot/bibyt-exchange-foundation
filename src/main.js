@@ -1,7 +1,7 @@
 import './style.css'
 import './unified-design.css'
 import './trade-terminal-theme.css'
-import { renderWalletView, renderDepositView, renderWithdrawView, bindWalletEvents } from './wallet-ui.js'
+import { renderWalletView, renderDepositView, renderWithdrawView, bindWalletEvents, refreshWalletValuations } from './wallet-ui.js'
 import { renderAdminView, bindAdminEvents } from './admin-ui.js'
 import { auth, readyAuth, watchAuth, loginWithEmail, registerWithEmail, signInWithGoogle, startPhoneRegistration, completePhoneRegistration, logoutUser } from './auth.js'
 import { loadMyProfile, renderProfileWorkspace, bindProfileWorkspace, getMyKycSubmissionStatus, loadMyNotifications, subscribeMyNotifications, markMyNotificationRead } from './profile-ui.js'
@@ -765,6 +765,7 @@ function bindBrowserWatchlist(root){
 }
 function refreshMarketView(){const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('selected',b.dataset.filter===state.marketFilter))}
 function refreshMarketDisplays(){
+ refreshWalletValuations(document.querySelector('#page-wallet'),()=>state.markets);
  refreshMarketView();
  renderHotCoins();
  const cards=document.querySelector('#page-home .asset-card-grid');
