@@ -616,7 +616,7 @@ function bindEvents(){
  app.querySelector('[data-plan-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#investmentAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!tier){showToast('Enter an amount that matches an available plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('Market reference is still loading.');return}state.investmentAmount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price,rate:tier.rate,seconds:tier.seconds};state.tradeStage='confirm';render()})
  app.querySelector('[data-trade-plan-back]')?.addEventListener('click',()=>{state.tradeStage='configure';state.tradeMode='investment';render()})
  app.querySelector('[data-trade-confirm]')?.addEventListener('click',()=>void startQuickTrade())
- app.querySelector('[data-open-limit-order]')?.addEventListener('click',()=>void navigate('buy'))
+ app.querySelector('[data-open-limit-order]')?.addEventListener('click',()=>document.querySelector('#limitOrderSide')?.focus())
  app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
  app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()})
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
@@ -781,9 +781,7 @@ function refreshMarketDisplays(){
  if(browser){browser.innerHTML=browserCoinList();bindChartRows(browser);bindBrowserWatchlist(browser);}
  const selected=getAsset(state.selectedAsset);
  const tradePrice=document.querySelector('#page-trade .trade-marketbar strong');
- const buyPrice=document.querySelector('#page-buy .buy-marketbar strong');
  if(tradePrice)tradePrice.textContent=selected?.price?(selected.quote||'USD')+' '+money(selected.price,selected.price<1?5:2):'Price loading';
- if(buyPrice)buyPrice.textContent=selected?.price?money(selected.price,priceDigits(selected.price))+' USDT':'Price loading';
  document.querySelectorAll('.market-live-status').forEach(node=>{const label=node.querySelector('span:last-child');if(label)label.textContent=statusText();});
 }
 async function navigate(page){if(!navItems.some(n=>n.id===page)&&!['profile','deposit','withdraw','about','faqs','contact'].includes(page))return;if(['trade','wallet','activity','profile','deposit','withdraw'].includes(page)&&!state.user){openAuth('login');showToast('Please log in to access this private function.');return}if(state.user&&!state.isAdmin&&!state.kycSubmitted&&page!=='profile'){state.page='profile';state.mobileMenu=false;history.pushState({page:'profile'},'','#profile');render();showToast('Continue with identity verification to access your account workspace.');return}if(page==='admin'){if(!state.user){showToast('Please log in with your administrator account.');return}try{await verifyAdminWithWorker(state.user);state.isAdmin=true}catch(error){state.isAdmin=false;showToast(error.message||'Administrator access could not be verified.');render();return}}state.page=page;state.mobileMenu=false;history.pushState({page},'',`#${page}`);render();window.scrollTo({top:0,behavior:'smooth'})}
@@ -838,7 +836,7 @@ async function loadTradeOrderBook(){
 }
 async function loadCustomerOrderData(){
  const bookAsks=document.querySelector('#bibytBookAsks'),bookBids=document.querySelector('#bibytBookBids'),bookStatus=document.querySelector('#bibytBookStatus'),myRows=document.querySelector('#myOrderRows'),myStatus=document.querySelector('#myOrderStatus'),fillRows=document.querySelector('#myTradeFillRows'),fillStatus=document.querySelector('#myTradeFillStatus');
- if(!bookAsks||!bookBids||!myRows||!fillRows||!state.user)return;
+ if(!bookAsks||!bookBids||!myRows||!state.user)return;
  const user=state.user,base=state.selectedAsset,market=base+'/USDT';
  try{
   const token=await user.getIdToken();
