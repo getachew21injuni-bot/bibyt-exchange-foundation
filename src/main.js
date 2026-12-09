@@ -344,7 +344,8 @@ async function loadActivityHistory(){
   if(!activity.length){mount.innerHTML='<div class="wallet-history-empty">Your transaction history will appear here.</div>';return}
   const dateText=item=>item.createdAt?new Date(item.createdAt).toLocaleString():'—';
   const amountText=item=>Number.isFinite(Number(item.signedAmount))?(Number(item.signedAmount)>0?'+':'')+money(Number(item.signedAmount),6):money(Number(item.amount)||0,6);
-  const columns=[['TYPE',item=>escapeHtml(item.type||item.requestType||'wallet')],['ASSET',item=>escapeHtml(item.asset||'—')],['AMOUNT',item=>escapeHtml(amountText(item))],['STATUS',item=>escapeHtml(item.displayStatus||'pending')],['DATE',item=>escapeHtml(dateText(item))]];
+  const displayType=item=>{const raw=String(item.type||item.requestType||'wallet').trim().toLowerCase().replace(/[ -]+/g,'_');return raw==='admin_credit'?'deposit':raw.replace(/_/g,' ')};
+  const columns=[['TYPE',item=>escapeHtml(displayType(item))],['ASSET',item=>escapeHtml(item.asset||'—')],['AMOUNT',item=>escapeHtml(amountText(item))],['STATUS',item=>escapeHtml(item.displayStatus||'pending')],['DATE',item=>escapeHtml(dateText(item))]];
   mount.innerHTML='<div class="activity-columns">'+columns.map(([label,value])=>'<section class="activity-column"><h2>'+label+'</h2><div class="activity-column-list">'+activity.map(item=>'<div class="activity-cell">'+value(item)+'</div>').join('')+'</div></section>').join('')+'</div>';
  }catch(error){mount.innerHTML='<p class="wallet-helper">'+escapeHtml(error.message)+'</p>';}
 }
