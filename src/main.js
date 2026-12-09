@@ -770,7 +770,8 @@ function refreshMarketDisplays(){
  if(browser){browser.innerHTML=browserCoinList();bindChartRows(browser);bindBrowserWatchlist(browser);}
  const selected=getAsset(state.selectedAsset);
  const tradePrice=document.querySelector('#page-trade .trade-marketbar strong');
- const buyPrice=document.querySelector('#page-buy .buy-marketbar strong');
+ const tradeAssetSelect=document.querySelector('#tradeAsset');
+ if(tradeAssetSelect&&state.markets.length){const selected=state.selectedAsset;tradeAssetSelect.innerHTML=state.markets.map(m=>'<option value="'+m.base+'" '+(selected===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('');tradeAssetSelect.value=selected;}
  if(tradePrice)tradePrice.textContent=selected?.price?(selected.quote||'USD')+' '+money(selected.price,selected.price<1?5:2):'Price loading';
  if(buyPrice)buyPrice.textContent=selected?.price?money(selected.price,priceDigits(selected.price))+' USDT':'Price loading';
  document.querySelectorAll('.market-live-status').forEach(node=>{const label=node.querySelector('span:last-child');if(label)label.textContent=statusText();});
@@ -798,7 +799,7 @@ async function loadTradeOrderBook(){
  const asks=document.querySelector('#orderBookAsks'),bids=document.querySelector('#orderBookBids'),status=document.querySelector('#orderBookStatus'),mid=document.querySelector('#orderBookMid'),spread=document.querySelector('#orderBookSpread');
  if(!asks||!bids)return;
  const base=state.selectedAsset;
- if(base.startsWith('XAU')||['PAXG','XAUT'].includes(base)){
+ if(base.startsWith('XAU')){
   asks.innerHTML='<p class="orderbook-message">Verified gold order-book data will appear here when available.</p>';
   bids.innerHTML='<p class="orderbook-message">Gold price is an indicative reference.</p>';
   if(status)status.textContent='Gold venue depth is being prepared; only verified liquidity will be displayed.';
@@ -1030,3 +1031,4 @@ window.setInterval(()=>{if(document.visibilityState!=='hidden')loadMarkets()},30
 window.addEventListener('online',()=>loadMarkets());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state.marketStatus!=='ready')loadMarkets()});
 window.setInterval(updateTradeCountdown,1000);
+window.setInterval(()=>{if(state.page==='trade'&&document.visibilityState!=='hidden')void loadTradeOrderBook()},5000);
