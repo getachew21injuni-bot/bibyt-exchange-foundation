@@ -42,7 +42,7 @@ const coinGlyphs = {BTC:'₿',ETH:'◆',BNB:'⬡',SOL:'◎',XRP:'✕',DOGE:'Ð',
 const makeMarketAsset = (base,ticker) => {
  const toneIndex=[...base].reduce((n,c)=>n+c.charCodeAt(0),0)%coinTones.length
  const isGold=base==='PAXG'||base==='XAUT'
- return {symbol:base+'USDT',base,name:assetNames[base]||base,category:isGold?'Gold':'Crypto',icon:coinGlyphs[base]||base.slice(0,1),tone:isGold?'gold':(featured.find(a=>a.base===base)?.tone||coinTones[toneIndex]),quote:'USDT',price:Number(ticker.lastPrice),change:Number(ticker.priceChangePercent),volume:Number(ticker.quoteVolume)}
+ return {symbol:base+'USDT',base,name:assetNames[base]||base,category:isGold?'Gold':'Crypto',icon:coinGlyphs[base]||base.slice(0,1),tone:isGold?'gold':(featured.find(a=>a.base===base)?.tone||coinTones[toneIndex]),quote:'USDT',price:Number(ticker.lastPrice),change:ticker.priceChangePercent==null||ticker.priceChangePercent===''?null:Number(ticker.priceChangePercent),volume:ticker.quoteVolume==null||ticker.quoteVolume===''?null:Number(ticker.quoteVolume)}
 }
 const priceDigits = value => value<0.0001?8:value<1?5:2
 
@@ -55,7 +55,7 @@ const signed = v => Number.isFinite(v) ? `${v>=0?'+':''}${v.toFixed(2)}%` : '—
 const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const iconMarkup = item => `<span class="coin-icon ${item.tone}">${item.icon}</span>`
 const getAsset = base => state.markets.find(m=>m.base===base) || featured.find(m=>m.base===base)
-const statusText = () => state.marketStatus==='loading'?'Connecting':state.marketStatus==='error'?'Reconnecting':state.marketStatus==='ready'?'Connected':'Connecting'
+const statusText = () => state.marketStatus==='loading'?'Connecting':state.marketStatus==='error'?'Reconnecting':state.marketStatus==='partial'?'Partial feed':state.marketStatus==='ready'?'Connected':'Connecting''
 const investmentTiers = [
  { min: 100, max: 4999.99, label: '100–4,999.99 USDT', rate: 12, seconds: 30 },
  { min: 5000, max: 9999.99, label: '5,000–9,999.99 USDT', rate: 15, seconds: 60 },
@@ -896,10 +896,14 @@ async function loadMarkets(){
    if(marketPayload.success!==true||!Array.isArray(marketPayload.items)||!marketPayload.items.length)throw new Error(marketPayload.error||'Ticker feed returned no markets');
    tickers=marketPayload.items;
   }catch(workerError){
-   const fallback=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr',{cache:'no-store',headers:{'Accept':'application/json'},signal:AbortSignal.timeout(10000)});
-   if(!fallback.ok)throw workerError;
-   const payload=await fallback.json();
-   if(!Array.isArray(payload)||!payload.length)throw workerError;
+   const fallbackHosts=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com','https://api2.binance.com'];
+   const payload=await Promise.any(fallbackHosts.map(async host=>{
+    const response=await fetch(host+'/api/v3/ticker/24hr',{cache:'no-store',headers:{'Accept':'application/json'},signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw new Error('Binance fallback returned '+response.status);
+    const data=await response.json();
+    if(!Array.isArray(data)||!data.length)throw new Error('Binance fallback returned no tickers');
+    return data;
+   }));
    tickers=payload.filter(t=>typeof t.symbol==='string'&&t.symbol.endsWith('USDT')).map(t=>({symbol:t.symbol,lastPrice:t.lastPrice,priceChangePercent:t.priceChangePercent,quoteVolume:t.quoteVolume}));
   }
   const featuredOrder=new Map(featured.map((a,i)=>[a.base,i]));
@@ -928,7 +932,9 @@ async function loadMarkets(){
  }catch(error){console.warn('BIBYT gold reference feed unavailable:',error)}
  if(crypto.length||gold.length){
   state.markets=[...crypto,...gold];
-  state.marketStatus='ready';
+  // Connected means both independent feeds are healthy; never label a gold-only
+  // or crypto-only response as a fully connected market.
+  state.marketStatus=crypto.length&&gold.length?'ready':'partial';
   state.lastUpdated=new Date();
  }else{
   state.marketStatus='error';
