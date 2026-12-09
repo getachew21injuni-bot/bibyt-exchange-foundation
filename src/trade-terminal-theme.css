@@ -245,3 +245,21 @@ html[data-theme=light] #page-trade .investment-tier-row{background:linear-gradie
 .bibyt-wallet-settlement strong{color:#f4d36b;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
 .bibyt-settlement-panel .bibyt-plan-primary{display:flex;align-items:center;justify-content:center;gap:10px}
 @media(max-width:420px){.bibyt-wallet-settlement{align-items:flex-start;flex-direction:column}.bibyt-wallet-settlement strong{text-align:left}.bibyt-settlement-summary>div{padding:10px}}
+
+
+/* BIBYT Trade flow: market chart and depth first, timed order ticket below. */
+#page-trade .trade-layout.bibyt-trade-stack{display:flex;flex-direction:column;gap:18px;align-items:stretch}
+#page-trade .bibyt-trade-market-data{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(290px,.8fr);gap:14px;align-items:stretch}
+#page-trade .bibyt-trade-chart-card,#page-trade .bibyt-trade-book-card{min-width:0;padding:14px}
+#page-trade .bibyt-trade-chart-frame{height:440px;min-height:440px;overflow:hidden;border:1px solid #34343a;border-radius:11px;background:#090a0d}
+#page-trade .bibyt-trade-chart-frame iframe{display:block;width:100%;height:440px;border:0;background:#090a0d}
+#page-trade .orderbook-head-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:11px 0 8px;color:#9298a4;font-size:9px;font-weight:800;letter-spacing:.08em}
+#page-trade .orderbook-head-row span:not(:first-child){text-align:right}
+#page-trade .orderbook-mid-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:10px 0;border-top:1px solid #594a25;border-bottom:1px solid #594a25}
+#page-trade .orderbook-mid-row strong{color:#ffe078;font-size:15px;font-variant-numeric:tabular-nums}
+#page-trade .orderbook-mid-row span{color:#9da3ae;font-size:9px}
+#page-trade .bibyt-trade-book-card .orderbook-rows{min-height:90px}
+#page-trade .bibyt-trade-ticket-wrap{width:100%;max-width:760px;align-self:center}
+#page-trade .bibyt-trade-ticket-wrap .order-panel{position:static;width:100%;max-width:none}
+@media(max-width:900px){#page-trade .bibyt-trade-market-data{grid-template-columns:1fr}#page-trade .bibyt-trade-chart-frame,#page-trade .bibyt-trade-chart-frame iframe{height:360px;min-height:360px}}
+@media(max-width:560px){#page-trade .bibyt-trade-chart-frame,#page-trade .bibyt-trade-chart-frame iframe{height:300px;min-height:300px}#page-trade .bibyt-trade-market-data{gap:10px}#page-trade .bibyt-trade-chart-card,#page-trade .bibyt-trade-book-card{padding:10px}}
