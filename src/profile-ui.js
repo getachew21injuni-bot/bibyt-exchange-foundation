@@ -32,7 +32,7 @@ export async function getMyKycSubmissionStatus(user = auth.currentUser) {
   if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not load identity verification status.')
   const latest = Array.isArray(result.items) ? result.items[0] : null
   const status = String(latest?.status || 'missing').toLowerCase()
-  return { submitted: Boolean(latest && ['pending', 'approved'].includes(status)), status }
+  return { submitted: status === 'approved', status }
 }
 
 export async function loadMyProfile() {
@@ -157,8 +157,13 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
   }
   if (requireKyc) {
     const kycPanel = profileRoot?.querySelector('#kycSubmissionForm')?.closest('.account-panel')
+    if (profileRoot) profileRoot.classList.add('kyc-required-mode')
+    profileRoot?.querySelectorAll(':scope > .account-panel').forEach(panel => { panel.hidden = panel !== kycPanel })
     const kycTrigger = kycPanel?.querySelector('.profile-accordion-trigger')
     if (kycTrigger?.getAttribute('aria-expanded') !== 'true') kycTrigger?.click()
+  } else if (profileRoot) {
+    profileRoot.classList.remove('kyc-required-mode')
+    profileRoot.querySelectorAll(':scope > .account-panel').forEach(panel => { panel.hidden = false })
   }
   const kycForm=document.querySelector('#kycSubmissionForm');
   const kycFeedback=document.querySelector('#kycSubmissionFeedback');
