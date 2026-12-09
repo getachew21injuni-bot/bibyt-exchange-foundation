@@ -131,7 +131,7 @@ async function loadWalletAccount(root, getUser, getMarkets) {
     ].sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0,50);
     if (history) {
       root.querySelector('#walletHistoryCount').textContent = activity.length + ' records';
-      history.innerHTML = activity.length ? '<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div>' + activity.map(item => {
+      history.innerHTML = activity.length ? '<div class="wallet-history-list">' + activity.map(item => {
         const date = item.createdAt ? new Date(item.createdAt).toLocaleString() : '—';
         const rawType = String(item.type || item.requestType || 'wallet').toLowerCase();
         const isCredit = /admin[_ -]?credit|credit/.test(rawType);
@@ -146,8 +146,8 @@ async function loadWalletAccount(root, getUser, getMarkets) {
           ['Status', isCredit && item.displayStatus === 'completed' ? 'Received successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : displayStatus]
         ];
         const detailMarkup = details.filter(([,value]) => value !== '—').map(([label,value]) => '<div><small>' + escapeHtml(label) + '</small><strong>' + escapeHtml(value) + '</strong></div>').join('');
-        return '<div class="wallet-history-row"><span>' + escapeHtml(displayType) + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
-      }).join('') : '<div class="wallet-history-empty">Your transaction history will appear here.</div>';
+        return '<article class="wallet-history-card"><div class="wallet-history-item"><small>TYPE</small><strong>' + escapeHtml(displayType) + '</strong></div><div class="wallet-history-item"><small>ASSET</small><strong>' + escapeHtml(item.asset || '—') + '</strong></div><div class="wallet-history-item wallet-history-amount"><small>AMOUNT</small><strong>' + money(item.amount) + '</strong></div><div class="wallet-history-item wallet-history-status"><small>STATUS</small><strong>' + escapeHtml(displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></div><div class="wallet-history-item wallet-history-date"><small>DATE</small><strong>' + escapeHtml(date) + '</strong></div></article>';
+      }).join('') + '</div>' : '<div class="wallet-history-empty">Your transaction history will appear here.</div>';
     }
     if (notice) notice.textContent = 'Your wallet details are up to date.';
   } catch (error) {
