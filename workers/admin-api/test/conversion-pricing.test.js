@@ -29,5 +29,18 @@ test("continues to another Binance host when the first ticker snapshot is partia
   assert.equal(await getBinanceConversionPrice("BTC",fetchImpl),60000);
 });
 
+test("uses Binance exchange metadata to route assets with an unfamiliar quote asset",async()=>{
+  const prices={TOKENXYZ:2,XYZUSDT:3};
+  const pairMetadata={TOKENXYZ:["TOKEN","XYZ"],XYZUSDT:["XYZ","USDT"]};
+  const fetchImpl=async url=>{
+    const parsed=new URL(url);
+    if(parsed.pathname.endsWith("/exchangeInfo")) return {ok:true,async json(){return {symbols:Object.entries(pairMetadata).map(([symbol,[baseAsset,quoteAsset]])=>({symbol,baseAsset,quoteAsset,status:"TRADING",isSpotTradingAllowed:true}))};}};
+    if(!parsed.searchParams.has("symbol")) return {ok:true,async json(){return Object.entries(prices).map(([symbol,price])=>({symbol,price:String(price)}));}};
+    const pair=parsed.searchParams.get("symbol"),price=prices[pair];
+    return {ok:price!==undefined,async json(){return price===undefined?{}:{price:String(price)};}};
+  };
+  assert.equal(await getBinanceConversionPrice("TOKEN",fetchImpl),6);
+});
+
 test("rejects assets without a real market route",async()=>assert.rejects(getBinanceConversionPrice("UNKNOWN",fakeFetch({})),error=>error.status===409&&/no available Binance spot conversion route/i.test(error.message)));
 test("rejects malformed symbols",async()=>assert.rejects(getBinanceConversionPrice("BAD/COIN",fakeFetch({})),error=>error.status===400));
