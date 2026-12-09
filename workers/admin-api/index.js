@@ -1,4 +1,5 @@
 import { buildCustomerPresenceUpdate, buildAdminPresenceUpdate } from "./support-presence.js";
+import { getBinanceConversionPrice } from "./conversion-pricing.js";
 import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
 import { planCustomerOrderReservation } from "./customer-order-reservation.js";
 import { planCustomerOrderCancellation } from "./customer-order-cancellation.js";
