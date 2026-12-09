@@ -617,7 +617,6 @@ function bindEvents(){
  
  document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;updateTradePlanPreview()})
  document.querySelector('#marketSearch')?.addEventListener('input',e=>{state.search=e.target.value;const pos=e.target.selectionStart;const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);const input=document.querySelector('#marketSearch');input?.focus();input?.setSelectionRange(pos,pos)})
- if(state.page==='trade'){void loadTradeControls();void loadQuickTrades(false);loadTradeChart();void loadTradeOrderBook();}
  bindWalletEvents(document.querySelector('#page-wallet'),showToast,()=>state.user,()=>state.markets)
  bindWalletEvents(document.querySelector('#page-deposit'),showToast,()=>state.user)
  bindWalletEvents(document.querySelector('#page-withdraw'),showToast,()=>state.user)
