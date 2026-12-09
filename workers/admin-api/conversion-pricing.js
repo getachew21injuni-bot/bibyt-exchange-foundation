@@ -11,6 +11,7 @@ const validPrice = value => { const price = Number(value); return price > 0 && N
 
 async function fetchAllPrices(fetchImpl, requiredAsset) {
   const merged = new Map();
+  const pairAssets = new Map();
   for (const base of BASES) {
     try {
       const response = await fetchImpl(base, { headers:{Accept:"application/json"}, cf:{cacheTtl:10,cacheEverything:true} });
@@ -23,6 +24,21 @@ async function fetchAllPrices(fetchImpl, requiredAsset) {
         if (price) prices.set(String(item.symbol || "").toUpperCase(), price);
       }
       for (const [symbol, price] of prices) merged.set(symbol, price);
+      // Binance exchangeInfo supplies exact base/quote symbols, including newer
+      // quote assets that are not in a hard-coded suffix list.
+      try {
+        const metadataUrl = base.replace("/ticker/price", "/exchangeInfo");
+        const metadataResponse = await fetchImpl(metadataUrl, { headers:{Accept:"application/json"}, cf:{cacheTtl:300,cacheEverything:true} });
+        if (metadataResponse.ok) {
+          const metadata = await metadataResponse.json().catch(() => null);
+          for (const item of metadata?.symbols || []) {
+            if (item?.symbol && item?.baseAsset && item?.quoteAsset && item.status === "TRADING" && item.isSpotTradingAllowed !== false) {
+              pairAssets.set(String(item.symbol).toUpperCase(), [String(item.baseAsset).toUpperCase(), String(item.quoteAsset).toUpperCase()]);
+            }
+          }
+        }
+      } catch { /* exact metadata is an enhancement; retain safe known-pair parsing */ }
+      merged.pairAssets = pairAssets;
       if (requiredAsset && findUsdtRoute(requiredAsset, merged)) return merged;
     } catch { /* try another Binance market-data host */ }
   }
@@ -34,9 +50,10 @@ function findUsdtRoute(asset, prices) {
   const graph = new Map();
   const add = (from,to,rate) => { if (!graph.has(from)) graph.set(from,[]); graph.get(from).push([to,rate]); };
   for (const [pair,price] of prices) {
-    const quote = QUOTES.find(candidate => pair.endsWith(candidate) && pair.length > candidate.length);
+    const metadataPair = prices.pairAssets?.get(pair);
+    const quote = metadataPair?.[1] || QUOTES.find(candidate => pair.endsWith(candidate) && pair.length > candidate.length);
+    const base = metadataPair?.[0] || (quote ? pair.slice(0,-quote.length) : "");
     if (!quote) continue;
-    const base = pair.slice(0,-quote.length);
     if (!base || base === quote) continue;
     add(base,quote,price); add(quote,base,1/price);
   }
