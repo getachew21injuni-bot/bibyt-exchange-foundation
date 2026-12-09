@@ -120,6 +120,11 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <div class="metric-line"><span>Account ID</span><strong class="profile-uid">${esc(user.uid)}</strong></div>
       <div class="account-note">Keep your account ID private. BIBYT will never ask for your password or wallet recovery phrase.</div>
     </section>
+    <section class="account-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">BIBYT INFORMATION &amp; HELP</span><h2>Platform resources</h2></div></div>
+      <p class="account-note">Explore the BIBYT platform, find answers and connect with our support team.</p>
+      <div class="profile-resource-links"><button type="button" class="button button-outline" data-page="about">About BIBYT ↗</button><button type="button" class="button button-outline" data-page="faqs">Help Center &amp; FAQs ↗</button><button type="button" class="button button-outline" data-page="contact">Contact us ↗</button></div>
+    </section>
   </div>`
 }
 
