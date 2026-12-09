@@ -554,7 +554,7 @@ function bindEvents(){
  bindBrowserWatchlist(app.querySelector('#browserCoinRows'));
 
  app.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.chart)))
- document.querySelector('#chartBuyCoin')?.addEventListener('click',()=>{const base=state.chartAsset;if(!base)return;if(!state.user){closeChart();openAuth('login');showToast('Log in or create an account to buy '+base+'.');return}state.selectedAsset=base;closeChart();navigate('trade')})
+ document.querySelector('#chartBuyCoin')?.addEventListener('click',()=>{const base=state.chartAsset;if(!base)return;if(!state.user){closeChart();openAuth('login');showToast('Log in or create an account to buy '+base+'.');return}state.selectedAsset=base;closeChart();navigate('buy')})
  app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{if(b.dataset.action==='logout')performLogout();else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action);else if(b.dataset.action==='notifications'){if(!state.user)return;state.page='notifications';state.notificationsOpen=false;try{state.notifications=await loadMyNotifications()}catch(error){showToast(error.message||'Notifications could not be refreshed.')}render();window.scrollTo({top:0,behavior:'smooth'})}}))
  app.querySelectorAll('[data-mark-notification]').forEach(b=>b.addEventListener('click',async()=>{try{await markMyNotificationRead(b.dataset.markNotification);state.notifications=await loadMyNotifications();render()}catch(error){showToast(error.message||'Could not update notification.')}}))
  app.querySelectorAll('[data-home-action]').forEach(b=>b.addEventListener('click',()=>{if(!state.user){openAuth('login');showToast('Log in or create an account to use account actions.');return}if(b.dataset.homeAction==='deposit'){state.homeAction='';navigate('deposit');return}if(b.dataset.homeAction==='withdraw'){state.homeAction='';navigate('withdraw');return}state.homeAction=b.dataset.homeAction;render();document.querySelector('#homeActionWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'})}))
@@ -880,6 +880,9 @@ async function loadCustomerOrderData(){
    }catch(error){showToast(error.message||'Order cancellation could not be completed.');button.disabled=false;}
   }));
   if(myStatus)myStatus.textContent=own.length?own.length+' recent order(s) for '+market+'.':'Your order history is up to date.';
+  const fills=Array.isArray(fillResult?.items)?fillResult.items.filter(fill=>fill.market===market):[];
+  if(fillRows)fillRows.innerHTML=fills.length?fills.slice(0,8).map(fill=>'<div class="my-order-row"><span>'+escapeHtml(String(fill.side||'').toUpperCase()+' '+fill.market)+'</span><span>'+money(Number(fill.quantity),fill.market.startsWith('SOL/')?9:8)+' '+escapeHtml(fill.market.split('/')[0])+'</span><span>'+money(Number(fill.quoteAmount),2)+' USDT</span></div>').join(''):'<p class="orderbook-message">Your settled spot fills will appear here.</p>';
+  if(fillStatus)fillStatus.textContent=fills.length?fills.length+' settled fill(s) for '+market+'.':'No settled fills for this market yet.';
   if(!supportsBook||!bookResult||bookResult.success!==true){
    bookAsks.innerHTML='<p class="orderbook-message">Sell orders will appear here.</p>';
    bookBids.innerHTML='<p class="orderbook-message">Buy orders will appear here.</p>';
@@ -897,6 +900,29 @@ async function loadCustomerOrderData(){
   if(state.user?.uid!==user.uid)return;
   if(bookStatus)bookStatus.textContent=error.message||'Customer order book is reconnecting.';
   if(myStatus)myStatus.textContent=error.message||'Order history is reconnecting.';
+ }
+}
+async function loadBuyHoldings(){
+ const mount=document.querySelector('#buyHoldHoldings');
+ if(!mount||!state.user)return;
+ const user=state.user;
+ mount.innerHTML='<p class="orderbook-message">Refreshing wallet holdings…</p>';
+ try{
+  const token=await user.getIdToken();
+  const response=await fetch(ADMIN_API_URL+'/wallet/account',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result.success!==true)throw new Error(result.error||'Wallet holdings are unavailable.');
+  if(state.user?.uid!==user.uid||state.page!=='buy')return;
+  const holdings=(Array.isArray(result.wallets)?result.wallets:[]).filter(wallet=>Number(wallet.balance)>0).sort((a,b)=>String(a.asset||'').localeCompare(String(b.asset||'')));
+  mount.innerHTML=holdings.length?holdings.map(wallet=>{
+   const asset=String(wallet.asset||'').toUpperCase(),balance=Number(wallet.balance||0),reserved=Number(wallet.reserved||0),available=Math.max(0,balance-reserved);
+   const market=getAsset(asset),value=market?.price?money(balance*Number(market.price),2)+' USDT':'';
+   const decimals=asset==='SOL'?9:['XRP','USDT','USDC'].includes(asset)?6:8;
+   return '<div class="my-order-row buy-holding-row"><strong>'+escapeHtml(asset)+'</strong><span>'+money(balance,decimals)+'</span><span>'+money(available,decimals)+' available</span><span>'+value+'</span></div>';
+  }).join(''):'<p class="orderbook-message">Your coin holdings will appear here after your first matched purchase.</p>';
+ }catch(error){
+  if(state.user?.uid!==user.uid)return;
+  mount.innerHTML='<p class="orderbook-message">'+escapeHtml(error.message||'Wallet holdings are reconnecting.')+'</p>';
  }
 }
 let marketLoadInFlight=false;
