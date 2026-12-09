@@ -1,59 +1,82 @@
-const API = "https://data-api.binance.vision/api/v3/ticker/price?symbol=";
-const validPrice = value => {
-  const price = Number(value);
-  return price > 0 && Number.isFinite(price) ? price : null;
-};
+const BASES = [
+  "https://data-api.binance.vision/api/v3/ticker/price",
+  "https://api.binance.com/api/v3/ticker/price",
+  "https://api1.binance.com/api/v3/ticker/price",
+  "https://api2.binance.com/api/v3/ticker/price",
+  "https://api3.binance.com/api/v3/ticker/price"
+];
+const QUOTES = ["USDT","USDC","FDUSD","TUSD","USDP","BTC","ETH","BNB","TRY","EUR","BRL","GBP","AUD","BIDR","IDRT","RUB","UAH","DAI","PAX","BUSD","UST","JPY","ZAR","PLN","RON","ARS","NGN","BKRW","BEUR","BVND","VAI"];
+const validPrice = value => { const price = Number(value); return price > 0 && Number.isFinite(price) ? price : null; };
 
-async function tickerPrice(pair, fetchImpl) {
-  try {
-    const response = await fetchImpl(API + encodeURIComponent(pair), {
-      headers: { Accept: "application/json" },
-      cf: { cacheTtl: 15, cacheEverything: true }
-    });
-    if (!response.ok) return null;
-    const data = await response.json().catch(() => ({}));
-    return validPrice(data?.price);
-  } catch {
-    return null;
+async function fetchAllPrices(fetchImpl) {
+  for (const base of BASES) {
+    try {
+      const response = await fetchImpl(base, { headers:{Accept:"application/json"}, cf:{cacheTtl:10,cacheEverything:true} });
+      if (!response.ok) continue;
+      const data = await response.json().catch(() => null);
+      if (!Array.isArray(data) || !data.length) continue;
+      const prices = new Map();
+      for (const item of data) {
+        const price = validPrice(item?.price);
+        if (price) prices.set(String(item.symbol || "").toUpperCase(), price);
+      }
+      if (prices.size) return prices;
+    } catch { /* try another Binance market-data host */ }
   }
+  return null;
 }
 
-export async function getBinanceConversionPrice(asset, fetchImpl = fetch) {
-  const symbol = String(asset || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{2,15}$/.test(symbol)) {
-    const error = new Error("Choose a supported wallet asset.");
-    error.status = 400;
-    throw error;
+function findUsdtRoute(asset, prices) {
+  if (asset === "USDT") return 1;
+  const graph = new Map();
+  const add = (from,to,rate) => { if (!graph.has(from)) graph.set(from,[]); graph.get(from).push([to,rate]); };
+  for (const [pair,price] of prices) {
+    const quote = QUOTES.find(candidate => pair.endsWith(candidate) && pair.length > candidate.length);
+    if (!quote) continue;
+    const base = pair.slice(0,-quote.length);
+    if (!base || base === quote) continue;
+    add(base,quote,price); add(quote,base,1/price);
   }
+  const queue = [[asset,1,0]], visited = new Set([asset]);
+  while (queue.length) {
+    const [current,rate,depth] = queue.shift();
+    if (current === "USDT") return rate;
+    if (depth >= 4) continue;
+    for (const [next,leg] of graph.get(current) || []) {
+      if (visited.has(next)) continue;
+      visited.add(next); queue.push([next,rate*leg,depth+1]);
+    }
+  }
+  return null;
+}
+
+async function tickerPrice(pair,fetchImpl) {
+  for (const base of BASES) {
+    try {
+      const response = await fetchImpl(base+"?symbol="+encodeURIComponent(pair),{headers:{Accept:"application/json"},cf:{cacheTtl:10,cacheEverything:true}});
+      if (!response.ok) continue;
+      const data = await response.json().catch(() => ({}));
+      const price = validPrice(data?.price);
+      if (price) return price;
+    } catch { /* try another Binance market-data host */ }
+  }
+  return null;
+}
+
+export async function getBinanceConversionPrice(asset,fetchImpl=fetch) {
+  const symbol = String(asset||"").trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,15}$/.test(symbol)) { const error=new Error("Choose a supported wallet asset."); error.status=400; throw error; }
   if (symbol === "USDT") return 1;
-
-  const direct = await tickerPrice(symbol + "USDT", fetchImpl);
-  if (direct) return direct;
-
-  // Convert through liquid Binance quote markets. Every leg is fetched live;
-  // no synthetic or cached-in-code token price is used.
-  const quoteAssets = ["USDC", "BTC", "ETH", "BNB", "FDUSD", "TUSD"];
-  for (const quote of quoteAssets) {
-    const [assetQuote, quoteUsdt] = await Promise.all([
-      tickerPrice(symbol + quote, fetchImpl),
-      tickerPrice(quote + "USDT", fetchImpl)
+  const snapshot = await fetchAllPrices(fetchImpl);
+  const snapshotPrice = snapshot ? findUsdtRoute(symbol,snapshot) : null;
+  if (snapshotPrice) return snapshotPrice;
+  for (const quote of ["USDT","USDC","BTC","ETH","BNB","FDUSD","TUSD","TRY","EUR"]) {
+    const [direct,inverse,quoteUsdt] = await Promise.all([
+      tickerPrice(symbol+quote,fetchImpl), tickerPrice(quote+symbol,fetchImpl),
+      quote === "USDT" ? Promise.resolve(1) : tickerPrice(quote+"USDT",fetchImpl)
     ]);
-    if (assetQuote && quoteUsdt) return assetQuote * quoteUsdt;
+    if (direct && quoteUsdt) return direct*quoteUsdt;
+    if (inverse && quoteUsdt) return quoteUsdt/inverse;
   }
-
-  // Some Binance markets are listed in the reverse direction (e.g. USDTXYZ).
-  const inverseDirect = await tickerPrice("USDT" + symbol, fetchImpl);
-  if (inverseDirect) return 1 / inverseDirect;
-
-  for (const quote of ["BTC", "ETH", "BNB", "USDC", "FDUSD", "TUSD"]) {
-    const [quoteAsset, quoteUsdt] = await Promise.all([
-      tickerPrice(quote + symbol, fetchImpl),
-      tickerPrice(quote + "USDT", fetchImpl)
-    ]);
-    if (quoteAsset && quoteUsdt) return quoteUsdt / quoteAsset;
-  }
-
-  const error = new Error(symbol + " has no available Binance spot conversion route. Choose another asset. No wallet balance was changed.");
-  error.status = 409;
-  throw error;
+  const error=new Error(symbol+" has no available Binance spot conversion route. Choose another asset. No wallet balance was changed."); error.status=409; throw error;
 }
