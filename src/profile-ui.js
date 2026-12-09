@@ -69,7 +69,7 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <div class="account-panel-heading"><div><span class="eyebrow">ACCOUNT OVERVIEW</span><h2>Your account information</h2></div></div>
       <div class="metric-line"><span>Account status</span><strong>Active</strong></div>
       <div class="metric-line"><span>Email verification</span><strong>${user.emailVerified ? 'Verified' : 'Not verified'}</strong></div>
-      <div class="metric-line"><span>Member since</span><strong>${esc(user.metadata?.creationTime ? new Date(user.metadata.creationTime).toLocaleDateString(undefined,{year:'short',month:'short',day:'numeric'}) : '—')}</strong></div>
+      <div class="metric-line"><span>Member since</span><strong>${esc(user.metadata?.creationTime ? new Date(user.metadata.creationTime).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) : '—')}</strong></div>
       <div class="metric-line"><span>Phone</span><strong>${esc(profile.phone || 'Not added')}</strong></div>
     </section>
     <section class="account-panel">
