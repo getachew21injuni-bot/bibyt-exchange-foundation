@@ -486,8 +486,8 @@ export function bindWalletEvents(root, notify, getUser, getMarkets) {
       if (message) message.textContent = "Submitting your request securely…";
       try {
         const result = await walletApi("/wallet/withdrawal-requests", getUser?.(), { method: "POST", body: JSON.stringify({ asset, amount, network, destinationAddress }) });
-        if (message) message.textContent = "Withdrawal request received. Status: pending administrator review. Your request is recorded in the BIBYT ledger.";
-        notify("Withdrawal request sent to BIBYT administration.");
+        content.innerHTML = '<section class="wallet-pending-confirmation" role="status" aria-live="polite"><div class="wallet-pending-icon" aria-hidden="true">✓</div><span class="eyebrow">WITHDRAWAL REQUEST</span><h3>Pending</h3><p>Your withdrawal request has been received and recorded in the BIBYT ledger.</p><p class="wallet-helper">The amount is reserved while an administrator reviews your request. You do not need to submit it again.</p><div class="wallet-pending-details"><div><span>Asset</span><strong>' + escapeHtml(asset) + '</strong></div><div><span>Amount</span><strong>' + escapeHtml(String(amount)) + ' ' + escapeHtml(asset) + '</strong></div><div><span>Network</span><strong>' + escapeHtml(network) + '</strong></div><div><span>Status</span><strong>Pending administrator review</strong></div></div></section>';
+        notify("Withdrawal request submitted. Status: Pending.");
         await loadWalletAccount(root, getUser, getMarkets);
       } catch (error) { if (message) message.textContent = error.message; notify(error.message); }
       finally { withdrawalButton.disabled = false; }
