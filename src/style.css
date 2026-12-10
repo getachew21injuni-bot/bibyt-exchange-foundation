@@ -1728,3 +1728,16 @@ html,body{background:#0b0e11;color:#eaecef}
   .mobile-nav-label{display:block;font-size:9px;line-height:1.1;font-weight:700;white-space:nowrap;}
   .nav-link.active .mobile-nav-label{font-weight:800;}
 }
+
+
+/* BIBYT folder navigation: symbol sits inside the folder; destination name sits beneath it. */
+@media(max-width:700px){
+  .nav-folder{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;width:min(100%,66px);min-width:0;min-height:58px;padding:0 2px;border:0;background:transparent;box-sizing:border-box;}
+  .nav-folder-symbol{position:relative;display:flex;align-items:center;justify-content:center;width:43px;height:34px;margin-top:3px;border:1px solid rgba(240,185,11,.5);border-radius:5px 6px 6px 6px;background:linear-gradient(180deg,#242a34,#151a22);box-sizing:border-box;}
+  .nav-folder-symbol:before{content:"";position:absolute;left:4px;top:-5px;width:15px;height:5px;border:1px solid rgba(240,185,11,.5);border-bottom:0;border-radius:4px 4px 0 0;background:#242a34;}
+  .mobile-nav-icon{position:relative;z-index:1;display:block;font-size:17px;line-height:1;}
+  .mobile-nav-label{display:block;font-size:9px;line-height:1.1;font-weight:700;white-space:nowrap;color:var(--text-secondary,#c4c8d0);}
+  .nav-link.active .nav-folder-symbol{border-color:#f0b90b;background:linear-gradient(180deg,rgba(240,185,11,.26),rgba(240,185,11,.1));}
+  .nav-link.active .nav-folder-symbol:before{border-color:#f0b90b;}
+  .nav-link.active .mobile-nav-label{color:#f0b90b;font-weight:800;}
+}
