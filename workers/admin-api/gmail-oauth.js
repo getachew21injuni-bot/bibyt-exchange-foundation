@@ -1,8 +1,10 @@
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const USERINFO_API = "https://openidconnect.googleapis.com/v1/userinfo";
 const REDIRECT_URI = "https://bibyt-admin-api.getachew21inj-uni.workers.dev/auth/gmail/callback";
 const SENDER = "bibytofficialsupport@gmail.com";
 const SCOPE = "https://www.googleapis.com/auth/gmail.send";
+const IDENTITY_SCOPES = "openid https://www.googleapis.com/auth/userinfo.email";
 
 const enc = new TextEncoder();
 const b64url = bytes => {
@@ -123,6 +125,11 @@ export async function handleGmailCallback(request, env, { getDocument, createDoc
     const code = url.searchParams.get("code");
     if (!code) return html("Google did not return an authorization code.", 400);
     const token = await exchangeCode(env, code);
+    const profileResponse = await fetch(USERINFO_API, { headers: { Authorization: "Bearer " + token.access_token } });
+    const profile = await profileResponse.json().catch(() => ({}));
+    if (!profileResponse.ok || String(profile.email || "").toLowerCase() !== SENDER || profile.email_verified !== true) {
+      return html("Please authorize using the verified Google account bibytofficialsupport@gmail.com, then try again.", 403);
+    }
     if (!token.refresh_token) return html("Google did not provide a refresh token. Reconnect and approve the requested access when prompted.", 400);
     const encrypted = await encryptToken(env, token.refresh_token);
     const current = await getDocument(env, "gmailOAuth", "support-mailbox");
@@ -139,6 +146,30 @@ export async function handleGmailCallback(request, env, { getDocument, createDoc
   }
 }
 
+export async function sendGmailMessage(env, deps, to, subject, text) {
+  requiredSecrets(env);
+  const recipient = String(to || "").trim();
+  const title = String(subject || "").trim();
+  const message = String(text || "").trim();
+  if (!recipient || recipient.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient)) jsonError("Enter one valid recipient email address.");
+  if (!title || title.length > 200 || /[\r\n]/.test(title)) jsonError("Enter a valid email subject (maximum 200 characters).");
+  if (!message || message.length > 20000) jsonError("Enter an email message (maximum 20,000 characters).");
+  const record = await deps.getDocument(env, "gmailOAuth", "support-mailbox");
+  if (!record?.connected || !record.refreshTokenCiphertext || !record.refreshTokenIv) jsonError("Connect the BIBYT support Gmail mailbox before sending.", 409);
+  let refreshToken;
+  try { refreshToken = await decryptToken(env, record); }
+  catch { jsonError("The stored Gmail credential could not be decrypted. Reconnect the support mailbox.", 409); }
+  const accessToken = await getGmailAccessToken(env, refreshToken);
+  const response = await fetch(GMAIL_API, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: rawMessage(recipient, title, message) })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) jsonError("Gmail could not send the message: " + (result.error?.message || "send failed"), response.status === 401 ? 401 : 502);
+  return { messageId: result.id || null, from: SENDER, to: recipient };
+}
+
 export async function handleGmailAdmin(request, env, url, admin, deps) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/gmail/status" && request.method === "GET") {
@@ -151,34 +182,15 @@ export async function handleGmailAdmin(request, env, url, admin, deps) {
     const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     auth.search = new URLSearchParams({
       client_id: env.GMAIL_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: "code",
-      scope: SCOPE, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state
+      scope: SCOPE + " " + IDENTITY_SCOPES, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state
     }).toString();
     return { success: true, authorizationUrl: auth.toString() };
   }
   if (path === "/admin/gmail/send" && request.method === "POST") {
-    requiredSecrets(env);
     const body = await request.json().catch(() => ({}));
-    const to = String(body.to || "").trim();
-    const subject = String(body.subject || "").trim();
-    const text = String(body.text || body.message || "").trim();
-    if (!to || to.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) jsonError("Enter one valid recipient email address.");
-    if (!subject || subject.length > 200 || /[\r\n]/.test(subject)) jsonError("Enter a valid email subject (maximum 200 characters).");
-    if (!text || text.length > 20000) jsonError("Enter an email message (maximum 20,000 characters).");
-    const record = await deps.getDocument(env, "gmailOAuth", "support-mailbox");
-    if (!record?.connected || !record.refreshTokenCiphertext || !record.refreshTokenIv) jsonError("Connect the BIBYT support Gmail mailbox before sending.", 409);
-    let refreshToken;
-    try { refreshToken = await decryptToken(env, record); }
-    catch { jsonError("The stored Gmail credential could not be decrypted. Reconnect the support mailbox.", 409); }
-    const accessToken = await getGmailAccessToken(env, refreshToken);
-    const response = await fetch(GMAIL_API, {
-      method: "POST",
-      headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
-      body: JSON.stringify({ raw: rawMessage(to, subject, text) })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) jsonError("Gmail could not send the message: " + (result.error?.message || "send failed"), response.status === 401 ? 401 : 502);
-    await deps.createAudit(env, admin.uid, "gmail.support_email_sent", result.id || "gmail-message", { to, subject });
-    return { success: true, messageId: result.id || null, from: SENDER, to };
+    const result = await sendGmailMessage(env, deps, body.to, body.subject, body.text || body.message);
+    await deps.createAudit(env, admin.uid, "gmail.support_email_sent", result.messageId || "gmail-message", { to: result.to, subject: String(body.subject || "").slice(0, 200) });
+    return { success: true, ...result };
   }
   return null;
 }

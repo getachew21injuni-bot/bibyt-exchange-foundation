@@ -1,5 +1,5 @@
 import { buildCustomerPresenceUpdate, buildAdminPresenceUpdate } from "./support-presence.js";
-import { handleGmailAdmin, handleGmailCallback } from "./gmail-oauth.js";
+import { handleGmailAdmin, handleGmailCallback, sendGmailMessage } from "./gmail-oauth.js";
 import { getBinanceConversionPrice } from "./conversion-pricing.js";
 import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
 import { planCustomerOrderReservation } from "./customer-order-reservation.js";
@@ -2055,8 +2055,8 @@ async function handleAdmin(request, env, url, admin) {
     return {success:true,items:items.slice(0,500)};
   }
   if (path === "/admin/notifications" && request.method === "GET") {
-    const [items, users]=await Promise.all([listDocuments(env,"notifications",500),listAuthUsers(env)]);
-    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))),users:users.filter(user=>!user.disabled).map(user=>({uid:user.uid,email:user.email,displayName:user.displayName})),emailConfigured:Boolean(env.RESEND_API_KEY&&env.BIBYT_SUPPORT_EMAIL),sender:env.BIBYT_SUPPORT_EMAIL||""};
+    const [items, users, gmailMailbox]=await Promise.all([listDocuments(env,"notifications",500),listAuthUsers(env),getDocument(env,"gmailOAuth","support-mailbox")]);
+    return {success:true,items:items.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))),users:users.filter(user=>!user.disabled).map(user=>({uid:user.uid,email:user.email,displayName:user.displayName})),emailConfigured:Boolean(gmailMailbox?.connected),sender:gmailMailbox?.connected?"bibytofficialsupport@gmail.com":""};
   }
   const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
   if(userDetailMatch&&request.method==="GET"){
@@ -2286,7 +2286,8 @@ async function handleAdmin(request, env, url, admin) {
       else {if(!uid)throw new Error("Choose a registered customer.");const target=authUsers.find(user=>user.uid===uid&&!user.disabled);if(!target)throw new Error("The selected customer account is unavailable.");recipients=[target];}
       if(!recipients.length)throw new Error("No eligible recipients were found.");
       if(recipients.length>100)throw new Error("Send to a maximum of 100 customers at a time.");
-      const emailConfigured=Boolean(env.RESEND_API_KEY&&env.BIBYT_SUPPORT_EMAIL);
+      const gmailMailbox=sendEmail?await getDocument(env,"gmailOAuth","support-mailbox"):null;
+      const emailConfigured=Boolean(gmailMailbox?.connected);
       let inboxSent=0,emailSent=0,emailFailed=0,emailSkipped=0;
       const createdAt=new Date().toISOString();
       for(const recipient of recipients){
@@ -2294,8 +2295,8 @@ async function handleAdmin(request, env, url, admin) {
         if(sendEmail){
           if(!emailConfigured||!recipient.email){emailSkipped++;continue;}
           try{
-            const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:"BIBYT Support <"+env.BIBYT_SUPPORT_EMAIL+">",to:[recipient.email],subject:title,text:message})});
-            if(emailResponse.ok)emailSent++;else emailFailed++;
+            await sendGmailMessage(env,{getDocument},recipient.email,title,message);
+            emailSent++;
           }catch{emailFailed++;}
         }
       }

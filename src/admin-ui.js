@@ -205,8 +205,8 @@ function supportDirectComposerMarkup(users = []) {
   return `<section class="admin-notification-composer"><h3>Send a private message to a user</h3><form data-support-direct><label>Choose registered user<select name="uid" required><option value="">Choose a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Subject<input name="subject" maxlength="120" required placeholder="Message subject"></label><label>Private message<textarea name="message" maxlength="4000" required placeholder="Write a message for the customer's BIBYT inbox"></textarea></label><button class="admin-action-button" type="submit">Send private message</button><small>The message is saved in the customer's BIBYT Support conversation and inbox.</small></form></section><h3>Customer conversations</h3>`;
 }
 function emailComposerMarkup(items = [], users = [], emailConfigured = false, sender = '') {
-  const senderLine=emailConfigured?`Email sender: ${esc(sender)}`:'Email delivery is awaiting a verified sender and Resend API configuration.';
-  return `<section class="admin-notification-composer"><h3>Send from BIBYT Support</h3><p class="wallet-helper">${senderLine}</p><form data-admin-communication><label>Recipient<select name="audience"><option value="user">One registered user</option><option value="all">All active registered users</option></select></label><label>Choose user<select name="uid"><option value="">Select a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Subject<input name="title" maxlength="120" required placeholder="Email subject"></label><label>Message<textarea name="message" maxlength="4000" required placeholder="Write your message"></textarea></label><label><input type="checkbox" name="includeInbox" checked> Also deliver to the BIBYT inbox</label><label><input type="checkbox" name="sendEmail" ${emailConfigured?'checked':'disabled'}> Send email to Gmail / registered email address</label><button class="admin-action-button" type="submit">Send once</button><small>Each selected customer receives one email and/or one private BIBYT inbox notification. Email delivery is enabled only after the sender is verified and configured.</small></form></section><h3>Recent BIBYT notifications</h3>${rowsMarkup('notifications',items)}`;
+  const senderLine=emailConfigured?`Email sender: ${esc(sender)} · connected`:'Connect the official BIBYT Gmail mailbox to enable email delivery.';
+  return `<section class="admin-notification-composer"><h3>Send from BIBYT Support</h3><p class="wallet-helper">${senderLine}</p>${emailConfigured?'':'<button class="admin-action-button" type="button" data-gmail-connect>Connect official Gmail</button>'}<form data-admin-communication><label>Recipient<select name="audience"><option value="user">One registered user</option><option value="all">All active registered users</option></select></label><label>Choose user<select name="uid"><option value="">Select a customer</option>${users.map(user=>`<option value="${esc(user.uid)}">${esc(user.displayName||user.email||user.uid)} · ${esc(user.email||user.uid)}</option>`).join('')}</select></label><label>Subject<input name="title" maxlength="120" required placeholder="Email subject"></label><label>Message<textarea name="message" maxlength="4000" required placeholder="Write your message"></textarea></label><label><input type="checkbox" name="includeInbox" checked> Also deliver to the BIBYT inbox</label><label><input type="checkbox" name="sendEmail" ${emailConfigured?'checked':'disabled'}> Send email to Gmail / registered email address</label><button class="admin-action-button" type="submit">Send once</button><small>Each selected customer receives one email and/or one private BIBYT inbox notification. Email delivery is enabled only after the sender is verified and configured.</small></form></section><h3>Recent BIBYT notifications</h3>${rowsMarkup('notifications',items)}`;
 }
 function userDetailMarkup(data) {
   const u=data.user||{};
@@ -706,6 +706,23 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   });
 
   panel?.addEventListener('click', async event => {
+    const gmailButton = event.target.closest('[data-gmail-connect]');
+    if (gmailButton) {
+      gmailButton.disabled = true;
+      gmailButton.textContent = 'Connecting…';
+      try {
+        const token = await getToken();
+        const response = await fetch(API + '/admin/gmail/connect', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true || !result.authorizationUrl) throw new Error(result.error || 'Could not start Gmail authorization.');
+        window.location.href = result.authorizationUrl;
+      } catch (error) {
+        notify(error.message || 'Could not connect the BIBYT support mailbox.');
+        gmailButton.disabled = false;
+        gmailButton.textContent = 'Connect official Gmail';
+      }
+      return;
+    }
     const button = event.target.closest('[data-admin-action]');
     if (!button) return;
     const action = button.dataset.adminAction;
