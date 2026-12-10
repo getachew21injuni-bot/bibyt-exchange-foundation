@@ -144,8 +144,8 @@ export async function sendGmailMessage(env, deps, to, subject, text) {
   const recipient = String(to || "").trim();
   const title = String(subject || "").trim();
   const message = String(text || "").trim();
-  if (!recipient || recipient.length > 254 || !/^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$/.test(recipient)) jsonError("Enter one valid recipient email address.");
-  if (!title || title.length > 200 || /[\\r\\n]/.test(title)) jsonError("Enter a valid email subject (maximum 200 characters).");
+  if (!recipient || recipient.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient)) jsonError("Enter one valid recipient email address.");
+  if (!title || title.length > 200 || /[\r\n]/.test(title)) jsonError("Enter a valid email subject (maximum 200 characters).");
   if (!message || message.length > 20000) jsonError("Enter an email message (maximum 20,000 characters).");
   const record = await deps.getDocument(env, "gmailOAuth", "support-mailbox");
   if (!record?.connected || !record.refreshTokenCiphertext || !record.refreshTokenIv) jsonError("Connect the BIBYT support Gmail mailbox before sending.", 409);
