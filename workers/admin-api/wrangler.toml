@@ -11,6 +11,10 @@ ENABLE_CUSTOMER_ORDER_MATCHING = "true"
 binding = "KYC_DOCUMENTS"
 bucket_name = "bibyt-kyc-private"
 
+[[r2_buckets]]
+binding = "SUPPORT_ATTACHMENTS"
+bucket_name = "bibyt-support-attachments"
+
 [triggers]
 crons = ["* * * * *"]
 
