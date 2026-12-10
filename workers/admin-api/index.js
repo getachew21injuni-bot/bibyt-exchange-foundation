@@ -1104,7 +1104,8 @@ async function handleWalletUser(request, env, url, claims) {
       .sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
   }
   if (path === "/wallet/deposit-requests" && request.method === "POST") {
-    const body = await readBody(request);
+    // Receipt JPEGs are base64-encoded in this request and capped separately below.
+    const body = await readBody(request, 900000);
     const asset = String(body.asset || "").trim().toUpperCase();
     const network = String(body.network || "").trim();
     const amount = String(body.amount ?? "").trim();
@@ -1561,9 +1562,9 @@ async function requireAdmin(request, env) {
   if (claims.admin !== true) claimUpdated = await syncAdminClaim(env, claims.sub);
   return { claims, uid: claims.sub, email: claims.email || null, claimUpdated };
 }
-async function readBody(request) {
+async function readBody(request, maxLength = 12000) {
   const text = await request.text();
-  if (text.length > 12000) throw new Error("Request body is too large");
+  if (text.length > maxLength) throw new Error("Request body is too large");
   return text ? JSON.parse(text) : {};
 }
 function validKycStoragePath(path, uid) {
