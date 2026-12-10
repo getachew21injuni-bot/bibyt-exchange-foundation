@@ -667,12 +667,26 @@ async function refreshCustomerSupportUnread(){
 }
 function renderAgentMessages(messages=[],thread=null){
  const chat=document.querySelector('#supportChat');if(!chat)return;
+ if(!chat.dataset.previewBound){chat.dataset.previewBound='1';chat.addEventListener('click',async event=>{
+  const trigger=event.target.closest('[data-support-preview]');if(!trigger)return;
+  const host=trigger.closest('.support-message')?.querySelector('.support-file-preview');if(!host)return;
+  if(!host.hidden){host.hidden=true;host.innerHTML='';return;}
+  host.hidden=false;host.textContent='Loading attachment…';
+  try{const user=auth.currentUser;if(!user)throw new Error('Please sign in to view this file.');const token=await user.getIdToken();
+   const response=await fetch(ADMIN_API_URL.replace('/admin','')+'/support/threads/'+encodeURIComponent(supportThreadId)+'/attachments/'+encodeURIComponent(trigger.dataset.supportPreview),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+   if(!response.ok)throw new Error('Could not open this attachment.');
+   const blob=await response.blob(),url=URL.createObjectURL(blob),type=trigger.dataset.supportType||blob.type;host.innerHTML='';
+   if(type.startsWith('image/')){const img=document.createElement('img');img.src=url;img.alt='Support attachment';img.style.cssText='display:block;max-width:100%;max-height:360px;border-radius:10px';host.append(img);}
+   else{const frame=document.createElement('iframe');frame.src=url;frame.title='Support attachment preview';frame.style.cssText='width:100%;height:360px;border:0;border-radius:10px;background:#fff';host.append(frame);}
+   host.dataset.objectUrl=url;
+  }catch(error){host.textContent=error.message||'Could not open attachment.';}
+ });}
  const online=!!thread?.adminLastSeen&&Date.now()-Date.parse(thread.adminLastSeen)<45000;
  const adminTyping=!!thread?.adminTyping&&Date.now()-Date.parse(thread.adminLastSeen)<8000;
  const fingerprint=JSON.stringify(messages.map(item=>[item.id||'',item.senderRole||'',item.message||'',!!item.edited]));
  const wasNearBottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<48;
  if(chat.dataset.messageFingerprint!==fingerprint){
-  const rows=messages.map(item=>'<p class="'+(item.senderRole==='user'?'user-message':'bot-message')+'"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.attachment?'<br><a class=\"support-file-link\" href=\"'+escapeHtml(ADMIN_API_URL.replace('/admin','')+'/support/threads/'+encodeURIComponent(supportThreadId)+'/attachments/'+encodeURIComponent(item.id))+'\" target=\"_blank\" rel=\"noopener\">📎 '+escapeHtml(item.attachment.filename)+' · Download</a>':'')+(item.edited?' <small>(edited)</small>':'')+'</p>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
+  const rows=messages.map(item=>'<article class="'+(item.senderRole==='user'?'user-message':'bot-message')+' support-message"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.attachment?'<br><button type="button" class="support-file-link" data-support-preview="'+escapeHtml(item.id)+'" data-support-type="'+escapeHtml(item.attachment.contentType||'application/octet-stream')+'">📎 '+escapeHtml(item.attachment.filename)+' · View in chat</button><div class="support-file-preview" hidden></div>':'')+(item.edited?' <small>(edited)</small>':'')+'</article>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
   chat.querySelectorAll('#bibyt-support-presence,#bibyt-support-typing').forEach(node=>node.remove());
   chat.innerHTML=rows;
   chat.dataset.messageFingerprint=fingerprint;
