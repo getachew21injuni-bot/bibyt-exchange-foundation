@@ -622,6 +622,7 @@ function bindEvents(){
  bindWalletEvents(document.querySelector('#page-deposit'),showToast,()=>state.user)
  bindWalletEvents(document.querySelector('#page-withdraw'),showToast,()=>state.user)
  bindAdminEvents(document.querySelector('#page-admin'),tab=>{state.adminTab=tab;render()},()=>state.user?.getIdToken(true),showToast)
+ startPlatformActivityUpdates();
 }
 
 let platformActivityTimer=null;
