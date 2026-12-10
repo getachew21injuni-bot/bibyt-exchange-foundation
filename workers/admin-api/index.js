@@ -1421,6 +1421,7 @@ async function createSupportGreetingIfNeeded(env, thread, incomingMessage) {
 }
 async function handleSupportUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/support/activity" && request.method === "GET") { const threads=await listDocuments(env,"supportThreads",1000), now=Date.now(), online=new Set(), typing=new Set(); for(const t of threads){const seen=Date.parse(t.userLastSeen||"");if(!t.uid||!Number.isFinite(seen))continue;if(t.userOnline===true&&now-seen<45000)online.add(t.uid);if(t.userTyping===true&&now-seen<8000)typing.add(t.uid);} return {success:true,onlineCount:online.size,typingCount:typing.size}; }
   const presenceMatch = path.match(/^\/support\/threads\/([^/]+)\/presence$/);
   if (presenceMatch && request.method === "POST") {
     const id = decodeURIComponent(presenceMatch[1]);
@@ -1779,6 +1780,7 @@ async function handleAdmin(request, env, url, admin) {
       summary:{ users:users.length, activeTrades:active.length, completedQuickTrades:completed.length,
         customerOrders:orders.length, tradeFills:fills.length, conversions:conversions.length, currentCoinHoldings:holdings.length } };
   }
+  if (path === "/admin/support-activity" && request.method === "GET") { const threads=await listDocuments(env,"supportThreads",1000), now=Date.now(), online=new Set(), typing=new Set(); for(const t of threads){const seen=Date.parse(t.userLastSeen||"");if(!t.uid||!Number.isFinite(seen))continue;if(t.userOnline===true&&now-seen<45000)online.add(t.uid);if(t.userTyping===true&&now-seen<8000)typing.add(t.uid);} return {success:true,onlineCount:online.size,typingCount:typing.size}; }
   if (path === "/admin/trade-ledger" && request.method === "GET") {
     const items = await listDocuments(env, "tradeLedger", 1000);
     return { success: true, items: items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) };
