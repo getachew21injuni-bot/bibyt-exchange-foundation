@@ -334,7 +334,7 @@ export async function loadMyNotifications() {
   if (!user) return []
   const { collection, getDocs, query, where } = await import('firebase/firestore')
   const snap = await getDocs(query(collection(db, 'notifications'), where('uid', '==', user.uid)))
-  return sortNotifications(snap.docs.map(item => ({ ...item.data(), id: item.id })))
+  return sortNotifications(snap.docs.map(item => ({ ...item.data(), id: item.id })).filter(item => item.type !== 'support'))
 }
 
 export async function subscribeMyNotifications(onChange, onError = () => {}) {
@@ -343,7 +343,7 @@ export async function subscribeMyNotifications(onChange, onError = () => {}) {
   const { collection, onSnapshot, query, where } = await import('firebase/firestore')
   const notificationQuery = query(collection(db, 'notifications'), where('uid', '==', user.uid))
   return onSnapshot(notificationQuery, snapshot => {
-    onChange(sortNotifications(snapshot.docs.map(item => ({ ...item.data(), id: item.id }))))
+    onChange(sortNotifications(snapshot.docs.map(item => ({ ...item.data(), id: item.id })).filter(item => item.type !== 'support')))
   }, onError)
 }
 
