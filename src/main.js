@@ -759,7 +759,12 @@ async function sendAgentMessage(message){
     if(!response.ok)throw new Error(aiResult.error||'AI Support is temporarily unavailable.');
     const answer=String(aiResult.answer||'').trim()||'I’m here to help while our support team joins. Please tell me which part you need help with and what happened.';
     await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/assistant-reply',{method:'POST',body:JSON.stringify({message:answer,replyToMessageId:latestUserMessage.id})});
-   }catch(aiError){if(waiting)waiting.textContent='Your message is in the support queue. Please share any extra details here; BIBYT Support will follow up as soon as an agent is available.';console.warn('BIBYT AI support response failed:',aiError);}
+   }catch(aiError){
+    const fallback='I’m here to help while a BIBYT support agent joins. Please tell me which service you need help with, what happened, and any message or error you can see.';
+    try{await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/assistant-reply',{method:'POST',body:JSON.stringify({message:fallback,replyToMessageId:latestUserMessage.id})});}
+    catch(saveError){console.warn('BIBYT support fallback could not be saved:',saveError);}
+    console.warn('BIBYT AI support response failed:',aiError);
+   }
    finally{waiting?.remove();}
    detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');renderAgentMessages(detail.messages||[],detail.thread);
   }
