@@ -973,6 +973,10 @@ const savedTheme=safeStorageGet('localStorage','bibyt-theme');if(savedTheme==='l
 state.page=(navItems.some(n=>n.id===location.hash.slice(1))||['profile','deposit','about','faqs','contact'].includes(location.hash.slice(1)))&&location.hash.slice(1)!=='admin'?location.hash.slice(1):'home';
 render();
 readyAuth.then(()=>watchAuth(async user=>{
+  // A login/logout state change must never auto-open the customer support panel.
+  document.querySelector("#supportPanel")?.classList.remove("open");
+  stopSupportLiveUpdates();
+  supportThreadId=null;
   const wasSignedIn=!!state.user;
   unsubscribeNotifications?.();unsubscribeNotifications=null;
   if(supportUnreadTimer)clearInterval(supportUnreadTimer);supportUnreadTimer=null;
