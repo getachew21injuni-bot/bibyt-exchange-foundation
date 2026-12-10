@@ -1419,6 +1419,40 @@ async function createSupportGreetingIfNeeded(env, thread, incomingMessage) {
   });
   return saved;
 }
+
+const SUPPORT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+const SUPPORT_ATTACHMENT_TYPES = new Set(["image/jpeg","image/png","image/gif","image/webp","application/pdf","text/plain"]);
+function safeSupportFilename(name) {
+  return String(name || "attachment").replace(/[\\\\/\\r\\n\\0]/g, "_").replace(/[^a-zA-Z0-9._ -]/g, "_").slice(0,120) || "attachment";
+}
+async function supportAttachmentUpload(request, env, thread, senderUid, senderRole) {
+  if (!env.SUPPORT_ATTACHMENTS) { const e=new Error("Support file storage is not configured"); e.status=503; throw e; }
+  const form=await request.formData();
+  const file=form.get("file");
+  if (!file || typeof file.arrayBuffer!=="function") throw new Error("Choose a file to attach");
+  if (!file.size || file.size>SUPPORT_ATTACHMENT_MAX_BYTES) { const e=new Error("Files must be between 1 byte and 10 MB"); e.status=413; throw e; }
+  const type=String(file.type||"application/octet-stream").toLowerCase();
+  if (!SUPPORT_ATTACHMENT_TYPES.has(type)) { const e=new Error("Allowed files: JPG, PNG, GIF, WEBP, PDF, or TXT"); e.status=415; throw e; }
+  const filename=safeSupportFilename(file.name);
+  const id=crypto.randomUUID();
+  const key="support/"+thread.id+"/"+id;
+  await env.SUPPORT_ATTACHMENTS.put(key, await file.arrayBuffer(), {httpMetadata:{contentType:type,cacheControl:"private, no-store"},customMetadata:{filename,uploadedBy:senderUid}});
+  const now=new Date().toISOString();
+  const attachment={id,filename,contentType:type,size:file.size};
+  const saved=await createDocument(env,"supportMessages",{threadId:thread.id,uid:senderUid,senderUid,senderRole,message:"📎 "+filename,attachment:{...attachment,objectKey:key},createdAt:now,edited:false});
+  await patchDocument(env,"supportThreads",thread.id,{updatedAt:now,lastMessage:"📎 "+filename,lastSender:senderRole,unreadByAdmin:senderRole==="user",unreadByUser:senderRole==="admin"});
+  return {success:true,message:{...saved,attachment}};
+}
+async function supportAttachmentDownload(env, threadId, messageId, authorizedUid, isAdmin, origin) {
+  const thread=await getDocument(env,"supportThreads",threadId);
+  if(!thread || (!isAdmin && thread.uid!==authorizedUid)) { const e=new Error("Attachment not found"); e.status=404; throw e; }
+  const message=await getDocument(env,"supportMessages",messageId);
+  if(!message || message.threadId!==threadId || !message.attachment?.objectKey) { const e=new Error("Attachment not found"); e.status=404; throw e; }
+  const object=await env.SUPPORT_ATTACHMENTS.get(message.attachment.objectKey);
+  if(!object) { const e=new Error("Attachment not found"); e.status=404; throw e; }
+  const headers=new Headers({"Access-Control-Allow-Origin":origin,"Vary":"Origin","Content-Type":message.attachment.contentType||"application/octet-stream","Content-Disposition":'attachment; filename="'+safeSupportFilename(message.attachment.filename)+'"',"X-Content-Type-Options":"nosniff","Cache-Control":"private, no-store"});
+  return new Response(object.body,{status:200,headers});
+}
 async function handleSupportUser(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/support/activity" && request.method === "GET") { const threads=await listDocuments(env,"supportThreads",1000), now=Date.now(), online=new Set(), typing=new Set(); for(const t of threads){const seen=Date.parse(t.userLastSeen||"");if(!t.uid||!Number.isFinite(seen))continue;if(t.userOnline===true&&now-seen<45000)online.add(t.uid);if(t.userTyping===true&&now-seen<8000)typing.add(t.uid);} return {success:true,onlineCount:online.size,typingCount:typing.size}; }
@@ -2648,6 +2682,19 @@ export default {
         return json({ success: false, error: error.message || "Wallet request failed" }, status, origin);
       }
     }
+    const supportUploadMatch=url.pathname.match(/^\\/support\\/threads\\/([^/]+)\\/attachments$/);
+    const supportDownloadMatch=url.pathname.match(/^\\/support\\/threads\\/([^/]+)\\/attachments\\/([^/]+)$/);
+    if (supportUploadMatch || (supportDownloadMatch && request.method==="GET")) {
+      try {
+        const claims=await requireUser(request);
+        const threadId=decodeURIComponent((supportUploadMatch||supportDownloadMatch)[1]);
+        const thread=await getDocument(env,"supportThreads",threadId);
+        if(!thread || thread.uid!==claims.sub || thread.status==="closed") { const e=new Error("Support conversation unavailable"); e.status=403; throw e; }
+        if(supportUploadMatch && request.method==="POST") return json(await supportAttachmentUpload(request,env,thread,claims.sub,"user"),200,origin);
+        if(supportDownloadMatch) return await supportAttachmentDownload(env,threadId,decodeURIComponent(supportDownloadMatch[2]),claims.sub,false,origin);
+        return json({success:false,error:"Method not allowed"},405,origin);
+      } catch(error) { return json({success:false,error:error.message||"Attachment request failed"},error.status||400,origin); }
+    }
     if (url.pathname.startsWith("/support/")) {
       try {
         const claims = await requireUser(request);
@@ -2673,6 +2720,16 @@ export default {
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
       const admin = await requireAdmin(request, env);
+      const adminAttachmentUpload=url.pathname.match(/^\\/admin\\/support-threads\\/([^/]+)\\/attachments$/);
+      const adminAttachmentDownload=url.pathname.match(/^\\/admin\\/support-threads\\/([^/]+)\\/attachments\\/([^/]+)$/);
+      if(adminAttachmentUpload || (adminAttachmentDownload && request.method==="GET")) {
+        const threadId=decodeURIComponent((adminAttachmentUpload||adminAttachmentDownload)[1]);
+        const thread=await getDocument(env,"supportThreads",threadId);
+        if(!thread) { const e=new Error("Support conversation not found"); e.status=404; throw e; }
+        if(adminAttachmentUpload && request.method==="POST") return json(await supportAttachmentUpload(request,env,thread,admin.uid,"admin"),200,origin);
+        if(adminAttachmentDownload) return await supportAttachmentDownload(env,threadId,decodeURIComponent(adminAttachmentDownload[2]),admin.uid,true,origin);
+        return json({success:false,error:"Method not allowed"},405,origin);
+      }
       const kycDocumentMatch = url.pathname.match(/^\/admin\/kyc-requests\/([^/]+)\/document$/);
       if (kycDocumentMatch && request.method === "GET") {
         try {
