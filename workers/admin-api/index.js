@@ -2267,7 +2267,6 @@ async function handleAdmin(request, env, url, admin) {
       const now=new Date().toISOString();
       const thread=await createDocument(env,"supportThreads",{uid,subject,status:"open",createdAt:now,updatedAt:now,lastMessage:message.slice(0,240),lastSender:"admin",unreadByAdmin:false,unreadByUser:true,createdBy:admin.uid,directMessage:true});
       const saved=await createDocument(env,"supportMessages",{threadId:thread.id,uid,senderUid:admin.uid,senderRole:"admin",message,createdAt:now,edited:false});
-      await createUserNotification(env,uid,"New message from BIBYT Support",message.slice(0,240),thread.id);
       await createAudit(env,admin.uid,"support.direct_message_sent",thread.id,{uid,subject});
       await createUserActivity(env,uid,"support_message","BIBYT Support sent you a private message",{threadId:thread.id});
       return {success:true,thread:{...thread,customerName:profile.displayName||authUser.displayName||authUser.email||"Customer",email:authUser.email||profile.email||""},message:saved};
@@ -2314,7 +2313,6 @@ async function handleAdmin(request, env, url, admin) {
       const now = new Date().toISOString();
       const saved = await createDocument(env, "supportMessages", { threadId:id, uid:thread.uid, senderUid:admin.uid, senderRole:"admin", message, createdAt:now, edited:false });
       await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"admin", status:"pending", unreadByAdmin:false, unreadByUser:true });
-      await createUserNotification(env, thread.uid, "BIBYT Support replied", message.slice(0,240), id);
       await createAudit(env, admin.uid, "support.reply_sent", id, { uid:thread.uid });
       await createUserActivity(env, thread.uid, "support_reply", "BIBYT Support replied to your conversation", { threadId:id });
       return { success:true, message:saved };
