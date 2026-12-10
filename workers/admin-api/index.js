@@ -1517,7 +1517,7 @@ async function handleSupportUser(request, env, url, claims) {
     await createUserActivity(env, claims.sub, "support_message", "You sent a support message", { threadId:id });
     return { success:true, message:saved };
   }
-  const assistantMatch = path.match(/^\\/support\\/threads\\/([^/]+)\\/assistant-reply$/);
+  const assistantMatch = path.match(/^\/support\/threads\/([^/]+)\/assistant-reply$/);
   if (assistantMatch && request.method === "POST") {
     const id = decodeURIComponent(assistantMatch[1]);
     const thread = await getDocument(env, "supportThreads", id);
