@@ -1684,3 +1684,35 @@ html,body{background:#0b0e11;color:#eaecef}
  .top-actions{gap:5px}
  .top-actions .button[data-action="logout"]{padding:7px 8px;font-size:9px}
 }
+
+
+/* Simple OnChainSpro-inspired BIBYT mobile footer navigation */
+@media(max-width:700px){
+  .main-nav,.main-nav.open{
+    height:calc(64px + env(safe-area-inset-bottom));
+    min-height:64px;
+    padding:5px 4px calc(5px + env(safe-area-inset-bottom));
+    gap:0;
+    border-top:1px solid rgba(240,185,11,.18);
+    border-radius:0;
+    background:#0b0e11;
+    box-shadow:0 -4px 16px rgba(0,0,0,.18);
+    backdrop-filter:none;
+  }
+  .nav-link{
+    flex:1;
+    min-width:0;
+    gap:3px;
+    padding:4px 1px;
+    border-radius:0;
+    color:#848e9c;
+    background:transparent!important;
+    box-shadow:none!important;
+    font-size:12px;
+    font-weight:500;
+  }
+  .mobile-nav-icon{font-size:20px;line-height:1.1}
+  .mobile-nav-label{font-size:11px;line-height:1.15;white-space:nowrap}
+  .nav-link.active{color:#f0b90b;font-weight:700}
+  .nav-link.active .mobile-nav-label{font-weight:700}
+}
