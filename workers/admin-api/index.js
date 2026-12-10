@@ -1,4 +1,5 @@
 import { buildCustomerPresenceUpdate, buildAdminPresenceUpdate } from "./support-presence.js";
+import { handleGmailAdmin, handleGmailCallback } from "./gmail-oauth.js";
 import { getBinanceConversionPrice } from "./conversion-pricing.js";
 import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
 import { planCustomerOrderReservation } from "./customer-order-reservation.js";
@@ -1732,6 +1733,8 @@ async function handleKycUser(request, env, url, claims) {
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  const gmailResult = await handleGmailAdmin(request, env, url, admin, { getDocument, createDocument, patchDocument, createAudit });
+  if (gmailResult) return gmailResult;
   if (path === "/admin/health/dependencies" && request.method === "POST") {
     return runAdminDependencyCheck(env);
   }
@@ -2583,6 +2586,9 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname === "/auth/gmail/callback") {
+      return handleGmailCallback(request, env, { getDocument, createDocument, patchDocument, createAudit });
     }
     if (url.pathname.startsWith('/kyc/')) {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
