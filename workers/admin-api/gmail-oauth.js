@@ -1,7 +1,7 @@
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const USERINFO_API = "https://openidconnect.googleapis.com/v1/userinfo";
-const REDIRECT_URI = "https://bibyt-admin-api.getachew21inj-uni.workers.dev/auth/gmail/callback";
+const REDIRECT_URI = "https://bibyt-admin-api.getachew21-inj-uni.workers.dev/auth/gmail/callback";
 const SENDER = "bibytofficialsupport@gmail.com";
 const SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const IDENTITY_SCOPES = "openid https://www.googleapis.com/auth/userinfo.email";
