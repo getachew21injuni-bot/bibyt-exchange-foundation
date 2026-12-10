@@ -1,8 +1,10 @@
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const USERINFO_API = "https://openidconnect.googleapis.com/v1/userinfo";
 const REDIRECT_URI = "https://bibyt-admin-api.getachew21inj-uni.workers.dev/auth/gmail/callback";
 const SENDER = "bibytofficialsupport@gmail.com";
 const SCOPE = "https://www.googleapis.com/auth/gmail.send";
+const IDENTITY_SCOPES = "openid https://www.googleapis.com/auth/userinfo.email";
 
 const enc = new TextEncoder();
 const b64url = bytes => {
@@ -123,6 +125,11 @@ export async function handleGmailCallback(request, env, { getDocument, createDoc
     const code = url.searchParams.get("code");
     if (!code) return html("Google did not return an authorization code.", 400);
     const token = await exchangeCode(env, code);
+    const profileResponse = await fetch(USERINFO_API, { headers: { Authorization: "Bearer " + token.access_token } });
+    const profile = await profileResponse.json().catch(() => ({}));
+    if (!profileResponse.ok || String(profile.email || "").toLowerCase() !== SENDER || profile.email_verified !== true) {
+      return html("Please authorize using the verified Google account bibytofficialsupport@gmail.com, then try again.", 403);
+    }
     if (!token.refresh_token) return html("Google did not provide a refresh token. Reconnect and approve the requested access when prompted.", 400);
     const encrypted = await encryptToken(env, token.refresh_token);
     const current = await getDocument(env, "gmailOAuth", "support-mailbox");
@@ -175,7 +182,7 @@ export async function handleGmailAdmin(request, env, url, admin, deps) {
     const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     auth.search = new URLSearchParams({
       client_id: env.GMAIL_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: "code",
-      scope: SCOPE, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state
+      scope: SCOPE + " " + IDENTITY_SCOPES, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state
     }).toString();
     return { success: true, authorizationUrl: auth.toString() };
   }
