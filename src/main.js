@@ -686,7 +686,7 @@ function renderAgentMessages(messages=[],thread=null){
  const fingerprint=JSON.stringify(messages.map(item=>[item.id||'',item.senderRole||'',item.message||'',!!item.edited]));
  const wasNearBottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<48;
  if(chat.dataset.messageFingerprint!==fingerprint){
-  const rows=messages.map(item=>'<article class="'+(item.senderRole==='user'?'user-message':'bot-message')+' support-message"><strong>'+(item.senderRole==='user'?'You':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.attachment?'<br><button type="button" class="support-file-link" data-support-preview="'+escapeHtml(item.id)+'" data-support-type="'+escapeHtml(item.attachment.contentType||'application/octet-stream')+'">📎 '+escapeHtml(item.attachment.filename)+' · View in chat</button><div class="support-file-preview" hidden></div>':'')+(item.edited?' <small>(edited)</small>':'')+'</article>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
+  const rows=messages.map(item=>'<article class="'+(item.senderRole==='user'?'user-message':'bot-message')+' support-message"><strong>'+(item.senderRole==='user'?'You':item.senderRole==='support'?'BIBYT AI Support':'BIBYT Support')+'</strong><br>'+escapeHtml(item.message)+(item.attachment?'<br><button type="button" class="support-file-link" data-support-preview="'+escapeHtml(item.id)+'" data-support-type="'+escapeHtml(item.attachment.contentType||'application/octet-stream')+'">📎 '+escapeHtml(item.attachment.filename)+' · View in chat</button><div class="support-file-preview" hidden></div>':'')+(item.edited?' <small>(edited)</small>':'')+'</article>').join('')||'<p class="bot-message">You are connected to BIBYT Support. Send a message and our team will reply here.</p>';
   chat.querySelectorAll('#bibyt-support-presence,#bibyt-support-typing').forEach(node=>node.remove());
   chat.innerHTML=rows;
   chat.dataset.messageFingerprint=fingerprint;
@@ -747,7 +747,22 @@ async function sendAgentMessage(message){
   if(!supportThreadId){result=await supportApi('/support/threads',{method:'POST',body:JSON.stringify({subject:'Customer support',message})});supportThreadId=result.thread.id;startSupportLiveUpdates();}
   else await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages',{method:'POST',body:JSON.stringify({message})});
   await updateSupportPresence(false,true);
-  const detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');renderAgentMessages(detail.messages||[],detail.thread);
+  let detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');
+  renderAgentMessages(detail.messages||[],detail.thread);
+  const latestUserMessage=[...(detail.messages||[])].reverse().find(item=>item.senderRole==='user');
+  if(latestUserMessage){
+   const waiting=document.createElement('p');waiting.className='bot-message support-thinking';waiting.textContent='BIBYT AI is reviewing your message…';chat?.append(waiting);if(chat)chat.scrollTop=chat.scrollHeight;
+   try{
+    const history=(detail.messages||[]).slice(-8).map(item=>({role:item.senderRole==='user'?'user':item.senderRole==='admin'?'agent':'assistant',message:item.message}));
+    const response=await fetch(AI_SUPPORT_API_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history}),cache:'no-store'});
+    const aiResult=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(aiResult.error||'AI Support is temporarily unavailable.');
+    const answer=String(aiResult.answer||'').trim()||'I’m here to help while our support team joins. Please tell me which part you need help with and what happened.';
+    await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/assistant-reply',{method:'POST',body:JSON.stringify({message:answer,replyToMessageId:latestUserMessage.id})});
+   }catch(aiError){if(waiting)waiting.textContent='Your message is in the support queue. Please share any extra details here; BIBYT Support will follow up as soon as an agent is available.';console.warn('BIBYT AI support response failed:',aiError);}
+   finally{waiting?.remove();}
+   detail=await supportApi('/support/threads/'+encodeURIComponent(supportThreadId)+'/messages');renderAgentMessages(detail.messages||[],detail.thread);
+  }
  }catch(error){if(chat)chat.insertAdjacentHTML('beforeend','<p class="bot-message">'+escapeHtml(error.message)+'</p>')}
  finally{supportPending=false;if(send)send.disabled=false;if(input){input.disabled=false;input.focus()}}
 }
