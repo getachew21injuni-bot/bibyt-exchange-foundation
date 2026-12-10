@@ -1716,3 +1716,15 @@ html,body{background:#0b0e11;color:#eaecef}
   .nav-link.active{color:#f0b90b;font-weight:700}
   .nav-link.active .mobile-nav-label{font-weight:700}
 }
+
+
+/* BIBYT mobile navigation: each destination is a small folder tile containing its symbol and name. */
+@media(max-width:700px){
+  .main-nav,.main-nav.open{align-items:center;justify-content:space-evenly;padding:5px 6px calc(5px + env(safe-area-inset-bottom));}
+  .nav-link{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;height:100%;padding:2px 3px;}
+  .nav-folder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:min(100%,66px);min-width:0;min-height:48px;padding:5px 2px;border:1px solid rgba(240,185,11,.16);border-radius:9px;background:#141820;box-sizing:border-box;transition:background .16s,border-color .16s;}
+  .nav-link.active .nav-folder{border-color:rgba(240,185,11,.72);background:linear-gradient(180deg,rgba(240,185,11,.17),rgba(240,185,11,.07));}
+  .mobile-nav-icon{display:block;font-size:18px;line-height:1;}
+  .mobile-nav-label{display:block;font-size:9px;line-height:1.1;font-weight:700;white-space:nowrap;}
+  .nav-link.active .mobile-nav-label{font-weight:800;}
+}
