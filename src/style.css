@@ -1741,3 +1741,18 @@ html,body{background:#0b0e11;color:#eaecef}
   .nav-link.active .nav-folder-symbol:before{border-color:#f0b90b;}
   .nav-link.active .mobile-nav-label{color:#f0b90b;font-weight:800;}
 }
+
+/* BIBYT mobile footer: keep every folder fully above the phone's bottom edge. */
+@media(max-width:700px){
+  .app-shell{padding-bottom:104px;}
+  .main-nav,.main-nav.open{
+    height:calc(82px + env(safe-area-inset-bottom));
+    min-height:calc(82px + env(safe-area-inset-bottom));
+    padding:8px 8px calc(12px + env(safe-area-inset-bottom));
+    align-items:center;justify-content:space-around;overflow:visible;
+  }
+  .main-nav .nav-link{height:100%;min-height:0;padding:0 3px;align-items:center;justify-content:center;overflow:visible;}
+  .main-nav .nav-folder{min-height:60px;justify-content:center;gap:5px;transform:translateY(-3px);}
+  .main-nav .nav-folder-symbol{flex:0 0 34px;margin-top:0;}
+  .main-nav .mobile-nav-label{line-height:1.2;}
+}
