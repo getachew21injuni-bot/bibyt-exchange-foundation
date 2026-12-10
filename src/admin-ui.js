@@ -149,7 +149,7 @@ function rowsMarkup(section, items = []) {
 
 
 function supportMessagesMarkup(thread, messages = []) {
-  return messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : esc(thread.customerName || 'Customer')}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}${item.attachment?`<br><a class="admin-action-button" href="${API}/admin/support-threads/${encodeURIComponent(thread.id)}/attachments/${encodeURIComponent(item.id)}" target="_blank" rel="noopener">📎 ${esc(item.attachment.filename)} · Download</a>`:""}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('') || '<p class="wallet-helper">No messages yet.</p>';
+  return messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : esc(thread.customerName || 'Customer')}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}${item.attachment?`<br><button type="button" class="admin-action-button" data-admin-preview="${esc(item.id)}" data-support-type="${esc(item.attachment.contentType||'application/octet-stream')}">📎 ${esc(item.attachment.filename)} · View in conversation</button><div class="admin-support-file-preview" hidden></div>`:""}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('') || '<p class="wallet-helper">No messages yet.</p>';
 }
 let adminSupportPresenceTimer = null, adminSupportPollTimer = null, adminSupportTypingTimer = null, activeAdminSupportThread = null;
 async function setAdminSupportPresence(id, getToken, typing = false, online = true) {
@@ -398,7 +398,19 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (root.isConnected) void refreshAdminSupportUnread();
     else window.clearInterval(window.__bibytAdminUnreadTimer);
   }, 10000);
-  panel?.addEventListener('click',event=>{if(event.target.closest('[data-admin-support-attach]'))panel.querySelector('[data-admin-support-file]')?.click();});
+  panel?.addEventListener('click',async event=>{
+    const trigger=event.target.closest('[data-admin-preview]');
+    if(trigger){const host=trigger.closest('.admin-support-message')?.querySelector('.admin-support-file-preview');if(!host)return;
+      if(!host.hidden){host.hidden=true;host.innerHTML='';return;}host.hidden=false;host.textContent='Loading attachment…';
+      try{const token=await getToken();const response=await fetch(API+'/admin/support-threads/'+encodeURIComponent(activeAdminSupportThread)+'/attachments/'+encodeURIComponent(trigger.dataset.adminPreview),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+        if(!response.ok)throw new Error('Could not open this attachment.');const blob=await response.blob(),url=URL.createObjectURL(blob),type=trigger.dataset.supportType||blob.type;host.innerHTML='';
+        if(type.startsWith('image/')){const img=document.createElement('img');img.src=url;img.alt='Support attachment';img.style.cssText='display:block;max-width:100%;max-height:360px;border-radius:10px';host.append(img);}
+        else{const frame=document.createElement('iframe');frame.src=url;frame.title='Support attachment preview';frame.style.cssText='width:100%;height:360px;border:0;border-radius:10px;background:#fff';host.append(frame);}
+        host.dataset.objectUrl=url;
+      }catch(error){host.textContent=error.message||'Could not open attachment.';}return;
+    }
+    if(event.target.closest('[data-admin-support-attach]'))panel.querySelector('[data-admin-support-file]')?.click();
+  });
   panel?.addEventListener('change',async event=>{
     const picker=event.target.closest('[data-admin-support-file]');if(!picker)return;const file=picker.files?.[0];if(!file)return;
     const form=picker.closest('[data-support-reply]');const id=form?.dataset.supportReply;if(!id){notify('Open a support conversation first.');picker.value='';return;}
