@@ -629,6 +629,7 @@ let platformActivityTimer=null;
 async function refreshPlatformActivityBadge(){if(!auth.currentUser)return;try{const result=await supportApi("/support/activity");let badge=document.querySelector("#bibyt-platform-activity");if(!badge){badge=document.createElement("div");badge.id="bibyt-platform-activity";badge.className="bibyt-platform-activity";document.body.append(badge);}badge.innerHTML='<span class="bibyt-presence-dot online"></span><strong>'+Number(result.onlineCount||0)+'</strong> users online'+(Number(result.typingCount||0)?' <span class="bibyt-activity-typing">· '+Number(result.typingCount)+' typing</span>':'');}catch(error){console.warn("BIBYT activity refresh failed",error)}}
 function startPlatformActivityUpdates(){clearInterval(platformActivityTimer);if(!auth.currentUser){document.querySelector("#bibyt-platform-activity")?.remove();return;}void refreshPlatformActivityBadge();platformActivityTimer=setInterval(()=>{if(document.visibilityState==="visible")void refreshPlatformActivityBadge()},20000);}
 
+async function supportApi(path,options={}){
  const user=auth.currentUser;
  if(!user)throw new Error('Please sign in to talk to a BIBYT support agent.');
  const token=await user.getIdToken();
