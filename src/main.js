@@ -322,7 +322,7 @@ function renderHomeAction(action){
  const cfg=configs[action];if(!cfg)return '';
  const isHistory=action==='history';
  const liveConversion=['buy-crypto','sell-crypto','buy-gold','sell-gold'].includes(action);
-  const actionNote=liveConversion?'Prices are checked on the server. Confirmation updates your BIBYT wallet ledger; it does not place an external exchange order.':'';
+  const actionNote=liveConversion?'Prices are checked on the server. Confirmation updates your BIBYT wallet ledger.':'';
   return '<section class="home-action-workspace wallet-panel" id="homeActionWorkspace"><div class="wallet-panel-heading"><div><span class="eyebrow">HOME · ACTION</span><h2>'+cfg[0]+'</h2></div><button class="button button-quiet" data-home-action-close>Back to quick actions</button></div><p class="wallet-helper">'+cfg[1]+'</p><div class="home-action-fields">'+cfg[2]+'</div>'+(isHistory?'':'<button class="button button-primary wallet-submit wallet-submit-'+action+'" type="button" data-service-preview="'+action+'">Continue</button><p class="wallet-security-note" id="homeActionMessage" role="status">'+actionNote+'</p>')+'</section>';
 }
 async function loadActivityHistory(){
