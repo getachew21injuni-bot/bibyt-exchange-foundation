@@ -1517,6 +1517,25 @@ async function handleSupportUser(request, env, url, claims) {
     await createUserActivity(env, claims.sub, "support_message", "You sent a support message", { threadId:id });
     return { success:true, message:saved };
   }
+  const assistantMatch = path.match(/^\\/support\\/threads\\/([^/]+)\\/assistant-reply$/);
+  if (assistantMatch && request.method === "POST") {
+    const id = decodeURIComponent(assistantMatch[1]);
+    const thread = await getDocument(env, "supportThreads", id);
+    if (!thread || thread.uid !== claims.sub || thread.status === "closed") { const e = new Error("This support conversation is unavailable or closed"); e.status = 403; throw e; }
+    const body = await readBody(request);
+    const message = String(body.message || "").trim().slice(0,4000);
+    const replyToMessageId = String(body.replyToMessageId || "");
+    if (!message || !replyToMessageId) throw new Error("AI reply details are incomplete");
+    const messages = (await listDocuments(env, "supportMessages", 500)).filter(item => item.threadId === id).sort((a,b) => String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
+    const latestUser = [...messages].reverse().find(item => item.senderRole === "user");
+    if (!latestUser || latestUser.id !== replyToMessageId) { const e = new Error("A newer message is already in this conversation"); e.status = 409; throw e; }
+    const humanAdminReply = messages.some(item => item.senderRole === "admin" && item.automated !== true && Date.parse(item.createdAt||"") >= Date.parse(latestUser.createdAt||""));
+    if (humanAdminReply) { const e = new Error("A support agent has already replied"); e.status = 409; throw e; }
+    const now = new Date().toISOString();
+    const saved = await createDocument(env, "supportMessages", { threadId:id, uid:claims.sub, senderUid:"bibyt-ai-support", senderRole:"support", message, createdAt:now, edited:false, automated:true, replyToMessageId });
+    await patchDocument(env, "supportThreads", id, { updatedAt:now, lastMessage:message.slice(0,240), lastSender:"support", status:"open", unreadByAdmin:true, unreadByUser:false });
+    return { success:true, message:saved };
+  }
   const e = new Error("Support endpoint not found"); e.status = 404; throw e;
 }
 async function listAuthUsers(env) {
