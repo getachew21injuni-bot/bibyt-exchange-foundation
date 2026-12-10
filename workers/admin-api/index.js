@@ -2682,8 +2682,8 @@ export default {
         return json({ success: false, error: error.message || "Wallet request failed" }, status, origin);
       }
     }
-    const supportUploadMatch=url.pathname.match(/^\\/support\\/threads\\/([^/]+)\\/attachments$/);
-    const supportDownloadMatch=url.pathname.match(/^\\/support\\/threads\\/([^/]+)\\/attachments\\/([^/]+)$/);
+    const supportUploadMatch=url.pathname.match(/^\/support\/threads\/([^/]+)\/attachments$/);
+    const supportDownloadMatch=url.pathname.match(/^\/support\/threads\/([^/]+)\/attachments\/([^/]+)$/);
     if (supportUploadMatch || (supportDownloadMatch && request.method==="GET")) {
       try {
         const claims=await requireUser(request);
@@ -2720,8 +2720,8 @@ export default {
     if (!url.pathname.startsWith("/admin/")) return json({ success: false, error: "Endpoint not found" }, 404, origin);
     try {
       const admin = await requireAdmin(request, env);
-      const adminAttachmentUpload=url.pathname.match(/^\\/admin\\/support-threads\\/([^/]+)\\/attachments$/);
-      const adminAttachmentDownload=url.pathname.match(/^\\/admin\\/support-threads\\/([^/]+)\\/attachments\\/([^/]+)$/);
+      const adminAttachmentUpload=url.pathname.match(/^\/admin\/support-threads\/([^/]+)\/attachments$/);
+      const adminAttachmentDownload=url.pathname.match(/^\/admin\/support-threads\/([^/]+)\/attachments\/([^/]+)$/);
       if(adminAttachmentUpload || (adminAttachmentDownload && request.method==="GET")) {
         const threadId=decodeURIComponent((adminAttachmentUpload||adminAttachmentDownload)[1]);
         const thread=await getDocument(env,"supportThreads",threadId);
