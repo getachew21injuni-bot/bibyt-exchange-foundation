@@ -1423,7 +1423,7 @@ async function createSupportGreetingIfNeeded(env, thread, incomingMessage) {
 const SUPPORT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 const SUPPORT_ATTACHMENT_TYPES = new Set(["image/jpeg","image/png","image/gif","image/webp","application/pdf","text/plain"]);
 function safeSupportFilename(name) {
-  return String(name || "attachment").replace(/[\\\\/\\r\\n\\0]/g, "_").replace(/[^a-zA-Z0-9._ -]/g, "_").slice(0,120) || "attachment";
+  return String(name || "attachment").replaceAll("/", "_").replaceAll("\\", "_").replace(/[\r\n\0]/g, "_").replace(/[^a-zA-Z0-9._ -]/g, "_").slice(0,120) || "attachment";
 }
 async function supportAttachmentUpload(request, env, thread, senderUid, senderRole) {
   if (!env.SUPPORT_ATTACHMENTS) { const e=new Error("Support file storage is not configured"); e.status=503; throw e; }
