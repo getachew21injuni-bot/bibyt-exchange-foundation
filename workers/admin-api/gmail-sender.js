@@ -12,12 +12,12 @@ const base64Url = value => {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 };
 
 function encodedHeader(value) {
-  const clean = String(value || "").replace(/[\\r\\n]+/g, " ").trim();
-  return /^[\\x20-\\x7E]*$/.test(clean)
+  const clean = String(value || "").replace(/[\r\n]+/g, " ").trim();
+  return /^[\x20-\x7E]*$/.test(clean)
     ? clean
     : "=?UTF-8?B?" + btoa(unescape(encodeURIComponent(clean))) + "?=";
 }
@@ -52,9 +52,9 @@ export function isGmailConfigured(env) {
 export async function sendGmailEmail(env, { to, subject, text }) {
   if (!configured(env)) throw new Error("BIBYT Gmail sending is not configured.");
   const recipient = String(to || "").trim();
-  if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(recipient)) throw new Error("Recipient email address is invalid.");
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(recipient)) throw new Error("Recipient email address is invalid.");
   const sender = "BIBYT Support <bibytofficialsupport@gmail.com>";
-  const body = String(text || "").replace(/\\r\\n/g, "\\n").replace(/\\r/g, "\\n");
+  const body = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const mime = [
     "From: " + sender,
     "To: " + recipient,
@@ -64,7 +64,7 @@ export async function sendGmailEmail(env, { to, subject, text }) {
     "Content-Transfer-Encoding: base64",
     "",
     btoa(unescape(encodeURIComponent(body)))
-  ].join("\\r\\n");
+  ].join("\r\n");
   const accessToken = await getGmailAccessToken(env);
   const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST",
