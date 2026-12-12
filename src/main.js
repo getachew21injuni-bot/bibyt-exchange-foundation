@@ -400,7 +400,7 @@ function render(){
  const investmentEstimate=investmentTier?investmentAmount*investmentTier.rate/100:null
  const unreadCount=state.notifications.filter(n=>n.read!==true).length
  app.innerHTML=`
- <div class="app-shell \${state.user?'authenticated-mode':'visitor-mode'}">
+ <div class="app-shell ${state.user?'authenticated-mode':'visitor-mode'}">
   <header class="topbar">
    <a class="brand" href="#home" data-page="home"><span class="brand-mark">B</span><span>BIBYT</span></a>
    <div class="history-nav" role="group" aria-label="Page history">
