@@ -94,10 +94,13 @@ function tradeControlsMarkup(data = {}) {
   const saved = new Map((data.userControls || []).map(item => [item.uid, item]));
   const selectedUid = users[0]?.uid || '';
   const selected = saved.get(selectedUid) || {};
+  const winAssignments = users.filter(user => saved.get(user.uid)?.simulationOutcomeMode === 'win');
+  const lossAssignments = users.filter(user => saved.get(user.uid)?.simulationOutcomeMode === 'lose');
+  const names = list => list.length ? list.map(user => '<li>' + esc(user.displayName || user.email || user.uid) + '</li>').join('') : '<li>None configured</li>';
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
-    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '">' + esc(label) + '</option>';
+    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '" data-win-percent="' + esc(item.winResultPercent ?? '') + '" data-loss-percent="' + esc(item.lossResultPercent ?? '') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
@@ -110,11 +113,21 @@ function tradeControlsMarkup(data = {}) {
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
       <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Simulation outcome mode<select name="simulationOutcomeMode">
-        <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
-      </select><small>Applies to virtual-fund Quick Trade simulations only. New customer practice accounts start with 10,000 virtual USDT.</small></label>
+      <div class="admin-trade-outcome-controls">
+        <h4>Quick Trade outcome controls</h4>
+        <p>Choose how new virtual practice results are recorded. A global forced result applies to every eligible customer. Individual assignments apply when the global setting is Market-Based.</p>
+        <div class="admin-trade-outcome-buttons">
+          <button type="button" data-global-outcome="market" class="admin-action-button ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'is-active' : ''}">Market-Based</button>
+          <button type="button" data-global-outcome="win" class="admin-action-button ${controls.simulationOutcomeMode === 'win' ? 'is-active' : ''}">Set Win Outcome</button>
+          <button type="button" data-global-outcome="lose" class="admin-action-button ${controls.simulationOutcomeMode === 'lose' ? 'is-active' : ''}">Set Loss Outcome</button>
+        </div>
+        <input type="hidden" name="simulationOutcomeMode" value="${esc(controls.simulationOutcomeMode || 'market')}">
+        <div class="admin-trade-limit-grid">
+          <label>Win result (%)<input name="winResultPercent" type="number" min="0" max="100" step="0.01" value="${esc(controls.winResultPercent ?? 10)}" required></label>
+          <label>Loss result (%)<input name="lossResultPercent" type="number" min="0" max="100" step="0.01" value="${esc(controls.lossResultPercent ?? 10)}" required></label>
+        </div>
+        <small>Percentages apply to the virtual trade stake. They never change real wallet funds. New practice accounts start with 10,000 virtual USDT.</small>
+      </div>
       <div class="admin-trade-limit-grid">
         <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
@@ -126,19 +139,32 @@ function tradeControlsMarkup(data = {}) {
       <h4>Registered user trade controls</h4>
       <label>Select registered user<select name="uid" required>${options}</select></label>
       <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
-      <label>Customer simulation outcome<select name="simulationOutcomeMode">
-        <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Inherit global</option>
+      <label>Quick Trade outcome override<select name="simulationOutcomeMode">
+        <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Use global setting</option>
         <option value="market" ${selected.simulationOutcomeMode === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${selected.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
+        <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Set Win Outcome</option>
+        <option value="lose" ${selected.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Set Loss Outcome</option>
       </select></label>
+      <div class="admin-trade-limit-grid">
+        <label>Win result (%)<input name="winResultPercent" type="number" min="0" max="100" step="0.01" placeholder="Use global percentage" value="${esc(selected.winResultPercent ?? '')}"></label>
+        <label>Loss result (%)<input name="lossResultPercent" type="number" min="0" max="100" step="0.01" placeholder="Use global percentage" value="${esc(selected.lossResultPercent ?? '')}"></label>
+      </div>
       <div class="admin-trade-limit-grid">
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
       </div>
-      <small>Leave either limit empty to inherit the global setting. Individual permissions are checked by the Worker on every new order and Quick Trade request.</small>
-      <button class="admin-action-button" type="submit">Save user trade controls</button>
+      <small>Leave limits or percentages empty to inherit global values. Global forced Win/Loss takes priority over individual assignments; customer overrides apply while the global mode is Market-Based.</small>
+      <button class="admin-action-button" type="submit">Save trade controls</button>
     </form>
+    <div class="admin-trade-assignments">
+      <h4>User outcome assignments</h4>
+      <div class="admin-trade-limit-grid">
+        <div><strong>Configured for wins (${winAssignments.length})</strong><ul>${names(winAssignments)}</ul></div>
+        <div><strong>Configured for losses (${lossAssignments.length})</strong><ul>${names(lossAssignments)}</ul></div>
+      </div>
+      <small>Lists show saved simulation settings, not actual trade results. Individual assignments take effect only when the global mode is Market-Based.</small>
+      <p><strong>Registered profiles: ${users.length}</strong></p>
+    </div>
     <p class="admin-safe-note"><strong>Simulation-only outcome controls</strong><span>Force Win and Force Lose apply only to the separate virtual USDT practice wallet and simulation ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
   </section>`;
 }
