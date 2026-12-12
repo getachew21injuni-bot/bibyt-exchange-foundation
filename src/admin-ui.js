@@ -182,7 +182,7 @@ function rowsMarkup(section, items = []) {
 
 
 function supportMessagesMarkup(thread, messages = []) {
-  return messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : esc(thread.customerName || 'Customer')}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}${item.attachment?`<br><button type="button" class="admin-action-button" data-admin-preview="${esc(item.id)}" data-support-type="${esc(item.attachment.contentType||'application/octet-stream')}">📎 ${esc(item.attachment.filename)} · View in conversation</button><div class="admin-support-file-preview" hidden></div>`:""}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('') || '<p class="wallet-helper">No messages yet.</p>';
+  return messages.map(item => `<article class="admin-support-message"><div><strong>${item.senderRole === 'admin' ? 'BIBYT Support' : esc(thread.customerName || 'Customer')}</strong><small>${date(item.createdAt)}${item.edited ? ' · edited' : ''}</small></div><p>${esc(item.message)}${item.attachment?`<br><button type="button" class="admin-action-button" data-admin-preview="${esc(item.id)}" data-support-type="${esc(item.attachment.contentType||'application/octet-stream')}" data-support-filename="${esc(item.attachment.filename||'Attachment')}" data-support-size="${esc(item.attachment.size||0)}">📎 ${esc(item.attachment.filename)} · View document or photo</button><div class="admin-support-file-preview" hidden></div>`:""}</p>${item.senderRole === 'admin' ? `<button class="admin-action-button" data-admin-action="support-edit" data-id="${esc(item.id)}">Edit message</button>` : ''}</article>`).join('') || '<p class="wallet-helper">No messages yet.</p>';
 }
 let adminSupportPresenceTimer = null, adminSupportPollTimer = null, adminSupportTypingTimer = null, activeAdminSupportThread = null;
 async function setAdminSupportPresence(id, getToken, typing = false, online = true) {
@@ -212,7 +212,10 @@ function startAdminSupportLive(id, getToken, panel) {
       const response=await fetch(API+`/admin/support-threads/${encodeURIComponent(id)}/messages`,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
       const data=await response.json();if(!response.ok||data.success!==true)return;
       const messages=panel.querySelector('.admin-support-messages');
-      if(messages)messages.innerHTML=supportMessagesMarkup(data.thread,data.messages||[]);
+      if(messages){
+        messages.querySelectorAll('.admin-support-file-preview[data-object-url]').forEach(host=>{URL.revokeObjectURL(host.dataset.objectUrl);host.dataset.objectUrl='';});
+        messages.innerHTML=supportMessagesMarkup(data.thread,data.messages||[]);
+      }
       const presence=panel.querySelector('#bibyt-admin-support-presence');
       if(presence){
         const online=!!data.thread?.userLastSeen&&Date.now()-Date.parse(data.thread.userLastSeen)<45000;
@@ -434,12 +437,34 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   panel?.addEventListener('click',async event=>{
     const trigger=event.target.closest('[data-admin-preview]');
     if(trigger){const host=trigger.closest('.admin-support-message')?.querySelector('.admin-support-file-preview');if(!host)return;
-      if(!host.hidden){host.hidden=true;host.innerHTML='';return;}host.hidden=false;host.textContent='Loading attachment…';
-      try{const token=await getToken();const response=await fetch(API+'/admin/support-threads/'+encodeURIComponent(activeAdminSupportThread)+'/attachments/'+encodeURIComponent(trigger.dataset.adminPreview),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-        if(!response.ok)throw new Error('Could not open this attachment.');const blob=await response.blob(),url=URL.createObjectURL(blob),type=trigger.dataset.supportType||blob.type;host.innerHTML='';
-        if(type.startsWith('image/')){const img=document.createElement('img');img.src=url;img.alt='Support attachment';img.style.cssText='display:block;max-width:100%;max-height:360px;border-radius:10px';host.append(img);}
-        else{const frame=document.createElement('iframe');frame.src=url;frame.title='Support attachment preview';frame.style.cssText='width:100%;height:360px;border:0;border-radius:10px;background:#fff';host.append(frame);}
-        host.dataset.objectUrl=url;
+      if(!host.hidden){const previous=host.dataset.objectUrl;if(previous)URL.revokeObjectURL(previous);host.hidden=true;host.replaceChildren();host.dataset.objectUrl='';return;}
+      host.hidden=false;host.textContent='Loading attachment…';
+      try{
+        if(!activeAdminSupportThread)throw new Error('Open a support conversation first.');
+        const token=await getToken();
+        const response=await fetch(API+'/admin/support-threads/'+encodeURIComponent(activeAdminSupportThread)+'/attachments/'+encodeURIComponent(trigger.dataset.adminPreview),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+        if(!response.ok)throw new Error('Could not open this attachment. Please refresh the conversation and try again.');
+        const blob=await response.blob(),url=URL.createObjectURL(blob),type=(trigger.dataset.supportType||blob.type||'').toLowerCase();
+        host.replaceChildren();host.dataset.objectUrl=url;
+        const details=document.createElement('div');details.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;color:#aebdca;font-size:12px';
+        const filename=document.createElement('strong');filename.textContent=trigger.dataset.supportFilename||'Customer attachment';
+        const size=document.createElement('span');const bytes=Number(trigger.dataset.supportSize||blob.size);size.textContent=(bytes/1024/1024).toFixed(2)+' MB';
+        const mime=document.createElement('span');mime.textContent=type||'Unknown file type';
+        const download=document.createElement('a');download.href=url;download.download=trigger.dataset.supportFilename||'customer-attachment';download.textContent='Download original';download.className='admin-action-button';
+        details.append(filename,size,mime,download);host.append(details);
+        if(type.startsWith('image/')){
+          const img=document.createElement('img');img.src=url;img.alt=trigger.dataset.supportFilename||'Customer uploaded image';
+          img.style.cssText='display:block;width:auto;max-width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#111;cursor:zoom-in;margin:8px auto';
+          img.addEventListener('click',()=>{const zoomed=img.dataset.zoomed==='true';img.dataset.zoomed=String(!zoomed);img.style.maxHeight=zoomed?'70vh':'none';img.style.cursor=zoomed?'zoom-in':'zoom-out';});
+          host.append(img);
+        }else if(type==='application/pdf'){
+          const frame=document.createElement('iframe');frame.src=url;frame.title='PDF document: '+(trigger.dataset.supportFilename||'customer attachment');
+          frame.style.cssText='display:block;width:100%;height:min(76vh,760px);min-height:520px;border:1px solid #344454;border-radius:10px;background:#fff';host.append(frame);
+        }else if(type==='text/plain'){
+          const pre=document.createElement('pre');pre.textContent=await blob.text();pre.style.cssText='white-space:pre-wrap;overflow:auto;max-height:60vh;padding:14px;border-radius:10px;background:#101923;color:#e8eef5';host.append(pre);
+        }else{
+          const note=document.createElement('p');note.textContent='Preview is not available for this file type. Use Download original to view it safely.';host.append(note);
+        }
       }catch(error){host.textContent=error.message||'Could not open attachment.';}return;
     }
     if(event.target.closest('[data-admin-support-attach]'))panel.querySelector('[data-admin-support-file]')?.click();

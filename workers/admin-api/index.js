@@ -1534,7 +1534,7 @@ async function supportAttachmentDownload(env, threadId, messageId, authorizedUid
   if(!message || message.threadId!==threadId || !message.attachment?.objectKey) { const e=new Error("Attachment not found"); e.status=404; throw e; }
   const object=await env.SUPPORT_ATTACHMENTS.get(message.attachment.objectKey);
   if(!object) { const e=new Error("Attachment not found"); e.status=404; throw e; }
-  const headers=new Headers({"Access-Control-Allow-Origin":origin,"Vary":"Origin","Content-Type":message.attachment.contentType||"application/octet-stream","Content-Disposition":'attachment; filename="'+safeSupportFilename(message.attachment.filename)+'"',"X-Content-Type-Options":"nosniff","Cache-Control":"private, no-store"});
+  const headers=new Headers({"Access-Control-Allow-Origin":origin,"Vary":"Origin","Content-Type":message.attachment.contentType||"application/octet-stream","Content-Disposition":'inline; filename="'+safeSupportFilename(message.attachment.filename)+'"',"X-Content-Type-Options":"nosniff","Cache-Control":"private, no-store"});
   return new Response(object.body,{status:200,headers});
 }
 async function handleSupportUser(request, env, url, claims) {
