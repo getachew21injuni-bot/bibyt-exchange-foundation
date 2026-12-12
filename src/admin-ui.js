@@ -212,7 +212,10 @@ function startAdminSupportLive(id, getToken, panel) {
       const response=await fetch(API+`/admin/support-threads/${encodeURIComponent(id)}/messages`,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
       const data=await response.json();if(!response.ok||data.success!==true)return;
       const messages=panel.querySelector('.admin-support-messages');
-      if(messages)messages.innerHTML=supportMessagesMarkup(data.thread,data.messages||[]);
+      if(messages){
+        messages.querySelectorAll('.admin-support-file-preview[data-object-url]').forEach(host=>{URL.revokeObjectURL(host.dataset.objectUrl);host.dataset.objectUrl='';});
+        messages.innerHTML=supportMessagesMarkup(data.thread,data.messages||[]);
+      }
       const presence=panel.querySelector('#bibyt-admin-support-presence');
       if(presence){
         const online=!!data.thread?.userLastSeen&&Date.now()-Date.parse(data.thread.userLastSeen)<45000;
