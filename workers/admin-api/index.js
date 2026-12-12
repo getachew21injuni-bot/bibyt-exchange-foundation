@@ -1969,7 +1969,7 @@ async function handleAdmin(request, env, url, admin) {
       const id = asset + "_" + network.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
       const now = new Date().toISOString();
       await patchDocument(env, "depositAddresses", id, {
-        asset, network, address, enabled: body.enabled !== false,
+        asset, network, address, enabled: body.enabled === true,
         updatedAt: now, updatedBy: admin.uid
       });
       await createAudit(env, admin.uid, "deposit_address.updated", id, { asset, network, enabled: body.enabled !== false });
@@ -2023,7 +2023,7 @@ async function handleAdmin(request, env, url, admin) {
     });
     return { success: true, users, userControls: enrichedControls, controls: {
       enabled: stored?.enabled === true,
-      quickTradesEnabled: stored?.quickTradesEnabled !== false,
+      quickTradesEnabled: stored?.quickTradesEnabled === true,
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
@@ -2281,7 +2281,7 @@ async function handleAdmin(request, env, url, admin) {
       const now = new Date().toISOString();
       const controls = {
         enabled: body.enabled !== false,
-        quickTradesEnabled: body.quickTradesEnabled !== false,
+        quickTradesEnabled: body.quickTradesEnabled === true,
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
