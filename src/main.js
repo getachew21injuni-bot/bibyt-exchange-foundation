@@ -182,7 +182,7 @@ function renderTradeOrderPanel(current,price){
  if(state.tradeStage==="active"&&state.activeTrade){
   const t=state.activeTrade;
   const remaining=Math.max(0,Math.ceil((Date.parse(t.expiresAt)-Date.now())/1000));
-  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel bibyt-active-trade"><div class="bibyt-ticket-top"><span class="eyebrow">PRACTICE TRADE</span><span class="bibyt-plan-status">ACTIVE</span></div><h2>${t.side==="buy"?"Buy":"Sell"} ${escapeHtml(t.asset)}</h2><div class="bibyt-countdown-wrap"><span>Time remaining</span><strong id="tradeCountdown">${remaining}s</strong></div><div class="bibyt-review-grid"><div><span>Practice amount</span><strong>${money(t.amount)} USDT</strong></div><div><span>Plan rate</span><strong>${t.rate}%</strong></div><div><span>Entry price</span><strong>${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</strong></div><div><span>Duration</span><strong>${t.durationSeconds}s</strong></div></div><p class="bibyt-plan-disclaimer">Practice trade using virtual USDT; your cash wallet is not used. Outcome: ${t.outcomeMode==="win"?"Force Win":t.outcomeMode==="lose"?"Force Lose":"Market-Based"}.</p></aside>`;
+  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel bibyt-active-trade"><div class="bibyt-ticket-top"><span class="eyebrow">CUSTOMER TRADE</span><span class="bibyt-plan-status">ACTIVE</span></div><h2>${t.side==="buy"?"Buy":"Sell"} ${escapeHtml(t.asset)}</h2><div class="bibyt-countdown-wrap"><span>Time remaining</span><strong id="tradeCountdown">${remaining}s</strong></div><div class="bibyt-review-grid"><div><span>Trade amount</span><strong>${money(t.amount)} USDT</strong></div><div><span>Plan rate</span><strong>${t.rate}%</strong></div><div><span>Entry price</span><strong>${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</strong></div><div><span>Duration</span><strong>${t.durationSeconds}s</strong></div></div><p class="bibyt-plan-disclaimer">Practice trade using virtual USDT; your cash wallet is not used. Outcome: ${t.outcomeMode==="win"?"Force Win":t.outcomeMode==="lose"?"Force Lose":"Market-Based"}.</p></aside>`;
  }
  if(state.tradeStage==="result"&&state.tradeResult){
   const r=state.tradeResult,won=String(r.type||"").endsWith("_win")||r.result==="win",lost=String(r.type||"").endsWith("_loss")||r.result==="loss";
@@ -192,7 +192,7 @@ function renderTradeOrderPanel(current,price){
   const side=String(r.side||r.direction||"").toLowerCase();
   const totalAfterTrade=amount+pnl;
   return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel bibyt-settlement-panel">
-   <div class="bibyt-ticket-top"><span class="eyebrow">PRACTICE RESULT</span><span class="bibyt-plan-status">${won||lost?"COMPLETED":"SETTLED"}</span></div>
+   <div class="bibyt-ticket-top"><span class="eyebrow">TRADE RESULT</span><span class="bibyt-plan-status">${won||lost?"COMPLETED":"SETTLED"}</span></div>
    <div class="bibyt-result-banner ${resultClass}">
     <span class="bibyt-result-kicker">${pnlLabel}</span>
     <strong>${pnl>0?"+":pnl<0?"−":""}${money(Math.abs(pnl))} <small>USDT</small></strong>
@@ -200,7 +200,7 @@ function renderTradeOrderPanel(current,price){
    </div>
    <div class="bibyt-settlement-summary">
     <div><span>Market</span><strong>${escapeHtml(r.market||((r.asset||"")+"/USDT"))}</strong></div>
-    <div><span>Practice amount</span><strong>${money(amount)} USDT</strong></div>
+    <div><span>Trade amount</span><strong>${money(amount)} USDT</strong></div>
     ${side?`<div><span>Direction</span><strong class="bibyt-settlement-direction ${side==="sell"?"sell":"buy"}">${escapeHtml(side.toUpperCase())}</strong></div>`:""}
     ${r.rate!=null?`<div><span>Plan rate</span><strong>${money(Number(r.rate),2)}%</strong></div>`:""}
     <div><span>Entry price</span><strong>${r.entryPrice==null?"—":money(r.entryPrice,priceDigits(Number(r.entryPrice)))} USDT</strong></div>
@@ -208,7 +208,7 @@ function renderTradeOrderPanel(current,price){
     <div><span>Outcome mode</span><strong>${r.outcomeMode==="win"?"Force Win":r.outcomeMode==="lose"?"Force Lose":"Market-Based"}</strong></div>
     <div class="bibyt-settlement-total"><span>Trade amount + result</span><strong>${money(Math.max(0,totalAfterTrade))} USDT</strong></div>
    </div>
-   <div class="bibyt-wallet-settlement"><span><i>✓</i> Practice balance after settlement</span><strong>${r.balanceAfter==null?"Updating…":money(r.balanceAfter)+" USDT"}</strong></div>
+   <div class="bibyt-wallet-settlement"><span><i>✓</i> Balance after settlement</span><strong>${r.balanceAfter==null?"Updating…":money(r.balanceAfter)+" USDT"}</strong></div>
    <button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade <span aria-hidden="true">→</span></button>
   </aside>`;
  }
@@ -220,7 +220,7 @@ function renderTradeOrderPanel(current,price){
   return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>${sideLabel} ${escapeHtml(base)}/USDT</strong></div><div class="trade-ticket-market"><span>Reference price</span><strong>${priceLabel}</strong></div><p class="trade-ticket-intro">Set your customer limit price and amount in the BIBYT order form.</p><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Back to Buy / Sell</button></aside>`;
  }
  if(state.tradeStage==="configure"){
-  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">BIBYT PRACTICE</span><span class="bibyt-plan-status">MARKET OPEN</span></div><h2>${sideLabel} ${escapeHtml(base)}</h2><p class="trade-ticket-intro">Practice with virtual USDT. No deposits or withdrawable funds are used. The matching duration plan is selected automatically.</p><div class="bibyt-ticket-market"><span>Market reference</span><strong>${priceLabel}</strong></div><div class="bibyt-ticket-market"><span>Virtual USDT practice balance</span><strong id="tradeAvailableUSDT">${state.tradeAvailableUSDT===null?"Loading":money(state.tradeAvailableUSDT)+" USDT"}</strong></div><label class="field-label" for="investmentAmount">Amount (USDT)</label><div class="bibyt-amount-wrap"><input id="investmentAmount" class="trade-input" type="number" min="100" step="0.01" value="${escapeHtml(String(state.investmentAmount||100))}" placeholder="Enter amount"><span>USDT</span></div><div class="bibyt-plan-grid">${tiers}</div><div class="bibyt-plan-summary"><div><span>Selected plan</span><strong id="investmentLevel">${tier?tier.label:"Enter at least 100 USDT"}</strong></div><div><span>Plan rate</span><strong id="investmentRate">${tier?tier.rate+"%":"—"}</strong></div><div><span>Duration</span><strong id="investmentExpiry">${tier?tier.seconds+" seconds":"—"}</strong></div><div><span>Estimated profit</span><strong id="investmentEstimate">${tier?money(amount*tier.rate/100)+" USDT":"—"}</strong></div></div><button type="button" class="button button-primary bibyt-plan-primary" data-plan-review ${tier?"":"disabled"}>Continue to confirm</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Back to markets</button></aside>`;
+  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">BIBYT TRADING</span><span class="bibyt-plan-status">MARKET OPEN</span></div><h2>${sideLabel} ${escapeHtml(base)}</h2><p class="trade-ticket-intro">Practice with virtual USDT. No deposits or withdrawable funds are used. The matching duration plan is selected automatically.</p><div class="bibyt-ticket-market"><span>Market reference</span><strong>${priceLabel}</strong></div><div class="bibyt-ticket-market"><span>Virtual USDT practice balance</span><strong id="tradeAvailableUSDT">${state.tradeAvailableUSDT===null?"Loading":money(state.tradeAvailableUSDT)+" USDT"}</strong></div><label class="field-label" for="investmentAmount">Amount (USDT)</label><div class="bibyt-amount-wrap"><input id="investmentAmount" class="trade-input" type="number" min="100" step="0.01" value="${escapeHtml(String(state.investmentAmount||100))}" placeholder="Enter amount"><span>USDT</span></div><div class="bibyt-plan-grid">${tiers}</div><div class="bibyt-plan-summary"><div><span>Selected plan</span><strong id="investmentLevel">${tier?tier.label:"Enter at least 100 USDT"}</strong></div><div><span>Plan rate</span><strong id="investmentRate">${tier?tier.rate+"%":"—"}</strong></div><div><span>Duration</span><strong id="investmentExpiry">${tier?tier.seconds+" seconds":"—"}</strong></div><div><span>Estimated profit</span><strong id="investmentEstimate">${tier?money(amount*tier.rate/100)+" USDT":"—"}</strong></div></div><button type="button" class="button button-primary bibyt-plan-primary" data-plan-review ${tier?"":"disabled"}>Continue to confirm</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Back to markets</button></aside>`;
  }
  return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>Trade ${escapeHtml(base)}/USDT</strong></div><p class="trade-ticket-intro">Choose Buy or Sell to open the amount selection.</p><div class="side-switch"><button type="button" data-side="buy" class="${side==="buy"?"active-buy":""}">Buy</button><button type="button" data-side="sell" class="${side==="sell"?"active-sell":""}">Sell</button></div><div class="trade-ticket-market"><span>Market price</span><strong>${priceLabel}</strong></div></aside>`;
 }
@@ -267,7 +267,7 @@ async function startQuickTrade() {
  try {
   const result=await quickTradeApi("/wallet/quick-trades",{method:"POST",body:JSON.stringify({asset:p.base,side:p.side,amount:p.amount})});
   state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.pendingTrade=null;state.tradeStage="active";render();updateTradeCountdown();
-  showToast("Practice trade started with virtual USDT. Your real wallet is unchanged.");
+  showToast("Trade started using your separate practice balance. Your cash wallet is unchanged.");
  } catch(error) { showToast(error.message||"The trade could not be started."); if(button){button.disabled=false;button.textContent="Confirm trade";} }
 }
 async function updateTradeCountdown(){
