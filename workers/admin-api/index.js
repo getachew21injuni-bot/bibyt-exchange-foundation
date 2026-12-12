@@ -1969,7 +1969,7 @@ async function handleAdmin(request, env, url, admin) {
       const id = asset + "_" + network.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
       const now = new Date().toISOString();
       await patchDocument(env, "depositAddresses", id, {
-        asset, network, address, enabled: body.enabled === true,
+        asset, network, address, enabled: body.enabled !== false,
         updatedAt: now, updatedBy: admin.uid
       });
       await createAudit(env, admin.uid, "deposit_address.updated", id, { asset, network, enabled: body.enabled !== false });
@@ -2280,7 +2280,7 @@ async function handleAdmin(request, env, url, admin) {
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
-        enabled: body.enabled !== false,
+        enabled: body.enabled === true,
         quickTradesEnabled: body.quickTradesEnabled === true,
         minOrderUsdt,
         maxOrderUsdt,
