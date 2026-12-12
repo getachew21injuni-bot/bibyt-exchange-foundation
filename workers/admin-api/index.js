@@ -625,6 +625,83 @@ async function settleDueQuickTrades(env) {
   }
   return { scanned: active.length, settled };
 }
+async function handleVirtualQuickTrade(request, env, url, claims) {
+  const ensureWallet = async () => {
+    let wallet = await getDocument(env, "simulationWallets", claims.sub);
+    if (!wallet) {
+      const now = new Date().toISOString();
+      try { await commitFirestoreWrites(env, [createFirestoreWrite("simulationWallets", claims.sub, {
+        uid:claims.sub, asset:"VIRTUAL_USDT", balance:10000, reserved:0, createdAt:now, updatedAt:now, accountType:"simulation_only"
+      })]); } catch (_) {}
+      wallet = await getDocument(env, "simulationWallets", claims.sub);
+    }
+    if (!wallet || wallet.accountType !== "simulation_only") { const error = new Error("Your practice balance is being initialized. Refresh and try again."); error.status = 409; throw error; }
+    return wallet;
+  };
+  const settleDue = async () => {
+    const active = await queryDocuments(env,"simulationActiveTrades","status","active",100);
+    for (const item of active) {
+      if (item.uid !== claims.sub || Date.parse(item.expiresAt || "") > Date.now()) continue;
+      try {
+        const trade = await getDocument(env,"simulationActiveTrades",item.id);
+        if (!trade || trade.status !== "active" || trade.uid !== claims.sub || Date.parse(trade.expiresAt || "") > Date.now()) continue;
+        const wallet = await getDocument(env,"simulationWallets",claims.sub);
+        if (!wallet || wallet.accountType !== "simulation_only") throw new Error("Practice wallet is unavailable.");
+        const amount=Number(trade.amount), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
+        if (!(amount>0) || reserved+1e-8<amount) throw new Error("Practice reservation does not match the virtual balance.");
+        const exit=await quickTradeQuote(trade.asset), entry=Number(trade.entryPrice);
+        if (!(entry>0&&exit>0)) throw new Error("A valid market quote is required.");
+        const movement=(exit-entry)/entry, favorable=trade.side==="buy"?movement>0:movement<0;
+        const mode=["market","win","lose"].includes(trade.outcomeMode)?trade.outcomeMode:"market";
+        const rawPnl=mode==="win"?amount*Number(trade.rate)/100:mode==="lose"?-amount:movement===0?0:amount*Number(trade.rate)/100*(favorable?1:-1);
+        const pnl=Math.round((rawPnl+Number.EPSILON)*100)/100;
+        const balanceAfter=Math.round((balance+pnl+Number.EPSILON)*100)/100;
+        const reservedAfter=Math.max(0,Math.round((reserved-amount+Number.EPSILON)*100)/100);
+        if(balanceAfter < -1e-8 || reservedAfter > balanceAfter+1e-8) throw new Error("Practice balance cannot cover this settlement.");
+        const completedAt=new Date().toISOString(), result=pnl>0?"win":pnl<0?"loss":"even", ledgerId="sim_quick_"+item.id;
+        const completed={status:"completed",result,exitPrice:exit,pnlUSDT:pnl,signedAmount:pnl,balanceAfter,outcomeMode:mode,completedAt,updatedAt:completedAt};
+        const ledger={uid:claims.sub,tradeId:item.id,type:"quick_trade_"+result,asset:"VIRTUAL_USDT",amount:Math.abs(pnl),signedAmount:pnl,pnlUSDT:pnl,
+          investmentAmount:amount,balanceAfter,status:"completed",market:trade.asset+"/USDT",side:trade.side,entryPrice:entry,exitPrice:exit,
+          rate:trade.rate,durationSeconds:trade.durationSeconds,outcomeMode:mode,simulationOnly:true,createdAt:completedAt,completedAt};
+        await commitFirestoreWrites(env,[
+          updateFirestoreWrite("simulationWallets",wallet.id,{balance:balanceAfter,reserved:reservedAfter,updatedAt:completedAt},wallet._updateTime),
+          updateFirestoreWrite("simulationActiveTrades",item.id,completed,trade._updateTime),
+          createFirestoreWrite("simulationTradeLedger",ledgerId,ledger)
+        ]);
+      } catch(error) { console.error("BIBYT simulation trade settlement failed",item.id,error?.message||error); }
+    }
+  };
+  if(request.method==="POST"){
+    const body=await readBody(request), asset=String(body.asset||"").toUpperCase(), side=String(body.side||"").toLowerCase();
+    const amount=Math.round((Number(body.amount)+Number.EPSILON)*100)/100, tier=QUICK_TRADE_TIERS.find(t=>amount>=t.min&&amount<t.max);
+    if(!QUICK_TRADE_ASSETS.has(asset)||!["buy","sell"].includes(side)||!Number.isFinite(amount)||!tier){const error=new Error("Choose a supported market, Buy or Sell, and an amount that matches a plan.");error.status=400;throw error;}
+    const [controls,userControls]=await Promise.all([getDocument(env,"platformSettings","tradeControls"),getDocument(env,"userTradeControls",claims.sub)]);
+    const allowed=Array.isArray(controls?.allowedAssets)?controls.allowedAssets:[...QUICK_TRADE_ASSETS];
+    if(!isTradingEnabledByAdmin({controls,userControls,quickTrade:true})||!allowed.includes(asset)){const error=new Error("Trading is currently unavailable for this account or market.");error.status=403;throw error;}
+    const minOrder=userControls?.minOrderUsdt??controls?.minOrderUsdt??1, maxOrder=userControls?.maxOrderUsdt??controls?.maxOrderUsdt??100000000;
+    if(amount<minOrder||amount>maxOrder){const error=new Error("Trade amount is outside the current account trading limits.");error.status=400;throw error;}
+    const wallet=await ensureWallet(), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
+    if(!Number.isFinite(balance)||balance-reserved+1e-8<amount){const error=new Error("Your available virtual USDT balance is not enough for this practice trade.");error.status=409;throw error;}
+    const globalMode=["market","win","lose"].includes(controls?.simulationOutcomeMode)?controls.simulationOutcomeMode:"market";
+    const userMode=["market","win","lose"].includes(userControls?.simulationOutcomeMode)?userControls.simulationOutcomeMode:"inherit";
+    const outcomeMode=userMode==="inherit"?globalMode:userMode, entryPrice=await quickTradeQuote(asset);
+    const id="simqt_"+crypto.randomUUID().replace(/-/g,""), now=new Date(), startedAt=now.toISOString(), expiresAt=new Date(now.getTime()+tier.seconds*1000).toISOString();
+    const updatedWallet={balance,reserved:Math.round((reserved+amount+Number.EPSILON)*100)/100,updatedAt:startedAt};
+    const trade={uid:claims.sub,asset,market:asset+"/USDT",side,amount,rate:tier.rate,planLabel:tier.label,durationSeconds:tier.seconds,
+      entryPrice,outcomeMode,status:"active",startedAt,expiresAt,createdAt:startedAt,updatedAt:startedAt,simulationOnly:true};
+    await commitFirestoreWrites(env,[updateFirestoreWrite("simulationWallets",wallet.id,updatedWallet,wallet._updateTime),createFirestoreWrite("simulationActiveTrades",id,trade)]);
+    return {success:true,trade:{id,...trade},availableUSDT:Math.round((balance-updatedWallet.reserved+Number.EPSILON)*100)/100,virtualBalance:true,outcomeMode};
+  }
+  if(request.method==="GET"){
+    await settleDue();
+    const wallet=await ensureWallet();
+    const [active,recent]=await Promise.all([queryDocuments(env,"simulationActiveTrades","uid",claims.sub,100),queryDocuments(env,"simulationTradeLedger","uid",claims.sub,100)]);
+    return {success:true,availableUSDT:Math.max(0,Number(wallet.balance||0)-Number(wallet.reserved||0)),virtualBalance:true,
+      activeTrades:active.filter(t=>t.status==="active").sort((a,b)=>String(a.expiresAt).localeCompare(String(b.expiresAt))),
+      recentTrades:recent.filter(t=>String(t.type||"").startsWith("quick_trade_")&&t.status==="completed").sort((a,b)=>String(b.completedAt||"").localeCompare(String(a.completedAt||""))).slice(0,30)};
+  }
+  const error=new Error("Practice trade endpoint not found.");error.status=404;throw error;
+}
 async function handleQuickTrade(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/quick-trades" && request.method === "POST") {
@@ -697,7 +774,7 @@ async function handleQuickTrade(request, env, url, claims) {
 }
 
 async function handleWalletUser(request, env, url, claims) {
-  if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleQuickTrade(request, env, url, claims);
+  if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleVirtualQuickTrade(request, env, url, claims);
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
     const body = await readBody(request);
@@ -2030,6 +2107,8 @@ async function handleAdmin(request, env, url, admin) {
       placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
       matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
       executionMode: "customer_orders",
+      simulationOutcomeMode: ["market","win","lose"].includes(stored?.simulationOutcomeMode) ? stored.simulationOutcomeMode : "market",
+      virtualStartingBalanceUsdt: 10000,
       updatedAt: stored?.updatedAt || null,
       updatedBy: stored?.updatedBy || null
     } };
@@ -2260,8 +2339,10 @@ async function handleAdmin(request, env, url, admin) {
       if (minOrderUsdt !== null && (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000)) throw new Error("Customer minimum order must be between 1 and 10,000,000 USDT.");
       if (maxOrderUsdt !== null && (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < 1 || maxOrderUsdt > 100000000)) throw new Error("Customer maximum order must be between 1 and 100,000,000 USDT.");
       if (minOrderUsdt !== null && maxOrderUsdt !== null && maxOrderUsdt < minOrderUsdt) throw new Error("Customer maximum order must be at least the minimum.");
+      const simulationOutcomeMode = body.simulationOutcomeMode == null || body.simulationOutcomeMode === "" ? "inherit" : String(body.simulationOutcomeMode);
+      if (!["inherit","market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Inherit global, Market-Based, Force Win or Force Lose.");
       const now = new Date().toISOString();
-      const record = { uid, tradingEnabled:body.tradingEnabled, minOrderUsdt, maxOrderUsdt, updatedAt:now, updatedBy:admin.uid };
+      const record = { uid, tradingEnabled:body.tradingEnabled, minOrderUsdt, maxOrderUsdt, simulationOutcomeMode, updatedAt:now, updatedBy:admin.uid };
       const existing = await getDocument(env, "userTradeControls", uid);
       if (existing) await patchDocument(env, "userTradeControls", uid, record);
       else await createDocument(env, "userTradeControls", record, uid);
@@ -2277,6 +2358,8 @@ async function handleAdmin(request, env, url, admin) {
       if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum order value must be between 1 and 10,000,000 USDT.");
       if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum order value must be at least the minimum and no more than 100,000,000 USDT.");
       if (!allowedAssets.length || allowedAssets.length > 100 || allowedAssets.some(asset => !/^[A-Z0-9]{2,15}$/.test(asset))) throw new Error("Enter between 1 and 100 valid asset symbols, separated by commas.");
+      const simulationOutcomeMode = String(body.simulationOutcomeMode || "market");
+      if (!["market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Market-Based, Force Win or Force Lose.");
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
@@ -2286,6 +2369,7 @@ async function handleAdmin(request, env, url, admin) {
         maxOrderUsdt,
         allowedAssets,
         executionMode: "customer_orders",
+        simulationOutcomeMode,
         updatedAt: now,
         updatedBy: admin.uid
       };
@@ -2294,7 +2378,7 @@ async function handleAdmin(request, env, url, admin) {
         : createFirestoreWrite("platformSettings", "tradeControls", controls);
       await commitFirestoreWrites(env, [write]);
       await createAudit(env, admin.uid, "trade_controls.updated", "tradeControls", {
-        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode
+        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode, simulationOutcomeMode
       });
       return { success: true, controls };
     }
