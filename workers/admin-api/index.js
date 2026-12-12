@@ -17,7 +17,8 @@ const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const ALLOWED_ORIGINS = new Set([
   "https://bibyt-exchange.web.app",
-  "https://bibyt-exchange.firebaseapp.com"
+  "https://bibyt-exchange.firebaseapp.com",
+  "https://admin.bibytpro.com"
 ]);
 const FIRESTORE_ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 const IDENTITY_ROOT = `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}`;

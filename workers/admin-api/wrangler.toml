@@ -3,6 +3,10 @@ main = "index.js"
 compatibility_date = "2026-11-25"
 workers_dev = true
 
+routes = [
+  { pattern = "api.bibytpro.com", custom_domain = true }
+]
+
 [vars]
 ENABLE_CUSTOMER_ORDER_PLACEMENT = "true"
 ENABLE_CUSTOMER_ORDER_MATCHING = "true"
