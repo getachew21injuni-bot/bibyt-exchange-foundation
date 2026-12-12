@@ -110,7 +110,7 @@ function tradeControlsMarkup(data = {}) {
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
       <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Simulation outcome mode<select name="simulationOutcomeMode">
+      <label>Practice trade outcome mode<select name="simulationOutcomeMode">
         <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
         <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
         <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
@@ -126,7 +126,7 @@ function tradeControlsMarkup(data = {}) {
       <h4>Registered user trade controls</h4>
       <label>Select registered user<select name="uid" required>${options}</select></label>
       <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
-      <label>Customer simulation outcome<select name="simulationOutcomeMode">
+      <label>Customer practice outcome<select name="simulationOutcomeMode">
         <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Inherit global</option>
         <option value="market" ${selected.simulationOutcomeMode === 'market' ? 'selected' : ''}>Market-Based</option>
         <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
@@ -139,7 +139,7 @@ function tradeControlsMarkup(data = {}) {
       <small>Leave either limit empty to inherit the global setting. Individual permissions are checked by the Worker on every new order and Quick Trade request.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Simulation-only outcome controls</strong><span>Force Win and Force Lose apply only to the separate virtual USDT practice wallet and simulation ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
+    <p class="admin-safe-note"><strong>Practice trade outcome controls</strong><span>Force Win and Force Lose apply only to the separate virtual USDT practice wallet and simulation ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -463,7 +463,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
         }else if(type==='text/plain'){
           const pre=document.createElement('pre');pre.textContent=await blob.text();pre.style.cssText='white-space:pre-wrap;overflow:auto;max-height:60vh;padding:14px;border-radius:10px;background:#101923;color:#e8eef5';host.append(pre);
         }else{
-          const note=document.createElement('p');note.textContent='Preview is not available for this file type. Use Download original to view it safely.';host.append(note);
+          const note=document.createElement('p');note.textContent='This file type cannot be displayed here. Download the original file.';host.append(note);
         }
       }catch(error){host.textContent=error.message||'Could not open attachment.';}return;
     }
