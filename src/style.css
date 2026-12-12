@@ -1807,3 +1807,21 @@ html,body{background:#0b0e11;color:#eaecef}
   .home-more>summary strong{font-size:20px}
   .home-more>summary small{font-size:13px}
 }
+
+
+/* Visitor account actions: keep both sign-in choices visible on phones. */
+@media(max-width:700px){
+  .top-actions{gap:6px;flex:0 0 auto}
+  .top-actions .button[data-action="login"],
+  .top-actions .button[data-action="signup"]{
+    display:inline-flex!important;align-items:center;justify-content:center;
+    min-height:34px;padding:8px 10px;font-size:10px;white-space:nowrap;
+  }
+  .top-actions .button[data-action="signup"]{padding-left:11px;padding-right:11px}
+}
+@media(max-width:390px){
+  .top-actions .button[data-action="login"]{display:inline-flex!important}
+  .top-actions .button[data-action="signup"]{display:inline-flex!important}
+  .top-actions .button[data-action="login"],
+  .top-actions .button[data-action="signup"]{padding:7px 8px;font-size:9px}
+}
