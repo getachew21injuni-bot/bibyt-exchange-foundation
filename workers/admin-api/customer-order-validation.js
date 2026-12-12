@@ -11,6 +11,18 @@ const ORDER_ID_PATTERN = /^[A-Za-z0-9_-]{16,80}$/;
 const MARKET_PATTERN = /^([A-Z0-9]{2,15})\/USDT$/;
 
 /**
+ * Missing global settings must never silently authorize customer trading.
+ * A missing per-user record inherits global permission; an existing record
+ * must explicitly opt the customer in.
+ */
+export function isTradingEnabledByAdmin({ controls, userControls = null, quickTrade = false } = {}) {
+  if (!controls || controls.enabled !== true) return false;
+  if (quickTrade && controls.quickTradesEnabled !== true) return false;
+  if (userControls && userControls.tradingEnabled !== true) return false;
+  return true;
+}
+
+/**
  * Pure validation for an authenticated customer's limit-order request.
  * It does not reserve funds, persist an order, or match orders.
  */
@@ -27,13 +39,8 @@ export function validateCustomerLimitOrderRequest({ uid, body, controls, userCon
   const match = market.match(MARKET_PATTERN);
   if (!match) throw new TypeError("Only BASE/USDT limit-order markets are supported.");
   const baseAsset = match[1];
-  if (!controls || controls.enabled !== true) {
+  if (!isTradingEnabledByAdmin({ controls, userControls })) {
     const error = new Error("Customer limit orders are currently paused by BIBYT administration.");
-    error.status = 403;
-    throw error;
-  }
-  if (userControls && userControls.tradingEnabled !== true) {
-    const error = new Error("Trading access for this account is paused by BIBYT administration.");
     error.status = 403;
     throw error;
   }
