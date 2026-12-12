@@ -1,4 +1,4 @@
-const API_BASE = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
+const API_BASE = 'https://api.bibytpro.com';
 const money = value => new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6}).format(Number(value)||0);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
