@@ -133,16 +133,30 @@ async function loadWalletAccount(root, getUser, getMarkets) {
         const isCredit = /admin[_ -]?credit|credit/.test(rawType);
         const isDeposit = /deposit/.test(rawType);
         const isWithdrawal = /withdraw/.test(rawType);
-        const displayType = isCredit ? 'Received' : isDeposit ? 'Deposit' : isWithdrawal ? 'Withdrawal' : item.type || 'Wallet';
-        const displayStatus = isCredit && item.displayStatus === 'completed' ? 'Received successfully' : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully' : isWithdrawal && item.displayStatus === 'completed' ? 'Successful' : String(item.displayStatus || 'completed').replace(/_/g, ' ');
+        const isQuickTrade = /^quick_trade_(win|loss|even)$/.test(rawType);
+        const tradeResult = isQuickTrade ? rawType.replace('quick_trade_', '').toUpperCase() : '';
+        const pnl = Number(item.signedAmount ?? item.pnlUSDT ?? 0);
+        const displayType = isQuickTrade ? 'Quick Trade · ' + tradeResult : isCredit ? 'Received' : isDeposit ? 'Deposit' : isWithdrawal ? 'Withdrawal' : item.type || 'Wallet';
+        const displayStatus = isQuickTrade
+          ? tradeResult === 'WIN' ? 'WON · +' + money(Math.abs(pnl)) + ' USDT' : tradeResult === 'LOSS' ? 'LOST · −' + money(Math.abs(pnl)) + ' USDT' : 'EVEN · 0.00 USDT'
+          : isCredit && item.displayStatus === 'completed' ? 'Received successfully' : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully' : isWithdrawal && item.displayStatus === 'completed' ? 'Successful' : String(item.displayStatus || 'completed').replace(/_/g, ' ');
         const details = [
+          ['Market', item.market || '—'],
+          ['Direction', item.side || '—'],
+          ['Investment amount', item.investmentAmount == null ? '—' : money(item.investmentAmount) + ' USDT'],
+          ['Entry price', item.entryPrice == null ? '—' : money(item.entryPrice, 8) + ' USDT'],
+          ['Exit price', item.exitPrice == null ? '—' : money(item.exitPrice, 8) + ' USDT'],
+          ['Trade result', isQuickTrade ? tradeResult + ' · ' + (pnl > 0 ? '+' : pnl < 0 ? '−' : '') + money(Math.abs(pnl)) + ' USDT' : '—'],
+          ['Wallet balance after settlement', item.balanceAfter == null ? '—' : money(item.balanceAfter) + ' USDT'],
           ['Network', item.network || '—'],
           ['Destination address', item.destinationAddress || '—'],
           ['Recipient', item.counterpartyEmail || item.recipientEmail || '—'],
           ['Status', isCredit && item.displayStatus === 'completed' ? 'Received successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : displayStatus]
         ];
         const detailMarkup = details.filter(([,value]) => value !== '—').map(([label,value]) => '<div><small>' + escapeHtml(label) + '</small><strong>' + escapeHtml(value) + '</strong></div>').join('');
-        return '<div class="wallet-history-row"><span>' + escapeHtml(displayType) + '</span><span>' + escapeHtml(item.asset || '—') + '</span><span>' + money(item.amount) + '</span><span><strong>' + escapeHtml(displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
+        const displayAsset = isQuickTrade ? item.market || 'USDT' : item.asset || '—';
+        const displayAmount = isQuickTrade ? (pnl > 0 ? '+' : pnl < 0 ? '−' : '') + money(Math.abs(pnl)) : money(item.amount);
+        return '<div class="wallet-history-row"><span>' + escapeHtml(displayType) + '</span><span>' + escapeHtml(displayAsset) + '</span><span>' + displayAmount + '</span><span><strong>' + escapeHtml(displayStatus) + '</strong><details class="wallet-status-details"><summary>View status</summary>' + detailMarkup + '</details></span><span>' + escapeHtml(date) + '</span></div>';
       }).join('') : '<div class="wallet-history-empty">Your transaction history will appear here.</div>';
     }
     if (notice) notice.textContent = 'Your wallet details are up to date.';

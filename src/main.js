@@ -88,10 +88,12 @@ function updateInvestmentPlan(){
  if(estimate)estimate.textContent=money(projected)+' USDT'
  if(total)total.textContent=money(amount+projected)+' USDT'
 }
-function canUseTradeControls(amount, asset) {
+function canUseTradeControls(amount, asset, quickTrade=true) {
  const controls=state.tradeControls;
- return Boolean(controls?.enabled===true && controls?.tradingAllowed!==false &&
+ return Boolean(controls?.enabled===true && controls?.tradingAllowed===true &&
+  (!quickTrade || controls?.quickTradesEnabled===true) &&
   Array.isArray(controls.allowedAssets) && controls.allowedAssets.includes(String(asset||'').toUpperCase()) &&
+  Number.isFinite(Number(amount)) &&
   Number(amount)>=Number(controls.minOrderUsdt) && Number(amount)<=Number(controls.maxOrderUsdt));
 }
 function updateLimitOrderEstimate() {
@@ -127,23 +129,33 @@ function updateLimitOrderEstimate() {
 }
 function applyTradeControls() {
  const amount=Number(document.querySelector('#orderAmount')?.value||state.amount);
- const allowed=canUseTradeControls(amount,state.selectedAsset);
+ const allowed=canUseTradeControls(amount,state.selectedAsset,true);
  const review=document.querySelector('[data-trade-review]');
  if(review)review.disabled=!allowed;
  const start=document.querySelector('[data-trade-start]');
- if(start)start.disabled=!state.tradeControls?.enabled;
+ if(start)start.disabled=!allowed;
  const note=document.querySelector('#tradeControlsNotice');
- if(note)note.textContent=state.tradeControls?.tradingAllowed===false
-  ? 'Your BIBYT trading workspace is ready. Choose an amount to continue.'
-  : !state.tradeControls?.enabled
-   ? 'Choose your amount and continue with your trade.'
-   : 'Choose your amount and confirm to start your timed trade.';
+ if(note)note.textContent=!state.tradeControls
+  ? 'Connecting to BIBYT trading controls…'
+  : state.tradeControls.tradingAllowed!==true
+   ? 'Trading is paused by BIBYT administration for this account.'
+   : state.tradeControls.quickTradesEnabled!==true
+    ? 'Quick Trade is currently paused by BIBYT administration.'
+    : !allowed
+     ? 'Choose an enabled market and an amount within your BIBYT trading limits.'
+     : 'Trading is enabled. Review your amount and confirm when ready.';
  const limitButton=document.querySelector('[data-submit-limit-order]');
- if(limitButton)limitButton.disabled=!state.user;
+ const limitAmount=Number(document.querySelector('#limitOrderUsdtAmount')?.value||0);
+ const limitAllowed=canUseTradeControls(limitAmount,state.selectedAsset,false);
+ if(limitButton)limitButton.disabled=!state.user||!limitAllowed;
  const limitNotice=document.querySelector('#limitOrderNotice');
- if(limitNotice)limitNotice.textContent=state.user
-  ? 'Buy and sell orders are open.'
-  : 'Sign in to place a limit order.';
+ if(limitNotice)limitNotice.textContent=!state.user
+  ? 'Sign in to place a limit order.'
+  : state.tradeControls?.tradingAllowed!==true
+   ? 'Customer orders are paused by BIBYT administration for this account.'
+   : !limitAllowed
+    ? 'Choose an enabled market and an order amount within your BIBYT limits.'
+    : 'Customer buy and sell orders are enabled.';
 }
 async function loadTradeControls() {
  if(!state.user||state.page!=='trade')return;
@@ -154,10 +166,11 @@ async function loadTradeControls() {
   const result=await response.json().catch(()=>({}));
   if(!response.ok||result.success!==true)throw new Error(result.error||'Trade controls unavailable');
   if(state.user!==user||state.page!=='trade')return;
-  state.tradeControls={enabled:true,tradingAllowed:true,executionMode:'customer_orders',...(result.controls||{}),enabled:true,tradingAllowed:true,executionMode:'customer_orders'};
+  const controls=result.controls||{};
+  state.tradeControls={...controls,enabled:controls.enabled===true,tradingAllowed:controls.tradingAllowed===true,quickTradesEnabled:controls.quickTradesEnabled===true,executionMode:'customer_orders'};
  }catch{
   if(state.user!==user||state.page!=='trade')return;
-  state.tradeControls={enabled:true,tradingAllowed:true,executionMode:'customer_orders',allowedAssets:['BTC','ETH','BNB','SOL','XRP','DOGE','PAXG','XAUT'],minOrderUsdt:100,maxOrderUsdt:100000};
+  state.tradeControls={enabled:false,tradingAllowed:false,quickTradesEnabled:false,allowedAssets:[],minOrderUsdt:0,maxOrderUsdt:0};
  }
  applyTradeControls();
 }
