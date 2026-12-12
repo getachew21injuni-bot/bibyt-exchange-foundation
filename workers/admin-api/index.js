@@ -2339,8 +2339,8 @@ async function handleAdmin(request, env, url, admin) {
     const userTradeControlMatch = path.match(/^\/admin\/trade-controls\/users\/([^/]+)$/);
     if (userTradeControlMatch) {
       const uid = decodeURIComponent(userTradeControlMatch[1]);
-      const authUser = (await listAuthUsers(env)).find(user => user.uid === uid && !user.disabled);
-      if (!authUser) { const e = new Error("Registered customer not found or disabled."); e.status = 404; throw e; }
+      const authUser = (await listAuthUsers(env)).find(user => user.uid === uid);
+      if (!authUser) { const e = new Error("Registered customer profile was not found."); e.status = 404; throw e; }
       if (typeof body.tradingEnabled !== "boolean") throw new Error("Choose whether this customer is allowed to trade.");
       const minOrderUsdt = body.minOrderUsdt === "" || body.minOrderUsdt == null ? null : Number(body.minOrderUsdt);
       const maxOrderUsdt = body.maxOrderUsdt === "" || body.maxOrderUsdt == null ? null : Number(body.maxOrderUsdt);
