@@ -653,7 +653,9 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
         if (!(entry>0&&exit>0)) throw new Error("A valid market quote is required.");
         const movement=(exit-entry)/entry, favorable=trade.side==="buy"?movement>0:movement<0;
         const mode=["market","win","lose"].includes(trade.outcomeMode)?trade.outcomeMode:"market";
-        const rawPnl=mode==="win"?amount*Number(trade.rate)/100:mode==="lose"?-amount:movement===0?0:amount*Number(trade.rate)/100*(favorable?1:-1);
+        const winPercent = Number.isFinite(Number(trade.winResultPercent)) ? Number(trade.winResultPercent) : Number(trade.rate);
+        const lossPercent = Number.isFinite(Number(trade.lossResultPercent)) ? Number(trade.lossResultPercent) : Number(trade.rate);
+        const rawPnl=mode==="win"?amount*winPercent/100:mode==="lose"?-amount*lossPercent/100:movement===0?0:amount*Number(trade.rate)/100*(favorable?1:-1);
         const pnl=Math.round((rawPnl+Number.EPSILON)*100)/100;
         const balanceAfter=Math.round((balance+pnl+Number.EPSILON)*100)/100;
         const reservedAfter=Math.max(0,Math.round((reserved-amount+Number.EPSILON)*100)/100);
@@ -684,11 +686,17 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
     if(!Number.isFinite(balance)||balance-reserved+1e-8<amount){const error=new Error("Your available virtual USDT balance is not enough for this practice trade.");error.status=409;throw error;}
     const globalMode=["market","win","lose"].includes(controls?.simulationOutcomeMode)?controls.simulationOutcomeMode:"market";
     const userMode=["market","win","lose"].includes(userControls?.simulationOutcomeMode)?userControls.simulationOutcomeMode:"inherit";
-    const outcomeMode=userMode==="inherit"?globalMode:userMode, entryPrice=await quickTradeQuote(asset);
+    // Global forced outcomes take priority. Customer assignments are used only in global Market-Based mode.
+    const outcomeMode=globalMode!=="market"?globalMode:(userMode==="inherit"?"market":userMode);
+    const winResultPercent=globalMode==="market" && userControls?.winResultPercent != null
+      ? Number(userControls.winResultPercent) : Number(controls?.winResultPercent ?? 10);
+    const lossResultPercent=globalMode==="market" && userControls?.lossResultPercent != null
+      ? Number(userControls.lossResultPercent) : Number(controls?.lossResultPercent ?? 10);
+    const entryPrice=await quickTradeQuote(asset);
     const id="simqt_"+crypto.randomUUID().replace(/-/g,""), now=new Date(), startedAt=now.toISOString(), expiresAt=new Date(now.getTime()+tier.seconds*1000).toISOString();
     const updatedWallet={balance,reserved:Math.round((reserved+amount+Number.EPSILON)*100)/100,updatedAt:startedAt};
     const trade={uid:claims.sub,asset,market:asset+"/USDT",side,amount,rate:tier.rate,planLabel:tier.label,durationSeconds:tier.seconds,
-      entryPrice,outcomeMode,status:"active",startedAt,expiresAt,createdAt:startedAt,updatedAt:startedAt,simulationOnly:true};
+      entryPrice,outcomeMode,winResultPercent,lossResultPercent,status:"active",startedAt,expiresAt,createdAt:startedAt,updatedAt:startedAt,simulationOnly:true};
     await commitFirestoreWrites(env,[updateFirestoreWrite("simulationWallets",wallet.id,updatedWallet,wallet._updateTime),createFirestoreWrite("simulationActiveTrades",id,trade)]);
     return {success:true,trade:{id,...trade},availableUSDT:Math.round((balance-updatedWallet.reserved+Number.EPSILON)*100)/100,virtualBalance:true,outcomeMode};
   }
@@ -2091,8 +2099,8 @@ async function handleAdmin(request, env, url, admin) {
       listAuthUsers(env),
       listDocuments(env, "userTradeControls", 1000)
     ]);
-    const users = authUsers.filter(user => !user.disabled).map(user => ({
-      uid:user.uid, email:user.email, displayName:user.displayName
+    const users = authUsers.map(user => ({
+      uid:user.uid, email:user.email, displayName:user.displayName, disabled:user.disabled === true
     }));
     const enrichedControls = userControls.map(control => {
       const user = authUsers.find(item => item.uid === control.uid) || {};
@@ -2108,6 +2116,8 @@ async function handleAdmin(request, env, url, admin) {
       matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
       executionMode: "customer_orders",
       simulationOutcomeMode: ["market","win","lose"].includes(stored?.simulationOutcomeMode) ? stored.simulationOutcomeMode : "market",
+      winResultPercent: Number.isFinite(Number(stored?.winResultPercent)) ? Math.max(0,Math.min(100,Number(stored.winResultPercent))) : 10,
+      lossResultPercent: Number.isFinite(Number(stored?.lossResultPercent)) ? Math.max(0,Math.min(100,Number(stored.lossResultPercent))) : 10,
       virtualStartingBalanceUsdt: 10000,
       updatedAt: stored?.updatedAt || null,
       updatedBy: stored?.updatedBy || null
@@ -2331,8 +2341,8 @@ async function handleAdmin(request, env, url, admin) {
     const userTradeControlMatch = path.match(/^\/admin\/trade-controls\/users\/([^/]+)$/);
     if (userTradeControlMatch) {
       const uid = decodeURIComponent(userTradeControlMatch[1]);
-      const authUser = (await listAuthUsers(env)).find(user => user.uid === uid && !user.disabled);
-      if (!authUser) { const e = new Error("Registered customer not found or disabled."); e.status = 404; throw e; }
+      const authUser = (await listAuthUsers(env)).find(user => user.uid === uid);
+      if (!authUser) { const e = new Error("Registered customer profile was not found."); e.status = 404; throw e; }
       if (typeof body.tradingEnabled !== "boolean") throw new Error("Choose whether this customer is allowed to trade.");
       const minOrderUsdt = body.minOrderUsdt === "" || body.minOrderUsdt == null ? null : Number(body.minOrderUsdt);
       const maxOrderUsdt = body.maxOrderUsdt === "" || body.maxOrderUsdt == null ? null : Number(body.maxOrderUsdt);
@@ -2340,9 +2350,13 @@ async function handleAdmin(request, env, url, admin) {
       if (maxOrderUsdt !== null && (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < 1 || maxOrderUsdt > 100000000)) throw new Error("Customer maximum order must be between 1 and 100,000,000 USDT.");
       if (minOrderUsdt !== null && maxOrderUsdt !== null && maxOrderUsdt < minOrderUsdt) throw new Error("Customer maximum order must be at least the minimum.");
       const simulationOutcomeMode = body.simulationOutcomeMode == null || body.simulationOutcomeMode === "" ? "inherit" : String(body.simulationOutcomeMode);
-      if (!["inherit","market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Inherit global, Market-Based, Force Win or Force Lose.");
+      if (!["inherit","market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Use global setting, Market-Based, Set Win Outcome or Set Loss Outcome.");
+      const winResultPercent = body.winResultPercent == null || body.winResultPercent === "" ? null : Number(body.winResultPercent);
+      const lossResultPercent = body.lossResultPercent == null || body.lossResultPercent === "" ? null : Number(body.lossResultPercent);
+      if (winResultPercent !== null && (!Number.isFinite(winResultPercent) || winResultPercent < 0 || winResultPercent > 100)) throw new Error("Customer win result must be between 0 and 100 percent.");
+      if (lossResultPercent !== null && (!Number.isFinite(lossResultPercent) || lossResultPercent < 0 || lossResultPercent > 100)) throw new Error("Customer loss result must be between 0 and 100 percent.");
       const now = new Date().toISOString();
-      const record = { uid, tradingEnabled:body.tradingEnabled, minOrderUsdt, maxOrderUsdt, simulationOutcomeMode, updatedAt:now, updatedBy:admin.uid };
+      const record = { uid, tradingEnabled:body.tradingEnabled, minOrderUsdt, maxOrderUsdt, simulationOutcomeMode, winResultPercent, lossResultPercent, updatedAt:now, updatedBy:admin.uid };
       const existing = await getDocument(env, "userTradeControls", uid);
       if (existing) await patchDocument(env, "userTradeControls", uid, record);
       else await createDocument(env, "userTradeControls", record, uid);
@@ -2359,7 +2373,11 @@ async function handleAdmin(request, env, url, admin) {
       if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum order value must be at least the minimum and no more than 100,000,000 USDT.");
       if (!allowedAssets.length || allowedAssets.length > 100 || allowedAssets.some(asset => !/^[A-Z0-9]{2,15}$/.test(asset))) throw new Error("Enter between 1 and 100 valid asset symbols, separated by commas.");
       const simulationOutcomeMode = String(body.simulationOutcomeMode || "market");
-      if (!["market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Market-Based, Force Win or Force Lose.");
+      if (!["market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Market-Based, Set Win Outcome or Set Loss Outcome.");
+      const winResultPercent = Number(body.winResultPercent ?? 10);
+      const lossResultPercent = Number(body.lossResultPercent ?? 10);
+      if (!Number.isFinite(winResultPercent) || winResultPercent < 0 || winResultPercent > 100) throw new Error("Win result must be between 0 and 100 percent.");
+      if (!Number.isFinite(lossResultPercent) || lossResultPercent < 0 || lossResultPercent > 100) throw new Error("Loss result must be between 0 and 100 percent.");
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
@@ -2370,6 +2388,8 @@ async function handleAdmin(request, env, url, admin) {
         allowedAssets,
         executionMode: "customer_orders",
         simulationOutcomeMode,
+        winResultPercent,
+        lossResultPercent,
         updatedAt: now,
         updatedBy: admin.uid
       };
@@ -2378,7 +2398,7 @@ async function handleAdmin(request, env, url, admin) {
         : createFirestoreWrite("platformSettings", "tradeControls", controls);
       await commitFirestoreWrites(env, [write]);
       await createAudit(env, admin.uid, "trade_controls.updated", "tradeControls", {
-        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode, simulationOutcomeMode
+        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode, simulationOutcomeMode, winResultPercent, lossResultPercent
       });
       return { success: true, controls };
     }
