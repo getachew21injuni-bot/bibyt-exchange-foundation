@@ -110,11 +110,11 @@ function tradeControlsMarkup(data = {}) {
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
       <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Quick Trade outcome controls<select name="simulationOutcomeMode">
+      <label>Practice Quick Trade outcome controls<select name="simulationOutcomeMode">
         <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
         <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
         <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
-      </select><small>Applies only to the separate Quick Trade practice balance. New practice accounts start with 10,000 practice USDT.</small></label>
+      </select><small>Applies only to the separate practice balance. It never changes customer wallet funds or customer order settlement.</small></label>
       <div class="admin-trade-limit-grid">
         <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
@@ -126,7 +126,7 @@ function tradeControlsMarkup(data = {}) {
       <h4>Registered user trade controls</h4>
       <label>Select registered user<select name="uid" required>${options}</select></label>
       <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
-      <label>Customer Quick Trade outcome<select name="simulationOutcomeMode">
+      <label>User practice trade outcome<select name="simulationOutcomeMode">
         <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Inherit global</option>
         <option value="market" ${selected.simulationOutcomeMode === 'market' ? 'selected' : ''}>Market-Based</option>
         <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
@@ -136,7 +136,7 @@ function tradeControlsMarkup(data = {}) {
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
       </div>
-      <small>Leave either limit empty to inherit the global setting. Individual permissions are checked by the Worker on every new order and Quick Trade request.</small>
+      <small>Leave either limit empty to inherit the global setting. Trading permissions are checked by the Worker for every customer order and practice trade request.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
     <p class="admin-safe-note"><strong>Quick Trade outcome controls</strong><span>Force Win and Force Lose apply only to the separate practice balance and ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
