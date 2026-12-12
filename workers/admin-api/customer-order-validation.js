@@ -11,6 +11,18 @@ const ORDER_ID_PATTERN = /^[A-Za-z0-9_-]{16,80}$/;
 const MARKET_PATTERN = /^([A-Z0-9]{2,15})\/USDT$/;
 
 /**
+ * Missing global settings must never silently authorize customer trading.
+ * A missing per-user record inherits global permission; an existing record
+ * must explicitly opt the customer in.
+ */
+export function isTradingEnabledByAdmin({ controls, userControls = null, quickTrade = false } = {}) {
+  if (!controls || controls.enabled !== true) return false;
+  if (quickTrade && controls.quickTradesEnabled !== true) return false;
+  if (userControls && userControls.tradingEnabled !== true) return false;
+  return true;
+}
+
+/**
  * Pure validation for an authenticated customer's limit-order request.
  * It does not reserve funds, persist an order, or match orders.
  */

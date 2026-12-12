@@ -108,8 +108,8 @@ function tradeControlsMarkup(data = {}) {
     </div>
     <form data-trade-controls>
       <h4>Global trading controls</h4>
-      <label><input type="checkbox" name="enabled" ${controls.enabled !== false ? 'checked' : ''}> Trading enabled for eligible accounts</label>
-      <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled !== false ? 'checked' : ''}> Quick Trade enabled</label>
+      <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
+      <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
       <div class="admin-trade-limit-grid">
         <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>

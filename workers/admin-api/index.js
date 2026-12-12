@@ -1,7 +1,7 @@
 import { buildCustomerPresenceUpdate, buildAdminPresenceUpdate } from "./support-presence.js";
 import { handleGmailAdmin, handleGmailCallback, sendGmailMessage } from "./gmail-oauth.js";
 import { getBinanceConversionPrice } from "./conversion-pricing.js";
-import { validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
+import { isTradingEnabledByAdmin, validateCustomerLimitOrderRequest } from "./customer-order-validation.js";
 import { planCustomerOrderReservation } from "./customer-order-reservation.js";
 import { planCustomerOrderCancellation } from "./customer-order-cancellation.js";
 import { matchLimitOrder, assetDecimals } from "./internal-matching-engine.js";
@@ -641,7 +641,7 @@ async function handleQuickTrade(request, env, url, claims) {
       getDocument(env, "userTradeControls", claims.sub)
     ]);
     const allowed = Array.isArray(controls?.allowedAssets) ? controls.allowedAssets : [...QUICK_TRADE_ASSETS];
-    if (controls?.enabled === false || controls?.quickTradesEnabled === false || userControls?.tradingEnabled === false || !allowed.includes(asset)) {
+    if (!isTradingEnabledByAdmin({ controls, userControls, quickTrade: true }) || !allowed.includes(asset)) {
       const error = new Error("Trading is currently unavailable for this account or market."); error.status = 403; throw error;
     }
     const minOrder = userControls?.minOrderUsdt ?? controls?.minOrderUsdt ?? 1;
@@ -707,7 +707,7 @@ async function handleWalletUser(request, env, url, claims) {
     ]);
     const controls = {
       ...(storedControls || {}),
-      enabled: storedControls?.enabled !== false,
+      enabled: storedControls?.enabled === true,
       minOrderUsdt: storedControls?.minOrderUsdt ?? 100,
       maxOrderUsdt: storedControls?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(storedControls?.allowedAssets)
@@ -946,7 +946,7 @@ async function handleWalletUser(request, env, url, claims) {
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
     ]);
-    const tradingAllowed = stored?.enabled !== false && userControls?.tradingEnabled !== false;
+    const tradingAllowed = isTradingEnabledByAdmin({ controls: stored, userControls });
     return { success: true, controls: {
       tradingAllowed,
       enabled: tradingAllowed,
@@ -954,7 +954,7 @@ async function handleWalletUser(request, env, url, claims) {
       maxOrderUsdt: userControls?.maxOrderUsdt ?? stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
       executionMode: "customer_orders",
-      quickTradesEnabled: stored?.quickTradesEnabled !== false,
+      quickTradesEnabled: stored?.quickTradesEnabled === true,
       updatedAt: stored?.updatedAt || null
     } };
   }
@@ -2022,8 +2022,8 @@ async function handleAdmin(request, env, url, admin) {
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
     return { success: true, users, userControls: enrichedControls, controls: {
-      enabled: stored?.enabled !== false,
-      quickTradesEnabled: stored?.quickTradesEnabled !== false,
+      enabled: stored?.enabled === true,
+      quickTradesEnabled: stored?.quickTradesEnabled === true,
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
@@ -2280,8 +2280,8 @@ async function handleAdmin(request, env, url, admin) {
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
-        enabled: body.enabled !== false,
-        quickTradesEnabled: body.quickTradesEnabled !== false,
+        enabled: body.enabled === true,
+        quickTradesEnabled: body.quickTradesEnabled === true,
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
