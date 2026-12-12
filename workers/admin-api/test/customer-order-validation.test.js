@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateCustomerLimitOrderRequest } from "../customer-order-validation.js";
+import { isTradingEnabledByAdmin, validateCustomerLimitOrderRequest } from "../customer-order-validation.js";
 
 const controls = { enabled:true, allowedAssets:["BTC","ETH"], minOrderUsdt:10, maxOrderUsdt:100000 };
 const request = (overrides={}) => ({
@@ -60,4 +60,22 @@ test("accepts nine-decimal SOL quantity when SOL is enabled", () => {
   });
   assert.equal(result.originalQuantity,"0.123456789");
   assert.equal(result.quoteAmount,"12.345679");
+});
+
+test("trading permissions fail closed when global admin controls are missing",()=>{
+  assert.equal(isTradingEnabledByAdmin({controls:null}),false);
+  assert.equal(isTradingEnabledByAdmin({controls:{}}),false);
+});
+
+test("Quick Trade requires both explicit global admin switches",()=>{
+  assert.equal(isTradingEnabledByAdmin({controls:{enabled:true,quickTradesEnabled:false},quickTrade:true}),false);
+  assert.equal(isTradingEnabledByAdmin({controls:{enabled:false,quickTradesEnabled:true},quickTrade:true}),false);
+  assert.equal(isTradingEnabledByAdmin({controls:{enabled:true,quickTradesEnabled:true},quickTrade:true}),true);
+});
+
+test("an existing per-user control must explicitly allow trading",()=>{
+  const enabled={enabled:true,quickTradesEnabled:true};
+  assert.equal(isTradingEnabledByAdmin({controls:enabled,userControls:{tradingEnabled:false}}),false);
+  assert.equal(isTradingEnabledByAdmin({controls:enabled,userControls:{tradingEnabled:true}}),true);
+  assert.equal(isTradingEnabledByAdmin({controls:enabled}),true);
 });
