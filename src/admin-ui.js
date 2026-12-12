@@ -90,23 +90,45 @@ function assetsMarkup(items = []) {
 function tradeControlsMarkup(data = {}) {
   const controls = data.controls || {};
   const assets = Array.isArray(controls.allowedAssets) ? controls.allowedAssets.join(', ') : 'BTC, ETH, BNB, SOL, XRP, DOGE, PAXG, XAUT';
+  const users = Array.isArray(data.users) ? data.users : [];
+  const saved = new Map((data.userControls || []).map(item => [item.uid, item]));
+  const selectedUid = users[0]?.uid || '';
+  const selected = saved.get(selectedUid) || {};
+  const options = users.map(user => {
+    const item = saved.get(user.uid) || {};
+    const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
+    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
+  }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT ORDER ENGINE</span><h3>Customer order markets</h3><p>Customer buy and sell orders are always open.</p></div><span class="admin-trade-mode is-ready">CUSTOMER ORDERS OPEN</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
     <div class="admin-trade-status-grid">
-      <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="is-ready">Always enabled</strong></div>
-      <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="is-ready">Always enabled</strong></div>
+      <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
+      <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
       <div class="admin-trade-status-item"><span>Execution venue</span><strong class="is-ready">BIBYT customer book</strong></div>
     </div>
     <form data-trade-controls>
-      <h4>Order limits and supported markets</h4>
+      <h4>Global trading controls</h4>
+      <label><input type="checkbox" name="enabled" ${controls.enabled !== false ? 'checked' : ''}> Trading enabled for eligible accounts</label>
+      <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled !== false ? 'checked' : ''}> Quick Trade enabled</label>
       <div class="admin-trade-limit-grid">
-        <label>Minimum order value (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
-        <label>Maximum order value (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
+        <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
+        <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
       </div>
       <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required><small>Separate symbols with commas, for example BTC, ETH, SOL, PAXG.</small></label>
-      <button class="admin-action-button" type="submit">Save order limits and markets</button>
+      <button class="admin-action-button" type="submit">Save global trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Order handling</strong><span>Customers place buy and sell limit orders directly. The BIBYT server reserves available funds and matches orders with other customers.</span></p>
+    <form data-user-trade-control>
+      <h4>Registered user trade controls</h4>
+      <label>Select registered user<select name="uid" required>${options}</select></label>
+      <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
+      <div class="admin-trade-limit-grid">
+        <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
+        <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
+      </div>
+      <small>Leave either limit empty to inherit the global setting. Individual permissions are checked by the Worker on every new order and Quick Trade request.</small>
+      <button class="admin-action-button" type="submit">Save user trade controls</button>
+    </form>
+    <p class="admin-safe-note"><strong>Settlement integrity</strong><span>Quick Trade results use the recorded entry and expiry market prices. Customer limit orders execute only against eligible resting customer orders. Admin settings cannot force real customer profits or losses.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -543,8 +565,14 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   panel?.addEventListener('change', event => {
     const select = event.target.closest('[data-user-trade-control] select[name="uid"]');
     if (!select) return;
-    const checkbox = select.closest('[data-user-trade-control]')?.querySelector('input[name="tradingEnabled"]');
-    if (checkbox) checkbox.checked = select.selectedOptions[0]?.dataset.tradingEnabled !== 'false';
+    const option = select.selectedOptions[0];
+    const form = select.closest('[data-user-trade-control]');
+    const checkbox = form?.querySelector('input[name="tradingEnabled"]');
+    const min = form?.querySelector('input[name="minOrderUsdt"]');
+    const max = form?.querySelector('input[name="maxOrderUsdt"]');
+    if (checkbox) checkbox.checked = option?.dataset.enabled !== 'false';
+    if (min) min.value = option?.dataset.min || '';
+    if (max) max.value = option?.dataset.max || '';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
@@ -554,7 +582,9 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const uid = String(data.get('uid') || '').trim();
     if (!uid) return;
     const payload = {
-      tradingEnabled: data.get('tradingEnabled') === 'on'
+      tradingEnabled: data.get('tradingEnabled') === 'on',
+      minOrderUsdt: String(data.get('minOrderUsdt') || '').trim() || null,
+      maxOrderUsdt: String(data.get('maxOrderUsdt') || '').trim() || null
     };
     if (!window.confirm('Save this BIBYT customer trading permission?')) return;
     const button = form.querySelector('button[type="submit"]');
@@ -580,7 +610,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     event.preventDefault();
     const data = new FormData(form);
     const payload = {
-      enabled: true,
+      enabled: data.get('enabled') === 'on',
+      quickTradesEnabled: data.get('quickTradesEnabled') === 'on',
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
