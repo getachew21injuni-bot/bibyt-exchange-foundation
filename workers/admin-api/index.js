@@ -684,7 +684,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
     const minOrder=userControls?.minOrderUsdt??controls?.minOrderUsdt??1, maxOrder=userControls?.maxOrderUsdt??controls?.maxOrderUsdt??100000000;
     if(amount<minOrder||amount>maxOrder){const error=new Error("Trade amount is outside the current account trading limits.");error.status=400;throw error;}
     const wallet=await ensureWallet(), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
-    if(!Number.isFinite(balance)||balance-reserved+1e-8<amount){const error=new Error("Your available practice balance is not enough for this trade.");error.status=409;throw error;}
+    if(!Number.isFinite(balance)||balance-reserved+1e-8<amount){const error=new Error("Your available balance is not enough for this trade.");error.status=409;throw error;}
     const globalMode=["market","win","lose"].includes(controls?.simulationOutcomeMode)?controls.simulationOutcomeMode:"market";
     const userMode=["market","win","lose"].includes(userControls?.simulationOutcomeMode)?userControls.simulationOutcomeMode:"inherit";
     const outcomeMode=userMode==="inherit"?globalMode:userMode, entryPrice=await quickTradeQuote(asset);
