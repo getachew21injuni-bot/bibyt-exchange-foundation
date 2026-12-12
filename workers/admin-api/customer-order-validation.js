@@ -54,8 +54,8 @@ export function validateCustomerLimitOrderRequest({ uid, body, controls, userCon
   const quoteUnits = quoteUnitsForFill(priceUnits, quantityUnits, baseDecimals);
   if (quoteUnits <= 0n) throw new RangeError("Order value is below the supported precision.");
   const notional = Number(quoteUnits) / (10 ** QUOTE_ASSET_DECIMALS);
-  const min = Number(controls.minOrderUsdt ?? 0);
-  const max = Number(controls.maxOrderUsdt ?? Number.MAX_SAFE_INTEGER);
+  const min = Number(userControls?.minOrderUsdt ?? controls.minOrderUsdt ?? 0);
+  const max = Number(userControls?.maxOrderUsdt ?? controls.maxOrderUsdt ?? Number.MAX_SAFE_INTEGER);
   if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max < min ||
       notional < min || notional > max) {
     const error = new Error("Order value is outside the current BIBYT trading limits.");

@@ -636,10 +636,18 @@ async function handleQuickTrade(request, env, url, claims) {
     if (!QUICK_TRADE_ASSETS.has(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount) || !tier) {
       const error = new Error("Choose a supported market, Buy or Sell, and an amount that matches a plan."); error.status = 400; throw error;
     }
-    const controls = await getDocument(env, "platformSettings", "tradeControls");
+    const [controls, userControls] = await Promise.all([
+      getDocument(env, "platformSettings", "tradeControls"),
+      getDocument(env, "userTradeControls", claims.sub)
+    ]);
     const allowed = Array.isArray(controls?.allowedAssets) ? controls.allowedAssets : [...QUICK_TRADE_ASSETS];
-    if (controls?.quickTradesEnabled === false || !allowed.includes(asset)) {
-      const error = new Error("This market is not currently available."); error.status = 403; throw error;
+    if (controls?.enabled === false || controls?.quickTradesEnabled === false || userControls?.tradingEnabled === false || !allowed.includes(asset)) {
+      const error = new Error("Trading is currently unavailable for this account or market."); error.status = 403; throw error;
+    }
+    const minOrder = userControls?.minOrderUsdt ?? controls?.minOrderUsdt ?? 1;
+    const maxOrder = userControls?.maxOrderUsdt ?? controls?.maxOrderUsdt ?? 100000000;
+    if (amount < minOrder || amount > maxOrder) {
+      const error = new Error("Trade amount is outside the current account trading limits."); error.status = 400; throw error;
     }
     const wallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
       .filter(w => String(w.asset || w.coin || "").toUpperCase() === "USDT");
@@ -697,18 +705,15 @@ async function handleWalletUser(request, env, url, claims) {
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
     ]);
-    // Customer order placement is always open to active customer accounts.
-    // Saved admin settings may define limits and supported markets, but cannot
-    // require an administrator to enable trading or approve individual orders.
     const controls = {
       ...(storedControls || {}),
-      enabled: true,
+      enabled: storedControls?.enabled !== false,
       minOrderUsdt: storedControls?.minOrderUsdt ?? 100,
       maxOrderUsdt: storedControls?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(storedControls?.allowedAssets)
         ? storedControls.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]
     };
-    const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls, userControls: null });
+    const order = validateCustomerLimitOrderRequest({ uid: claims.sub, body, controls, userControls });
     const orderDocId = "ord_" + order.id;
     const prior = await getDocument(env, "orders", orderDocId);
     const matchesRequest = record => Boolean(record &&
@@ -941,13 +946,15 @@ async function handleWalletUser(request, env, url, claims) {
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
     ]);
+    const tradingAllowed = stored?.enabled !== false && userControls?.tradingEnabled !== false;
     return { success: true, controls: {
-      tradingAllowed: true,
-      enabled: true,
-      minOrderUsdt: stored?.minOrderUsdt ?? 100,
-      maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
+      tradingAllowed,
+      enabled: tradingAllowed,
+      minOrderUsdt: userControls?.minOrderUsdt ?? stored?.minOrderUsdt ?? 100,
+      maxOrderUsdt: userControls?.maxOrderUsdt ?? stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
       executionMode: "customer_orders",
+      quickTradesEnabled: stored?.quickTradesEnabled !== false,
       updatedAt: stored?.updatedAt || null
     } };
   }
@@ -2015,7 +2022,8 @@ async function handleAdmin(request, env, url, admin) {
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
     return { success: true, users, userControls: enrichedControls, controls: {
-      enabled: true,
+      enabled: stored?.enabled !== false,
+      quickTradesEnabled: stored?.quickTradesEnabled !== false,
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
@@ -2247,14 +2255,17 @@ async function handleAdmin(request, env, url, admin) {
       const authUser = (await listAuthUsers(env)).find(user => user.uid === uid && !user.disabled);
       if (!authUser) { const e = new Error("Registered customer not found or disabled."); e.status = 404; throw e; }
       if (typeof body.tradingEnabled !== "boolean") throw new Error("Choose whether this customer is allowed to trade.");
+      const minOrderUsdt = body.minOrderUsdt === "" || body.minOrderUsdt == null ? null : Number(body.minOrderUsdt);
+      const maxOrderUsdt = body.maxOrderUsdt === "" || body.maxOrderUsdt == null ? null : Number(body.maxOrderUsdt);
+      if (minOrderUsdt !== null && (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000)) throw new Error("Customer minimum order must be between 1 and 10,000,000 USDT.");
+      if (maxOrderUsdt !== null && (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < 1 || maxOrderUsdt > 100000000)) throw new Error("Customer maximum order must be between 1 and 100,000,000 USDT.");
+      if (minOrderUsdt !== null && maxOrderUsdt !== null && maxOrderUsdt < minOrderUsdt) throw new Error("Customer maximum order must be at least the minimum.");
       const now = new Date().toISOString();
-      const record = { uid, tradingEnabled:body.tradingEnabled, updatedAt:now, updatedBy:admin.uid };
+      const record = { uid, tradingEnabled:body.tradingEnabled, minOrderUsdt, maxOrderUsdt, updatedAt:now, updatedBy:admin.uid };
       const existing = await getDocument(env, "userTradeControls", uid);
       if (existing) await patchDocument(env, "userTradeControls", uid, record);
       else await createDocument(env, "userTradeControls", record, uid);
-      await createAudit(env, admin.uid, "user_trade_controls.updated", uid, {
-        tradingEnabled:body.tradingEnabled
-      });
+      await createAudit(env, admin.uid, "user_trade_controls.updated", uid, record);
       return { success:true, control:record };
     }
     if (path === "/admin/trade-controls") {
@@ -2269,7 +2280,8 @@ async function handleAdmin(request, env, url, admin) {
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
-        enabled: true,
+        enabled: body.enabled !== false,
+        quickTradesEnabled: body.quickTradesEnabled !== false,
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
@@ -2282,7 +2294,7 @@ async function handleAdmin(request, env, url, admin) {
         : createFirestoreWrite("platformSettings", "tradeControls", controls);
       await commitFirestoreWrites(env, [write]);
       await createAudit(env, admin.uid, "trade_controls.updated", "tradeControls", {
-        enabled: controls.enabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode
+        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode
       });
       return { success: true, controls };
     }
