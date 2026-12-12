@@ -39,8 +39,13 @@ export function validateCustomerLimitOrderRequest({ uid, body, controls, userCon
   const match = market.match(MARKET_PATTERN);
   if (!match) throw new TypeError("Only BASE/USDT limit-order markets are supported.");
   const baseAsset = match[1];
-  if (!isTradingEnabledByAdmin({ controls, userControls })) {
+  if (!controls || controls.enabled !== true) {
     const error = new Error("Customer limit orders are currently paused by BIBYT administration.");
+    error.status = 403;
+    throw error;
+  }
+  if (userControls && userControls.tradingEnabled !== true) {
+    const error = new Error("Trading access for this account is paused by BIBYT administration.");
     error.status = 403;
     throw error;
   }
