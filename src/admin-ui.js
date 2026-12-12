@@ -97,7 +97,7 @@ function tradeControlsMarkup(data = {}) {
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
-    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
+    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
@@ -110,6 +110,11 @@ function tradeControlsMarkup(data = {}) {
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
       <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
+      <label>Simulation outcome mode<select name="simulationOutcomeMode">
+        <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
+        <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
+        <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
+      </select><small>Applies to virtual-fund Quick Trade simulations only. New customer practice accounts start with 10,000 virtual USDT.</small></label>
       <div class="admin-trade-limit-grid">
         <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
@@ -121,6 +126,12 @@ function tradeControlsMarkup(data = {}) {
       <h4>Registered user trade controls</h4>
       <label>Select registered user<select name="uid" required>${options}</select></label>
       <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
+      <label>Customer simulation outcome<select name="simulationOutcomeMode">
+        <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Inherit global</option>
+        <option value="market" ${selected.simulationOutcomeMode === 'market' ? 'selected' : ''}>Market-Based</option>
+        <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
+        <option value="lose" ${selected.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
+      </select></label>
       <div class="admin-trade-limit-grid">
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
@@ -128,7 +139,7 @@ function tradeControlsMarkup(data = {}) {
       <small>Leave either limit empty to inherit the global setting. Individual permissions are checked by the Worker on every new order and Quick Trade request.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Settlement integrity</strong><span>Quick Trade results use the recorded entry and expiry market prices. Customer limit orders execute only against eligible resting customer orders. Admin settings cannot force real customer profits or losses.</span></p>
+    <p class="admin-safe-note"><strong>Simulation-only outcome controls</strong><span>Force Win and Force Lose apply only to the separate virtual USDT practice wallet and simulation ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -573,6 +584,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (checkbox) checkbox.checked = option?.dataset.enabled !== 'false';
     if (min) min.value = option?.dataset.min || '';
     if (max) max.value = option?.dataset.max || '';
+    const outcome = form?.querySelector('select[name="simulationOutcomeMode"]');
+    if (outcome) outcome.value = option?.dataset.outcome || 'inherit';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
@@ -584,7 +597,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const payload = {
       tradingEnabled: data.get('tradingEnabled') === 'on',
       minOrderUsdt: String(data.get('minOrderUsdt') || '').trim() || null,
-      maxOrderUsdt: String(data.get('maxOrderUsdt') || '').trim() || null
+      maxOrderUsdt: String(data.get('maxOrderUsdt') || '').trim() || null,
+      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'inherit')
     };
     if (!window.confirm('Save this BIBYT customer trading permission?')) return;
     const button = form.querySelector('button[type="submit"]');
@@ -615,8 +629,9 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
+      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market')
     };
-    if (!window.confirm('Save BIBYT order limits and supported markets? Customer order placement stays open.')) return;
+    if (!window.confirm('Save BIBYT trade access, market limits and virtual-fund simulation outcome mode? Force Win/Lose never changes real customer funds.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
