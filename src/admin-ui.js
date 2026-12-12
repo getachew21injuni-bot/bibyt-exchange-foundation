@@ -1,4 +1,4 @@
-const API = 'https://bibyt-admin-api.getachew21-inj-uni.workers.dev';
+const API = 'https://api.bibytpro.com';
 const kycPreviewUrls = new Set();
 function clearKycPreviewUrls() { for (const url of kycPreviewUrls) URL.revokeObjectURL(url); kycPreviewUrls.clear(); }
 async function getKycPreviewUrl(submissionId, side, token) {
