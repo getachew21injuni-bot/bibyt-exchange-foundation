@@ -651,7 +651,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
         const wallet = await getDocument(env,"simulationWallets",claims.sub);
         if (!wallet || wallet.accountType !== "simulation_only") throw new Error("Practice wallet is unavailable.");
         const amount=Number(trade.amount), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
-        if (!(amount>0) || reserved+1e-8<amount) throw new Error("Practice reservation does not match the virtual balance.");
+        if (!(amount>0) || reserved+1e-8<amount) throw new Error("Practice reservation does not match the practice balance.");
         const exit=await quickTradeQuote(trade.asset), entry=Number(trade.entryPrice);
         if (!(entry>0&&exit>0)) throw new Error("A valid market quote is required.");
         const movement=(exit-entry)/entry, favorable=trade.side==="buy"?movement>0:movement<0;
@@ -684,7 +684,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
     const minOrder=userControls?.minOrderUsdt??controls?.minOrderUsdt??1, maxOrder=userControls?.maxOrderUsdt??controls?.maxOrderUsdt??100000000;
     if(amount<minOrder||amount>maxOrder){const error=new Error("Trade amount is outside the current account trading limits.");error.status=400;throw error;}
     const wallet=await ensureWallet(), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
-    if(!Number.isFinite(balance)||balance-reserved+1e-8<amount){const error=new Error("Your available virtual USDT balance is not enough for this practice trade.");error.status=409;throw error;}
+    if(!Number.isFinite(balance)||balance-reserved+1e-8<amount){const error=new Error("Your available practice balance is not enough for this trade.");error.status=409;throw error;}
     const globalMode=["market","win","lose"].includes(controls?.simulationOutcomeMode)?controls.simulationOutcomeMode:"market";
     const userMode=["market","win","lose"].includes(userControls?.simulationOutcomeMode)?userControls.simulationOutcomeMode:"inherit";
     const outcomeMode=userMode==="inherit"?globalMode:userMode, entryPrice=await quickTradeQuote(asset);
