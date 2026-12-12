@@ -688,8 +688,10 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
     const userMode=["market","win","lose"].includes(userControls?.simulationOutcomeMode)?userControls.simulationOutcomeMode:"inherit";
     // Global forced outcomes take priority. Customer assignments are used only in global Market-Based mode.
     const outcomeMode=globalMode!=="market"?globalMode:(userMode==="inherit"?"market":userMode);
-    const winResultPercent=userControls?.winResultPercent != null ? Number(userControls.winResultPercent) : Number(controls?.winResultPercent ?? 10);
-    const lossResultPercent=userControls?.lossResultPercent != null ? Number(userControls.lossResultPercent) : Number(controls?.lossResultPercent ?? 10);
+    const winResultPercent=globalMode==="market" && userControls?.winResultPercent != null
+      ? Number(userControls.winResultPercent) : Number(controls?.winResultPercent ?? 10);
+    const lossResultPercent=globalMode==="market" && userControls?.lossResultPercent != null
+      ? Number(userControls.lossResultPercent) : Number(controls?.lossResultPercent ?? 10);
     const entryPrice=await quickTradeQuote(asset);
     const id="simqt_"+crypto.randomUUID().replace(/-/g,""), now=new Date(), startedAt=now.toISOString(), expiresAt=new Date(now.getTime()+tier.seconds*1000).toISOString();
     const updatedWallet={balance,reserved:Math.round((reserved+amount+Number.EPSILON)*100)/100,updatedAt:startedAt};
