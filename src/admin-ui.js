@@ -139,7 +139,7 @@ function tradeControlsMarkup(data = {}) {
       <small>Leave either limit empty to inherit the global setting. Individual permissions are checked by the Worker on every new order and Quick Trade request.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Quick Trade outcome controls</strong><span>Force Win and Force Lose apply only to the separate virtual USDT practice wallet and simulation ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
+    <p class="admin-safe-note"><strong>Quick Trade outcome controls</strong><span>Force Win and Force Lose apply only to the separate practice balance and ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
