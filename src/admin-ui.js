@@ -599,6 +599,15 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       await load();
     } catch (error) { notify(error.message || 'Wallet adjustment failed.'); button.disabled = false; }
   });
+  panel?.addEventListener('click', event => {
+    const button = event.target.closest('[data-global-outcome]');
+    if (!button) return;
+    const form = button.closest('[data-trade-controls]');
+    const input = form?.querySelector('input[name="simulationOutcomeMode"]');
+    if (!form || !input) return;
+    input.value = button.dataset.globalOutcome || 'market';
+    form.querySelectorAll('[data-global-outcome]').forEach(item => item.classList.toggle('is-active', item === button));
+  });
   panel?.addEventListener('change', event => {
     const select = event.target.closest('[data-user-trade-control] select[name="uid"]');
     if (!select) return;
@@ -612,6 +621,10 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (max) max.value = option?.dataset.max || '';
     const outcome = form?.querySelector('select[name="simulationOutcomeMode"]');
     if (outcome) outcome.value = option?.dataset.outcome || 'inherit';
+    const winPercent = form?.querySelector('input[name="winResultPercent"]');
+    const lossPercent = form?.querySelector('input[name="lossResultPercent"]');
+    if (winPercent) winPercent.value = option?.dataset.winPercent || '';
+    if (lossPercent) lossPercent.value = option?.dataset.lossPercent || '';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
@@ -624,7 +637,9 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       tradingEnabled: data.get('tradingEnabled') === 'on',
       minOrderUsdt: String(data.get('minOrderUsdt') || '').trim() || null,
       maxOrderUsdt: String(data.get('maxOrderUsdt') || '').trim() || null,
-      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'inherit')
+      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'inherit'),
+      winResultPercent: String(data.get('winResultPercent') || '').trim() || null,
+      lossResultPercent: String(data.get('lossResultPercent') || '').trim() || null
     };
     if (!window.confirm('Save this BIBYT customer trading permission?')) return;
     const button = form.querySelector('button[type="submit"]');
@@ -655,9 +670,11 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
-      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market')
+      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market'),
+      winResultPercent: String(data.get('winResultPercent') || '10'),
+      lossResultPercent: String(data.get('lossResultPercent') || '10')
     };
-    if (!window.confirm('Save BIBYT trade access, market limits and virtual-fund simulation outcome mode? Force Win/Lose never changes real customer funds.')) return;
+    if (!window.confirm('Save BIBYT trade access and virtual-fund outcome settings? Global Force Win/Lose applies to all eligible practice accounts. Real customer funds are never changed.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
