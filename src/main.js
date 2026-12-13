@@ -599,9 +599,15 @@ function bindEvents(){
   if(notice)notice.textContent='Submitting your order and reserving the required wallet balance…';
   try{
    const token=await state.user.getIdToken();
-   const response=await fetch(ADMIN_API_URL+'/wallet/orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({clientOrderId:crypto.randomUUID().replace(/-/g,''),market:state.selectedAsset+'/USDT',side,limitPrice,quantity})});
+   // Keep the same client reference after an uncertain network failure.
+   // The Worker uses this ID to return the original order without reserving funds twice.
+   if(button&&!button.dataset.clientOrderId)button.dataset.clientOrderId=crypto.randomUUID().replace(/-/g,'');
+   const clientOrderId=button?.dataset.clientOrderId;
+   if(!clientOrderId)throw new Error('A secure order reference could not be created. Please refresh and try again.');
+   const response=await fetch(ADMIN_API_URL+'/wallet/orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({clientOrderId,market:state.selectedAsset+'/USDT',side,limitPrice,quantity})});
    const result=await response.json().catch(()=>({}));
    if(!response.ok||result.success!==true)throw new Error(result.error||'Your order could not be submitted.');
+   if(button)delete button.dataset.clientOrderId;
    const count=Array.isArray(result.fills)?result.fills.length:0;
    showToast(count?'Spot order submitted and '+count+' customer fill(s) settled.':'Spot order submitted to the BIBYT customer order book.');
    await loadCustomerOrderData();
@@ -609,8 +615,9 @@ function bindEvents(){
    if(notice)notice.textContent=error.message||'Order submission could not be completed.';
    showToast(error.message||'Order submission could not be completed.');
   }finally{
-   const enabled=!!state.user;
-   if(button)button.disabled=!enabled;
+   // Recalculate from the latest form values and server controls; do not
+   // enable a paused or invalid order button merely because the request ended.
+   updateLimitOrderEstimate();
   }
  });
  app.querySelectorAll('[data-close-chart]').forEach(b=>b.addEventListener('click',closeChart))
