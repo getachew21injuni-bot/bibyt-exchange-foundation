@@ -355,7 +355,7 @@ function placeholderMarkup(section) {
 export function renderAdminView(user, active = 'overview') {
   const selected = sections.find(s => s.id === active) || sections[0];
   const email = esc(user?.email || 'Authorized administrator');
-  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}">${s.label}${['deposits','withdrawals','kyc','support'].includes(s.id) ? `<span class="admin-nav-unread" data-admin-unread="${s.id}" hidden></span>` : ''}</button>`).join('');
+  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}">${s.label}${['deposits','withdrawals','transfers','kyc','support'].includes(s.id) ? `<span class="admin-nav-unread" data-admin-unread="${s.id}" hidden></span>` : ''}</button>`).join('');
   const initial = selected.id === 'overview'
     ? '<div id="adminDataPanel"><p class="wallet-helper">Loading live administrator summary…</p></div>'
     : '<div id="adminDataPanel"><p class="wallet-helper">Loading protected records…</p></div>';
@@ -421,23 +421,25 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     try {
       const token = await getToken();
       const headers = { Authorization:'Bearer '+token };
-      const [walletResponse, kycResponse, supportResponse] = await Promise.all([
+      const [walletResponse, kycResponse, supportResponse, transferResponse] = await Promise.all([
         fetch(API + '/admin/wallet-requests', { headers, cache:'no-store' }),
         fetch(API + '/admin/kyc-requests', { headers, cache:'no-store' }),
-        fetch(API + '/admin/support-threads', { headers, cache:'no-store' })
+        fetch(API + '/admin/support-threads', { headers, cache:'no-store' }),
+        fetch(API + '/admin/internal-transfers', { headers, cache:'no-store' })
       ]);
-      const [wallets, kyc, support] = await Promise.all([
-        walletResponse.json(), kycResponse.json(), supportResponse.json()
+      const [wallets, kyc, support, transfers] = await Promise.all([
+        walletResponse.json(), kycResponse.json(), supportResponse.json(), transferResponse.json()
       ]);
       if (!walletResponse.ok || wallets.success !== true ||
           !kycResponse.ok || kyc.success !== true ||
-          !supportResponse.ok || support.success !== true) return;
+          !supportResponse.ok || support.success !== true || !transferResponse.ok || transfers.success !== true) return;
       const items = wallets.items || [];
       const counts = {
         deposits: items.filter(item => item.type === 'deposit' && item.status === 'pending').length,
         withdrawals: items.filter(item => item.type === 'withdrawal' && item.status === 'pending').length,
         kyc: (kyc.items || []).filter(item => item.status === 'pending').length,
-        support: (support.items || []).filter(item => item.unreadByAdmin === true).length
+        support: (support.items || []).filter(item => item.unreadByAdmin === true).length,
+        transfers: (transfers.items || []).filter(item => item.status === 'pending').length
       };
       for (const [sectionId, count] of Object.entries(counts)) {
         const badge = root.querySelector('[data-admin-unread="'+sectionId+'"]');
