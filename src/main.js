@@ -119,6 +119,7 @@ function updateLimitOrderEstimate() {
   if(totalValue)totalValue.textContent='—';
   if(reserveValue)reserveValue.textContent='—';
   if(note)note.textContent='Enter the USDT order amount and limit price. Quantity ('+state.selectedAsset+') will be calculated automatically.';
+  applyTradeControls();
   return;
  }
  if(totalValue)totalValue.textContent=money(total,2)+' USDT';
@@ -126,6 +127,7 @@ function updateLimitOrderEstimate() {
  if(note)note.textContent=side==='buy'
   ? 'You are requesting '+money(quantity,quantityDecimals)+' '+state.selectedAsset+' and the server will verify and reserve '+money(total,2)+' USDT.'
   : 'You are offering '+money(quantity,quantityDecimals)+' '+state.selectedAsset+' and the server will verify and reserve that asset; estimated proceeds are '+money(total,2)+' USDT.';
+ applyTradeControls();
 }
 function applyTradeControls() {
  const amount=Number(document.querySelector('#orderAmount')?.value||state.amount);
@@ -146,7 +148,9 @@ function applyTradeControls() {
      : 'Trading is enabled. Review your amount and confirm when ready.';
  const limitButton=document.querySelector('[data-submit-limit-order]');
  const limitAmount=Number(document.querySelector('#limitOrderUsdtAmount')?.value||0);
- const limitAllowed=canUseTradeControls(limitAmount,state.selectedAsset,false);
+ const limitPrice=Number(document.querySelector('#limitOrderPrice')?.value||0);
+ const limitQuantity=Number(document.querySelector('#limitOrderQuantity')?.value||0);
+ const limitAllowed=canUseTradeControls(limitAmount,state.selectedAsset,false)&&limitPrice>0&&limitQuantity>0;
  if(limitButton)limitButton.disabled=!state.user||!limitAllowed;
  const limitNotice=document.querySelector('#limitOrderNotice');
  if(limitNotice)limitNotice.textContent=!state.user
