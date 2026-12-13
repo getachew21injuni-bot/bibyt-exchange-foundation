@@ -1825,3 +1825,21 @@ html,body{background:#0b0e11;color:#eaecef}
   .top-actions .button[data-action="login"],
   .top-actions .button[data-action="signup"]{padding:7px 8px;font-size:9px}
 }
+
+
+/* Keep customer logout directly visible as the final mobile navigation tile. */
+@media(max-width:700px){
+  .main-nav .nav-logout-link{display:flex!important}
+  .main-nav .nav-logout-link .nav-folder-symbol{
+    border-color:rgba(255,105,105,.72);
+    background:linear-gradient(180deg,rgba(150,35,45,.34),rgba(80,20,28,.22));
+  }
+  .main-nav .nav-logout-link .mobile-nav-icon,
+  .main-nav .nav-logout-link .mobile-nav-label{color:#ff8585}
+  .main-nav .nav-logout-link:focus-visible .nav-folder-symbol{
+    outline:2px solid #ff8585;outline-offset:2px;
+  }
+}
+@media(min-width:701px){
+  .main-nav .nav-logout-link{display:none!important}
+}
