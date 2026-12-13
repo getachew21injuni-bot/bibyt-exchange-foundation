@@ -399,6 +399,10 @@ function render(){
  const investmentTier=getInvestmentTier(investmentAmount)
  const investmentEstimate=investmentTier?investmentAmount*investmentTier.rate/100:null
  const unreadCount=state.notifications.filter(n=>n.read!==true).length
+ const headerProfile=state.profile||{};
+ const headerName=String(headerProfile.displayName||state.user?.displayName||state.user?.email?.split('@')[0]||'BIBYT User').trim();
+ const headerPhoto=Object.prototype.hasOwnProperty.call(headerProfile,'photoURL')?String(headerProfile.photoURL||''):String(state.user?.photoURL||'');
+ const headerInitials=headerName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'B';
  app.innerHTML=`
  <div class="app-shell ${state.user?'authenticated-mode':'visitor-mode'}">
   <header class="topbar">
@@ -409,7 +413,7 @@ function render(){
    </div>
    ${state.user?`<button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation">☰</button>`:'' }
    <nav class="main-nav ${state.mobileMenu?'open':''}" aria-label="Main navigation">${navItems.map(n=>`<button class="nav-link ${state.page===n.id?'active':''}" data-page="${n.id}" aria-label="${n.label}"><span class="nav-folder"><span class="nav-folder-symbol"><span class="mobile-nav-icon" aria-hidden="true">${n.icon}</span></span><span class="mobile-nav-label">${n.label}</span></span></button>`).join('')}${state.user?'<button class="nav-link nav-logout-link" type="button" data-action="logout" aria-label="Log out"><span class="nav-folder"><span class="nav-folder-symbol"><span class="mobile-nav-icon" aria-hidden="true">↪</span></span><span class="mobile-nav-label">Log out</span></span></button>':''}</nav>
-   <div class="top-actions"><button class="icon-button" id="themeToggle" aria-label="Toggle theme">◐</button>${state.user?`<button class="icon-button account-dashboard-button" data-page="profile" aria-label="Open my dashboard and profile" title="My dashboard">👤</button><button class="icon-button notification-bell ${unreadCount?'has-unread':''}" data-action="notifications" aria-label="${unreadCount?unreadCount+' unread notifications':'Notifications'}">🔔<span class="notification-count">${unreadCount>99?'99+':unreadCount||''}</span></button><button class="button button-quiet" data-action="logout">Log out</button>`:`<button class="button button-quiet" data-action="login">Log in</button><button class="button button-primary" data-action="signup">Sign up <span>↗</span></button>`}</div>
+   <div class="top-actions">${state.user?`<button type="button" class="bibyt-header-identity" data-page="profile" aria-label="Open your profile"><span class="bibyt-header-avatar"><img src="${escapeHtml(headerPhoto)}" alt="" ${headerPhoto?"":"hidden"} onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span ${headerPhoto?"hidden":""}>${escapeHtml(headerInitials)}</span></span><span class="bibyt-header-greeting"><small>WELCOME BACK</small><strong>${escapeHtml(headerName)}</strong></span></button>`:""}<button class="icon-button" id="themeToggle" aria-label="Toggle theme">◐</button>${state.user?`<button class="icon-button account-dashboard-button" data-page="profile" aria-label="Open my dashboard and profile" title="My dashboard">👤</button><button class="icon-button notification-bell ${unreadCount?'has-unread':''}" data-action="notifications" aria-label="${unreadCount?unreadCount+' unread notifications':'Notifications'}">🔔<span class="notification-count">${unreadCount>99?'99+':unreadCount||''}</span></button><button class="button button-quiet" data-action="logout">Log out</button>`:`<button class="button button-quiet" data-action="login">Log in</button><button class="button button-primary" data-action="signup">Sign up <span>↗</span></button>`}</div>
   </header>
   <main>
    <section class="page-section ${state.page==='home'||(!state.user&&['trade','wallet','activity','profile','admin'].includes(state.page))?'visible':''}" id="page-home">
