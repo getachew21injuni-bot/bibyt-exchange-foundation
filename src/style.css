@@ -1862,3 +1862,57 @@ html,body{background:#0b0e11;color:#eaecef}
  .account-menu{position:fixed;top:76px;right:14px;width:min(270px,calc(100vw - 28px))}
  .account-menu-item{min-height:48px;font-size:15px}
 }
+
+
+/* Mobile account access: make the account menu discoverable and keep logout reachable. */
+@media(max-width:700px){
+  .topbar{min-width:0}
+  .top-actions{min-width:0;gap:5px}
+  .top-actions .account-menu-wrap{flex:0 0 auto}
+  .top-actions .account-dashboard-button{
+    display:inline-flex!important;
+    align-items:center;
+    justify-content:center;
+    gap:5px;
+    width:auto;
+    min-width:54px;
+    min-height:42px;
+    padding:0 9px;
+    border:1px solid rgba(240,185,11,.48);
+    border-radius:10px;
+    color:#f0c75e;
+    font-size:12px;
+    white-space:nowrap;
+  }
+  .top-actions .account-dashboard-button::after{
+    content:"Account";
+    font-size:10px;
+    font-weight:700;
+  }
+  .top-actions .button[data-action="logout"]{display:none!important}
+  .main-nav,.main-nav.open{
+    display:flex!important;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    overflow-y:hidden;
+    justify-content:flex-start;
+    scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;
+  }
+  .main-nav::-webkit-scrollbar{display:none}
+  .main-nav .nav-link{flex:0 0 16.6667%;min-width:0}
+  .main-nav .nav-logout-link{display:flex!important}
+  .main-nav .nav-logout-link .nav-folder{width:100%}
+  .main-nav .nav-logout-link .nav-folder-symbol{
+    border-color:rgba(255,105,105,.85);
+    background:linear-gradient(180deg,rgba(150,35,45,.42),rgba(80,20,28,.3));
+  }
+  .main-nav .nav-logout-link .mobile-nav-icon,
+  .main-nav .nav-logout-link .mobile-nav-label{color:#ff8585}
+}
+@media(max-width:360px){
+  .top-actions{gap:3px}
+  .top-actions .account-dashboard-button{min-width:48px;padding:0 6px}
+  .top-actions .icon-button{min-width:34px}
+  .main-nav .nav-link{flex-basis:16.6667%}
+}
