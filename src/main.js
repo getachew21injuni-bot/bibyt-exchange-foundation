@@ -640,7 +640,7 @@ function bindEvents(){
  document.querySelector('#mobileMenuToggle')?.addEventListener('click',()=>{state.mobileMenu=!state.mobileMenu;render()})
  document.querySelector('#accountMenuToggle')?.addEventListener('click',event=>{event.stopPropagation();const menu=document.querySelector('#accountMenu');if(!menu)return;const open=menu.hidden;menu.hidden=!open;document.querySelector('#accountMenuToggle')?.setAttribute('aria-expanded',String(open));});
  document.querySelector('#accountMenu')?.addEventListener('click',event=>{if(event.target.closest('button')){document.querySelector('#accountMenu').hidden=true;document.querySelector('#accountMenuToggle')?.setAttribute('aria-expanded','false');}});
- document.addEventListener('click',event=>{if(!event.target.closest('.account-menu-wrap')){const menu=document.querySelector('#accountMenu');if(menu&&!menu.hidden){menu.hidden=true;document.querySelector('#accountMenuToggle')?.setAttribute('aria-expanded','false');}}},{once:true});
+ document.querySelector('.topbar')?.addEventListener('click',event=>{if(!event.target.closest('.account-menu-wrap')){const menu=document.querySelector('#accountMenu');if(menu&&!menu.hidden){menu.hidden=true;document.querySelector('#accountMenuToggle')?.setAttribute('aria-expanded','false');}}});
  document.querySelector('#themeToggle')?.addEventListener('click',toggleTheme)
  document.querySelector('#tradeAsset')?.addEventListener('change',e=>{state.selectedAsset=e.target.value;render();if(state.page==='trade'){loadTradeChart();void loadTradeOrderBook();void loadCustomerOrderData()}})
  
