@@ -1872,6 +1872,127 @@ async function handleKycUser(request, env, url, claims) {
   }
   const error = new Error("KYC endpoint not found"); error.status = 404; throw error;
 }
+async function handleProfileAvatar(request, env, url, claims) {
+  if (!env.PROFILE_AVATARS) {
+    const e = new Error("Profile image storage is not configured.");
+    e.status = 503;
+    throw e;
+  }
+
+  const uid = String(claims.sub || "");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
+    const e = new Error("Invalid signed-in user.");
+    e.status = 401;
+    throw e;
+  }
+
+  const profile = await getDocument(env, "users", uid);
+  const oldKey = String(profile?.photoStorageKey || "");
+  const ownPrefix = "profileAvatars/" + uid + "/";
+
+  if (url.pathname === "/profile/avatar/upload" && request.method === "POST") {
+    const contentType = String(request.headers.get("Content-Type") || "")
+      .split(";")[0].trim().toLowerCase();
+
+    const extensions = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp"
+    };
+    const extension = extensions[contentType];
+
+    if (!extension) {
+      const e = new Error("Choose a JPG, PNG or WebP image.");
+      e.status = 415;
+      throw e;
+    }
+
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 5 * 1024 * 1024) {
+      const e = new Error("Profile pictures must be 5 MB or smaller.");
+      e.status = 413;
+      throw e;
+    }
+
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 5 * 1024 * 1024) {
+      const e = new Error("The image must be between 1 byte and 5 MB.");
+      e.status = 413;
+      throw e;
+    }
+
+    const signature = new Uint8Array(bytes.slice(0, 12));
+    const valid = contentType === "image/jpeg"
+      ? signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff
+      : contentType === "image/png"
+        ? signature.length >= 8 && signature[0] === 0x89 &&
+          signature[1] === 0x50 && signature[2] === 0x4e &&
+          signature[3] === 0x47 && signature[4] === 0x0d &&
+          signature[5] === 0x0a && signature[6] === 0x1a &&
+          signature[7] === 0x0a
+        : signature.length >= 12 &&
+          new TextDecoder().decode(signature.slice(0, 4)) === "RIFF" &&
+          new TextDecoder().decode(signature.slice(8, 12)) === "WEBP";
+
+    if (!valid) {
+      const e = new Error("The selected file does not match its image format.");
+      e.status = 415;
+      throw e;
+    }
+
+    const filename = crypto.randomUUID() + "." + extension;
+    const key = ownPrefix + filename;
+
+    await env.PROFILE_AVATARS.put(key, bytes, {
+      httpMetadata: { contentType },
+      customMetadata: {
+        ownerUid: uid,
+        uploadedAt: new Date().toISOString()
+      }
+    });
+
+    const photoURL = new URL(
+      "/profile/avatars/" + encodeURIComponent(uid) + "/" + filename,
+      url.origin
+    ).toString();
+
+    try {
+      await upsertUserStatus(env, uid, {
+        photoURL,
+        photoStorageKey: key
+      });
+    } catch (error) {
+      await env.PROFILE_AVATARS.delete(key).catch(() => {});
+      throw error;
+    }
+
+    if (oldKey.startsWith(ownPrefix) &&
+        /^profileAvatars\/[A-Za-z0-9_-]+\/[0-9a-f-]+\.(jpg|png|webp)$/.test(oldKey) &&
+        oldKey !== key) {
+      await env.PROFILE_AVATARS.delete(oldKey).catch(() => {});
+    }
+
+    return { success: true, photoURL, path: key };
+  }
+
+  if (url.pathname === "/profile/avatar/delete" && request.method === "POST") {
+    await upsertUserStatus(env, uid, {
+      photoURL: "",
+      photoStorageKey: ""
+    });
+
+    if (oldKey.startsWith(ownPrefix) &&
+        /^profileAvatars\/[A-Za-z0-9_-]+\/[0-9a-f-]+\.(jpg|png|webp)$/.test(oldKey)) {
+      await env.PROFILE_AVATARS.delete(oldKey).catch(() => {});
+    }
+
+    return { success: true };
+  }
+
+  const e = new Error("Profile avatar endpoint not found.");
+  e.status = 404;
+  throw e;
+}
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
@@ -2743,6 +2864,42 @@ export default {
     }
     if (url.pathname === "/auth/gmail/callback") {
       return handleGmailCallback(request, env, { getDocument, createDocument, patchDocument, createAudit });
+    }
+    const avatarImageMatch = url.pathname.match(/^\/profile\/avatars\/([A-Za-z0-9_-]{1,128})\/([0-9a-f-]+\.(?:jpg|png|webp))$/);
+    if (avatarImageMatch && request.method === "GET") {
+      try {
+        if (!env.PROFILE_AVATARS) {
+          return new Response("Image not found", { status: 404 });
+        }
+
+        const key = "profileAvatars/" + avatarImageMatch[1] + "/" + avatarImageMatch[2];
+        const object = await env.PROFILE_AVATARS.get(key);
+        if (!object) return new Response("Image not found", { status: 404 });
+
+        const headers = new Headers({
+          "Content-Type": object.httpMetadata?.contentType || "application/octet-stream",
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "X-Content-Type-Options": "nosniff",
+          "Cross-Origin-Resource-Policy": "cross-origin"
+        });
+        return new Response(object.body, { status: 200, headers });
+      } catch (_) {
+        return new Response("Image unavailable", { status: 404 });
+      }
+    }
+
+    if (url.pathname === "/profile/avatar/upload" ||
+        url.pathname === "/profile/avatar/delete") {
+      try {
+        const claims = await requireUser(request);
+        const result = await handleProfileAvatar(request, env, url, claims);
+        return json(result, 200, origin);
+      } catch (error) {
+        return json({
+          success: false,
+          error: error.message || "Profile picture request failed."
+        }, error.status || 400, origin);
+      }
     }
     if (url.pathname.startsWith('/kyc/')) {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }

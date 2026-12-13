@@ -2,11 +2,9 @@ import './style.css'
 import { auth } from './auth.js'
 import { getApp } from 'firebase/app'
 import { getFirestore, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth'
 
 const db = getFirestore(getApp())
-const storage = getStorage(getApp())
 const defaults = {
   privacy: { showProfile: false, hideBalances: true, showActivity: false },
   notifications: { admin: true, walletDeposit: true, walletWithdraw: true, marketBullish: false, marketBearish: false, security: true },
@@ -51,7 +49,7 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
   const pref = { ...defaults, ...(profile.preferences || {}) }
   for (const key of Object.keys(defaults)) pref[key] = { ...defaults[key], ...(profile.preferences?.[key] || {}) }
   const on = value => value ? 'checked' : ''
-  const photo = profile.photoURL || user.photoURL || ''
+  const photo = Object.prototype.hasOwnProperty.call(profile, 'photoURL') ? (profile.photoURL || '') : (user.photoURL || '')
   const initials = (profile.displayName || user.displayName || user.email || 'B').slice(0,1).toUpperCase()
   const toggle = (name, title, description, value) => `<label class="profile-toggle"><span><strong>${title}</strong><small>${description}</small></span><input type="checkbox" name="${name}" ${on(value)}></label>`
   return `
@@ -250,27 +248,99 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
   document.querySelector('#profilePhotoFile')?.addEventListener('change', async event => {
     const file = event.target.files?.[0]
     if (!file) return
+
     const feedback = document.querySelector('#profilePhotoFeedback')
-    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) { feedback.textContent = 'Choose a JPG, PNG or WebP image no larger than 5 MB.'; event.target.value = ''; return }
-    const preview = document.querySelector('#profilePhotoPreview'), fallback = document.querySelector('#profilePhotoFallback')
-    const localUrl = URL.createObjectURL(file); preview.src = localUrl; preview.hidden = false; fallback.hidden = true
+    const preview = document.querySelector('#profilePhotoPreview')
+    const fallback = document.querySelector('#profilePhotoFallback')
+
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) ||
+        file.size > 5 * 1024 * 1024) {
+      feedback.textContent = 'Choose a JPG, PNG or WebP image no larger than 5 MB.'
+      event.target.value = ''
+      return
+    }
+
+    const previousPhotoSrc = preview.getAttribute('src') || ''
+    const previousPreviewHidden = preview.hidden
+    const previousFallbackHidden = fallback.hidden
+    const localUrl = URL.createObjectURL(file)
+    preview.src = localUrl
+    preview.hidden = false
+    fallback.hidden = true
+
     try {
       const user = auth.currentUser
       if (!user) throw new Error('Please sign in again.')
-      const imageRef = ref(storage, `profileImages/${user.uid}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-70)}`)
-      await uploadBytes(imageRef, file, { contentType: file.type })
-      const photoURL = await getDownloadURL(imageRef)
-      const form = document.querySelector('#profileDetailsForm'), data = new FormData(form)
-      await updateDoc(userRef(), { photoURL, displayName: data.get('displayName'), phone: data.get('phone') })
+
+      const token = await user.getIdToken()
+      const response = await fetch(
+        'https://bibyt-admin-api.getachew21-inj-uni.workers.dev/profile/avatar/upload',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': file.type
+          },
+          body: file,
+          cache: 'no-store'
+        }
+      )
+
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result.success !== true || !result.photoURL) {
+        throw new Error(result.error || 'Profile picture upload failed.')
+      }
+
+      preview.src = result.photoURL
       feedback.textContent = 'Profile picture uploaded and saved.'
       await onSaved()
-    } catch (error) { preview.hidden = true; fallback.hidden = false; feedback.textContent = error.message || 'Profile picture upload failed.' }
-    finally { URL.revokeObjectURL(localUrl); event.target.value = '' }
+    } catch (error) {
+      if (previousPhotoSrc) preview.src = previousPhotoSrc
+      else preview.removeAttribute('src')
+      preview.hidden = previousPreviewHidden
+      fallback.hidden = previousFallbackHidden
+      feedback.textContent = error.message || 'Profile picture upload failed.'
+    } finally {
+      URL.revokeObjectURL(localUrl)
+      event.target.value = ''
+    }
   })
+
   document.querySelector('#removeProfilePhoto')?.addEventListener('click', async () => {
-    const form = document.querySelector('#profileDetailsForm'), data = new FormData(form)
-    try { await updateDoc(userRef(), { photoURL: '' }); document.querySelector('#profilePhotoFeedback').textContent = 'Profile picture removed.'; await onSaved() }
-    catch (error) { document.querySelector('#profilePhotoFeedback').textContent = error.message || 'Could not remove picture.' }
+    const feedback = document.querySelector('#profilePhotoFeedback')
+    const button = document.querySelector('#removeProfilePhoto')
+    button.disabled = true
+
+    try {
+      const user = auth.currentUser
+      if (!user) throw new Error('Please sign in again.')
+
+      const token = await user.getIdToken()
+      const response = await fetch(
+        'https://bibyt-admin-api.getachew21-inj-uni.workers.dev/profile/avatar/delete',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json'
+          },
+          body: '{}',
+          cache: 'no-store'
+        }
+      )
+
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result.success !== true) {
+        throw new Error(result.error || 'Could not remove picture.')
+      }
+
+      feedback.textContent = 'Profile picture removed.'
+      await onSaved()
+    } catch (error) {
+      feedback.textContent = error.message || 'Could not remove picture.'
+    } finally {
+      button.disabled = false
+    }
   })
   document.querySelector('#profileDetailsForm')?.addEventListener('submit', async event => {
     event.preventDefault()

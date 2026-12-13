@@ -19,6 +19,9 @@ bucket_name = "bibyt-kyc-private"
 binding = "SUPPORT_ATTACHMENTS"
 bucket_name = "bibyt-support-attachments"
 
+[[r2_buckets]]
+binding = "PROFILE_AVATARS"
+bucket_name = "bibyt-profile-avatars"
 [triggers]
 crons = ["* * * * *"]
 
