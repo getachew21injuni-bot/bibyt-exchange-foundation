@@ -33,7 +33,7 @@ const sections = [
   { id: 'orders', label: 'Orders', icon: '', title: 'Customer Orders', endpoint: '/admin/orders', description: 'Review customer limit orders, remaining quantities and reserved assets.' },
   { id: 'trade-fills', label: 'Trade Fills', icon: '', title: 'Customer Trade Fills', endpoint: '/admin/trade-fills', description: 'Review completed customer-to-customer matches and settlement records.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure customer order limits and workspace access. Worker execution switches remain separate.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure real customer spot-order limits and workspace access. Worker execution switches remain separate.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
@@ -100,7 +100,7 @@ function tradeControlsMarkup(data = {}) {
     return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage customer spot-order access, customer matching limits and separate practice controls.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
       <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
@@ -355,7 +355,7 @@ function placeholderMarkup(section) {
 export function renderAdminView(user, active = 'overview') {
   const selected = sections.find(s => s.id === active) || sections[0];
   const email = esc(user?.email || 'Authorized administrator');
-  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}">${s.label}${s.id === 'support' ? '<span class="admin-nav-unread" data-admin-support-unread hidden></span>' : ''}</button>`).join('');
+  const nav = sections.map(s => `<button type="button" class="admin-nav-item ${s.id === selected.id ? 'active' : ''}" data-admin-tab="${s.id}" aria-current="${s.id === selected.id ? 'page' : 'false'}">${s.label}${['deposits','withdrawals','transfers','kyc','support'].includes(s.id) ? `<span class="admin-nav-unread" data-admin-unread="${s.id}" hidden></span>` : ''}</button>`).join('');
   const initial = selected.id === 'overview'
     ? '<div id="adminDataPanel"><p class="wallet-helper">Loading live administrator summary…</p></div>'
     : '<div id="adminDataPanel"><p class="wallet-helper">Loading protected records…</p></div>';
@@ -417,21 +417,44 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } finally { refresh && (refresh.disabled = false); }
   };
   refresh?.addEventListener('click', load);
-  const refreshAdminSupportUnread = async () => {
+  const refreshAdminRequestUnread = async () => {
     try {
       const token = await getToken();
-      const response = await fetch(API + '/admin/support-threads', { headers:{Authorization:'Bearer '+token}, cache:'no-store' });
-      const result = await response.json();
-      if (!response.ok || result.success !== true) return;
-      const count = (result.items || []).filter(item => item.unreadByAdmin === true).length;
-      const badge = root.querySelector('[data-admin-support-unread]');
-      if (badge) { badge.textContent = count > 99 ? '99+' : String(count); badge.hidden = count === 0; }
-    } catch (error) { console.warn('BIBYT admin unread support refresh failed:', error); }
+      const headers = { Authorization:'Bearer '+token };
+      const [walletResponse, kycResponse, supportResponse, transferResponse] = await Promise.all([
+        fetch(API + '/admin/wallet-requests', { headers, cache:'no-store' }),
+        fetch(API + '/admin/kyc-requests', { headers, cache:'no-store' }),
+        fetch(API + '/admin/support-threads', { headers, cache:'no-store' }),
+        fetch(API + '/admin/internal-transfers', { headers, cache:'no-store' })
+      ]);
+      const [wallets, kyc, support, transfers] = await Promise.all([
+        walletResponse.json(), kycResponse.json(), supportResponse.json(), transferResponse.json()
+      ]);
+      if (!walletResponse.ok || wallets.success !== true ||
+          !kycResponse.ok || kyc.success !== true ||
+          !supportResponse.ok || support.success !== true || !transferResponse.ok || transfers.success !== true) return;
+      const items = wallets.items || [];
+      const counts = {
+        deposits: items.filter(item => item.type === 'deposit' && item.status === 'pending').length,
+        withdrawals: items.filter(item => item.type === 'withdrawal' && item.status === 'pending').length,
+        kyc: (kyc.items || []).filter(item => item.status === 'pending').length,
+        support: (support.items || []).filter(item => item.unreadByAdmin === true).length,
+        transfers: (transfers.items || []).filter(item => item.status === 'pending').length
+      };
+      for (const [sectionId, count] of Object.entries(counts)) {
+        const badge = root.querySelector('[data-admin-unread="'+sectionId+'"]');
+        if (badge) {
+          badge.textContent = count > 99 ? '99+' : String(count);
+          badge.hidden = count === 0;
+          badge.setAttribute('aria-label', count+' items need administrator attention');
+        }
+      }
+    } catch (error) { console.warn('BIBYT admin unread request refresh failed:', error); }
   };
   if (window.__bibytAdminUnreadTimer) window.clearInterval(window.__bibytAdminUnreadTimer);
-  void refreshAdminSupportUnread();
+  void refreshAdminRequestUnread();
   window.__bibytAdminUnreadTimer = window.setInterval(() => {
-    if (root.isConnected) void refreshAdminSupportUnread();
+    if (root.isConnected) void refreshAdminRequestUnread();
     else window.clearInterval(window.__bibytAdminUnreadTimer);
   }, 10000);
   panel?.addEventListener('click',async event=>{
