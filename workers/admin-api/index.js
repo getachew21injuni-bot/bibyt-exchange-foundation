@@ -1699,8 +1699,19 @@ async function requireAdmin(request, env) {
     const e = new Error("Administrator access denied: no enabled admins record matches this UID");
     e.status = 403; throw e;
   }
+  // The enabled Firestore admins/{uid} record is the authorization source.
+  // Synchronizing the optional Firebase custom claim must not block an
+  // already-authorized administrator when Identity Toolkit is rate-limited.
   let claimUpdated = false;
-  if (claims.admin !== true) claimUpdated = await syncAdminClaim(env, claims.sub);
+  if (claims.admin !== true) {
+    try {
+      claimUpdated = await syncAdminClaim(env, claims.sub);
+    } catch (error) {
+      // Continue with the server-side admins record; every protected admin
+      // request still passes through requireAdmin and checks Firestore.
+      console.warn("BIBYT admin custom-claim synchronization deferred:", error?.message || "unknown error");
+    }
+  }
   return { claims, uid: claims.sub, email: claims.email || null, claimUpdated };
 }
 async function readBody(request, maxLength = 12000) {
