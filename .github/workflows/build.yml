@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "foundation/**", "redesign/kraken-inspired-full-platform", "feature/**", "feat/**"]
+    branches: [main, "foundation/**", "redesign/kraken-inspired-full-platform", "feature/**", "feat/**", "fix/**"]
 jobs:
   build:
     runs-on: ubuntu-latest
