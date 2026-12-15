@@ -777,7 +777,7 @@ async function handleQuickTrade(request, env, url, claims) {
 }
 
 async function handleWalletUser(request, env, url, claims) {
-  if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleVirtualQuickTrade(request, env, url, claims);
+  if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleQuickTrade(request, env, url, claims);
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
     const body = await readBody(request);
