@@ -123,6 +123,11 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
         <button class="button button-primary" type="submit">Update password</button><p class="account-feedback" id="profilePasswordFeedback" role="status"></p>
       </form>
     </section>
+    <section class="account-panel profile-signout-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">SESSION &amp; ACCESS</span><h2>Sign out of BIBYT</h2></div></div>
+      <p class="account-note">Use this action when you have finished using your account, especially on a shared or public device.</p>
+      <button type="button" class="button profile-signout-button" data-action="logout">↪&nbsp; Log out</button>
+    </section>
     <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">DEVICE SECURITY</span><h2>Passkeys & biometrics</h2></div><span class="account-status status-pending">Setup pending</span></div>
       <p class="account-note">Fingerprint, face recognition and device passkeys can be added without BIBYT storing biometric data. Secure enrollment will be available after device challenge verification is completed.</p>
@@ -133,11 +138,6 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <p class="account-note">Explore the BIBYT platform, find answers and connect with our support team.</p>
       <div class="profile-resource-links"><button type="button" class="button button-outline" data-page="about">About BIBYT ↗</button><button type="button" class="button button-outline" data-page="faqs">Help Center &amp; FAQs ↗</button><button type="button" class="button button-outline" data-page="contact">Contact us ↗</button></div>
     </section>
-    <section class="account-panel profile-signout-panel">
-      <div class="account-panel-heading"><div><span class="eyebrow">SESSION &amp; ACCESS</span><h2>Sign out of BIBYT</h2></div></div>
-      <p class="account-note">Use this action when you have finished using your account, especially on a shared or public device.</p>
-      <button type="button" class="button profile-signout-button" data-action="logout">↪&nbsp; Log out</button>
-    </section>
   </div>`
 }
 
@@ -147,6 +147,8 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
   if (profileRoot && !profileRoot.dataset.accordionReady) {
     profileRoot.dataset.accordionReady = 'true'
     profileRoot.querySelectorAll(':scope > .account-panel').forEach(panel => {
+      // Sign-out is a persistent, visible security action, not a collapsed accordion item.
+      if (panel.classList.contains('profile-signout-panel')) return
       const heading = panel.querySelector(':scope > .account-panel-heading')
       if (!heading) return
       const trigger = document.createElement('button')
