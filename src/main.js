@@ -24,7 +24,7 @@ const state = {
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
   user: null, profile: null, kycSubmitted: false, kycStatus: 'missing', notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
   selectedAsset: 'BTC', side: 'buy', orderType: 'market', amount: '100',
-  quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100', tradeControls: null, tradeMode: 'investment', pendingTrade: null, tradeAvailableUSDT: null
+  quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100', tradeControls: null, tradeMode: 'investment', pendingTrade: null, tradeAvailableUSDT: null, planTiers: null
 }
 const featured = [
   { symbol: 'BTCUSDT', base: 'BTC', name: 'Bitcoin', category: 'Crypto', icon: '₿', tone: 'orange' },
@@ -64,7 +64,7 @@ const investmentTiers = [
  { min: 50000, max: 99999.99, label: '50,000–99,999.99 USDT', rate: 24, seconds: 180 },
  { min: 100000, max: 1000000, label: '100,000–1,000,000 USDT', rate: 27, seconds: 360 }
 ]
-const getInvestmentTier = amount => investmentTiers.find(t => amount >= t.min && amount <= t.max) || null
+const getInvestmentTier = amount => (state.planTiers || investmentTiers).find(t => amount >= t.min && amount <= t.max) || null
 function updateInvestmentPlan(){
  const amount = Number(document.querySelector('#investmentAmount')?.value)
  const tier = getInvestmentTier(amount)
@@ -112,13 +112,15 @@ async function loadTradeControls() {
   if(!response.ok||result.success!==true)throw new Error(result.error||'Trade controls unavailable');
   if(state.user!==user||state.page!=='trade')return;
   const controls=result.controls||{};
-  state.tradeControls={...controls,enabled:controls.enabled===true,tradingAllowed:controls.tradingAllowed===true,quickTradesEnabled:controls.quickTradesEnabled===true,executionMode:'customer_orders'};
+  state.tradeControls={...controls,enabled:controls.enabled===true,tradingAllowed:controls.tradingAllowed===true,quickTradesEnabled:controls.quickTradesEnabled===true,executionMode:'timed_trades'};state.planTiers=Array.isArray(controls.planTiers)&&controls.planTiers.length?controls.planTiers:null;
  }catch{
   if(state.user!==user||state.page!=='trade')return;
   state.tradeControls={enabled:false,tradingAllowed:false,quickTradesEnabled:false,allowedAssets:[],minOrderUsdt:0,maxOrderUsdt:0};
  }
  applyTradeControls();
+ const signalMount=document.querySelector('#tradeSignalContent');if(signalMount)signalMount.innerHTML=renderTradeSignalMarkup(state.selectedAsset);
 }
+function renderTradeSignalMarkup(base){const signal=state.tradeControls?.marketSignals?.[base];const direction=String(signal?.direction||'WAIT').toUpperCase();const tone=direction==='BUY'?'positive':direction==='SELL'?'negative':'neutral';return '<div class="bibyt-signal-direction '+tone+'">'+escapeHtml(direction)+'</div><div class="bibyt-signal-meta"><span>Confidence</span><strong>'+(Number.isFinite(Number(signal?.confidence))?Math.max(0,Math.min(100,Number(signal.confidence)))+'%':'—')+'</strong></div><p class="bibyt-signal-note">'+escapeHtml(signal?.note||'No active signal has been published for this coin yet.')+'</p><p class="bibyt-signal-updated">'+(signal?.updatedAt?'Updated '+escapeHtml(new Date(signal.updatedAt).toLocaleString()):'Awaiting administrator update')+'</p>';}
 function renderTradeOrderPanel(current,price){
  const base=current?.base||state.selectedAsset,side=state.side==="sell"?"sell":"buy",amount=Number(state.amount||100),tier=getInvestmentTier(amount),priceLabel=price>0?money(price,priceDigits(price))+" USDT":"Waiting for live market price";
  if(state.tradeStage==="active"&&state.activeTrade){const t=state.activeTrade,remaining=Math.max(0,Math.ceil((Date.parse(t.expiresAt)-Date.now())/1000));return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">BIBYT LIVE TRADE</span><span class="bibyt-plan-status">ACTIVE</span></div><h2>${t.side==="buy"?"Buy":"Sell"} ${escapeHtml(t.asset)}</h2><div class="bibyt-countdown-wrap"><span>Time remaining</span><strong id="tradeCountdown">${remaining}s</strong></div><div class="bibyt-review-grid"><div><span>Investment</span><strong>${money(t.amount)} USDT</strong></div><div><span>Direction</span><strong>${String(t.side).toUpperCase()}</strong></div><div><span>Plan rate</span><strong>${t.rate}%</strong></div><div><span>Duration</span><strong>${t.durationSeconds}s</strong></div><div><span>Entry price</span><strong>${money(t.entryPrice,priceDigits(Number(t.entryPrice)))} USDT</strong></div><div><span>Expiry</span><strong>${new Date(t.expiresAt).toLocaleTimeString()}</strong></div></div><p class="bibyt-plan-disclaimer">Your USDT investment is reserved in your BIBYT wallet. The server checks the market price at expiry and records the result and wallet ledger settlement.</p></aside>`;}
@@ -341,7 +343,8 @@ function render(){
       <div class="trade-marketbar"><label for="tradeAsset">Market</label><select id="tradeAsset">${state.markets.map(m=>'<option value="'+m.base+'" '+(state.selectedAsset===m.base?'selected':'')+'>'+m.base+(m.quote?'/'+m.quote:'/USDT')+'</option>').join('')}</select><strong>${price?(current?.quote||'USD')+' '+money(price,price<1?5:2):'Price loading'}</strong></div>
       <div class="bibyt-trade-market-data">
        <article class="customer-orders-card bibyt-trade-chart-card"><div class="customer-orders-head"><div><span class="eyebrow">LIVE MARKET CHART</span><h3>${escapeHtml(state.selectedAsset)} price chart</h3></div><span class="customer-orders-tag">${statusText()}</span></div><div id="tradeChartFrame" class="bibyt-trade-chart-frame"><p class="orderbook-message">Loading live chart…</p></div></article>
-       <article class="customer-orders-card bibyt-trade-book-card"><div class="customer-orders-head"><div><span class="eyebrow">MARKET DEPTH</span><h3>Order book</h3></div><span class="customer-orders-tag">Live market</span></div><div class="orderbook-head-row"><span>PRICE</span><span>AMOUNT</span><span>TOTAL</span></div><div class="orderbook-side-label asks-label">Sell orders</div><div id="orderBookAsks" class="orderbook-rows"><p class="orderbook-message">Loading sell orders…</p></div><div class="orderbook-mid-row"><strong id="orderBookMid">—</strong><span id="orderBookSpread">Spread —</span></div><div class="orderbook-side-label bids-label">Buy orders</div><div id="orderBookBids" class="orderbook-rows"><p class="orderbook-message">Loading buy orders…</p></div><p class="customer-orders-status" id="orderBookStatus">Live public market depth.</p></article>
+       <article class="customer-orders-card bibyt-trade-book-card"><div class="customer-orders-head"><div><span class="eyebrow">MARKET DEPTH</span><h3>${escapeHtml(state.selectedAsset)}/USDT order book</h3></div><span class="customer-orders-tag">Live market</span></div><div class="orderbook-head-row"><span>PRICE</span><span>AMOUNT</span><span>TOTAL</span></div><div class="orderbook-side-label asks-label">Sell orders</div><div id="orderBookAsks" class="orderbook-rows"><p class="orderbook-message">Loading sell orders…</p></div><div class="orderbook-mid-row"><strong id="orderBookMid">—</strong><span id="orderBookSpread">Spread —</span></div><div class="orderbook-side-label bids-label">Buy orders</div><div id="orderBookBids" class="orderbook-rows"><p class="orderbook-message">Loading buy orders…</p></div><p class="customer-orders-status" id="orderBookStatus">Public market depth reference for ${escapeHtml(state.selectedAsset)}/USDT.</p></article>
+       <article class="customer-orders-card bibyt-trade-signal-card"><div class="customer-orders-head"><div><span class="eyebrow">BIBYT MARKET SIGNAL</span><h3>${escapeHtml(state.selectedAsset)} strategy</h3></div><span class="customer-orders-tag">ADMIN PUBLISHED</span></div><div id="tradeSignalContent">${renderTradeSignalMarkup(state.selectedAsset)}</div></article>
       </div>
      <div class="bibyt-trade-ticket-wrap">${renderTradeOrderPanel(current,price,estimate)}</div>
     </div>
@@ -462,7 +465,7 @@ function bindEvents(){
  app.querySelectorAll('[data-browser-filter]').forEach(b=>b.addEventListener('click',()=>{state.browserFilter=b.dataset.browserFilter;render()}))
  bindBrowserWatchlist(app.querySelector('#browserCoinRows'));
 
- app.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>{if(!state.user){openAuth('signup');showToast('Create a BIBYT account to view coin details.');return}openChart(b.dataset.chart)}))
+ app.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>{if(!state.user){openAuth('signup');showToast('Create a BIBYT account to view coin details.');return}state.selectedAsset=b.dataset.chart;state.tradeStage='choose';state.pendingTrade=null;void navigate('trade')}))
  document.querySelector('#chartBuyCoin')?.addEventListener('click',()=>{const base=state.chartAsset;if(!base)return;if(!state.user){closeChart();openAuth('signup');showToast('Create a BIBYT account to buy '+base+'.');return}state.selectedAsset=base.startsWith('XAU')?'PAXG':base;state.homeAction=base.startsWith('XAU')||['PAXG','XAUT'].includes(base)?'buy-gold':'buy-crypto';closeChart();void navigate('home')})
  app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{if(b.dataset.action==='logout'){if(window.confirm('Are you sure you want to log out of BIBYT?'))performLogout();}else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action);else if(b.dataset.action==='notifications'){if(!state.user)return;state.page='notifications';state.notificationsOpen=false;try{state.notifications=await loadMyNotifications()}catch(error){showToast(error.message||'Notifications could not be refreshed.')}render();window.scrollTo({top:0,behavior:'smooth'})}}))
  app.querySelectorAll('[data-mark-notification]').forEach(b=>b.addEventListener('click',async()=>{try{await markMyNotificationRead(b.dataset.markNotification);state.notifications=await loadMyNotifications();render()}catch(error){showToast(error.message||'Could not update notification.')}}))
@@ -495,7 +498,7 @@ function bindEvents(){
   })
  app.querySelector('[data-order-preview]')?.addEventListener('click',()=>showToast('Trading workspace ready. Choose Buy or Sell.'))
  app.querySelectorAll('[data-close-chart]').forEach(b=>b.addEventListener('click',closeChart))
- app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;state.tradeMode='investment';state.tradeStage='configure';state.pendingTrade=null;state.investmentAmount=state.amount||'100';render();document.querySelector('.trade-ticket-panel')?.scrollIntoView({behavior:'smooth',block:'center'})}))
+ app.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>{state.side=b.dataset.side;state.tradeMode='investment';state.tradeStage='configure';state.pendingTrade=null;state.amount=state.amount||'100';render();document.querySelector('.trade-ticket-panel')?.scrollIntoView({behavior:'smooth',block:'center'})}))
  app.querySelector('[data-trade-cancel]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeMode='investment';state.pendingTrade=null;render()})
  app.querySelectorAll('[data-plan-tier]').forEach(button=>button.addEventListener('click',()=>{const tier=investmentTiers[Number(button.dataset.planTier)];if(!tier)return;state.investmentAmount=String(tier.min);state.amount=state.investmentAmount;render()}))
  document.querySelector('#investmentAmount')?.addEventListener('input',event=>{state.investmentAmount=event.target.value;const amount=Number(event.target.value),tier=getInvestmentTier(amount);const profit=tier?amount*tier.rate/100:0;const set=(id,value)=>{const el=document.querySelector(id);if(el)el.textContent=value};set('#investmentLevel',tier?tier.label:(amount>0?'Minimum amount is 100 USDT':'Enter at least 100 USDT'));set('#investmentRate',tier?tier.rate+'% estimated':'—');set('#investmentExpiry',tier?tier.seconds+' seconds':'—');set('#investmentEstimate',tier?money(profit)+' USDT':'—');const review=document.querySelector('[data-plan-review]');if(review)review.disabled=!tier;document.querySelectorAll('.bibyt-plan-option').forEach((el,i)=>el.classList.toggle('selected',!!tier&&investmentTiers[i]===tier))})
@@ -762,11 +765,11 @@ async function loadTradeOrderBook(){
   const bestAsk=Number(book.asks?.[0]?.[0]),bestBid=Number(book.bids?.[0]?.[0]);
   if(mid)mid.textContent=bestAsk>0&&bestBid>0?money((bestAsk+bestBid)/2,2):'—';
   if(spread)spread.textContent=bestAsk>0&&bestBid>0?'Spread '+money(bestAsk-bestBid,2)+' ('+(((bestAsk-bestBid)/bestAsk)*100).toFixed(3)+'%)':'Spread —';
-  if(status)status.textContent='Binance public spot depth · refreshed '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'. Public reference snapshot · submit customer orders in the BIBYT order form.';
+  if(status)status.textContent=base+'/USDT public market depth · refreshed '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'. Reference data only.';
  }catch(error){
   asks.innerHTML='<p class="orderbook-message">Order book feed is reconnecting.</p>';
   bids.innerHTML='<p class="orderbook-message">Please retry in a moment.</p>';
-  if(status)status.textContent='Verified order-book data for '+base+'/USDT. Only verified market depth is displayed.';
+  if(status)status.textContent='Public '+base+'/USDT order-book data is temporarily unavailable.';
   if(mid)mid.textContent='—';if(spread)spread.textContent='Spread —';
  }
 }
