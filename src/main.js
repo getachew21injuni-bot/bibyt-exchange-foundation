@@ -170,7 +170,7 @@ async function startQuickTrade() {
  const button=document.querySelector("[data-trade-confirm]");
  if(button){button.disabled=true;button.textContent="Starting trade…";}
  try {
-  const result=await quickTradeApi("/wallet/quick-trades",{method:"POST",body:JSON.stringify({asset:p.base,side:p.side,amount:p.amount})});
+  const result=await quickTradeApi("/wallet/quick-trades",{method:"POST",body:JSON.stringify({asset:p.base,side:p.side,amount:p.amount,expectedRate:p.rate,expectedSeconds:p.seconds})});
   state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.dismissedTradeResultId=null;state.pendingTrade=null;state.tradeStage="active";render();updateTradeCountdown();
   showToast("Trade confirmed. Your USDT investment has been reserved in your BIBYT wallet.");
  } catch(error) { showToast(error.message||"The trade could not be started."); if(button){button.disabled=false;button.textContent="Confirm trade";} }
