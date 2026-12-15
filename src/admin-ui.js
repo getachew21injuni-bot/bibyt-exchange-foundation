@@ -102,9 +102,9 @@ function tradeControlsMarkup(data = {}) {
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage timed-trade access, coin signals, investment plans, rates and expiry durations.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
     <div class="admin-trade-status-grid">
-      <div class="admin-trade-status-item"><span>Timed trading</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
-      <div class="admin-trade-status-item"><span>Server expiry settlement</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
-      <div class="admin-trade-status-item"><span>Execution venue</span><strong class="is-ready">Wallet ledger</strong></div>
+      <div class="admin-trade-status-item"><span>Timed trading</span><strong class="${(controls.enabled && controls.quickTradesEnabled) ? 'is-ready' : ''}">${(controls.enabled && controls.quickTradesEnabled) ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
+      <div class="admin-trade-status-item"><span>Server expiry settlement</span><strong class="${controls.quickTradesEnabled ? 'is-ready' : ''}">${controls.quickTradesEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
+      <div class="admin-trade-status-item"><span>Market signals</span><strong class="is-ready">${Object.keys(controls.marketSignals || {}).length} configured coins</strong></div>
     </div>
     <form data-trade-controls>
       <h4>Global trading controls</h4>
