@@ -1852,3 +1852,13 @@ html,body{background:#0b0e11;color:#eaecef}
 .bibyt-header-greeting{display:grid;gap:3px;min-width:0}.bibyt-header-greeting small{color:#b9a36c;font-size:8px;letter-spacing:1.2px}.bibyt-header-greeting strong{max-width:155px;overflow:hidden;color:var(--text);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .bibyt-header-identity:hover,.bibyt-header-identity:focus-visible{border-color:#e4bd57;outline:2px solid #e4bd5744;outline-offset:2px}
 @media(max-width:700px){.bibyt-header-identity{gap:0;padding:3px;border:0;background:transparent}.bibyt-header-avatar{width:34px;height:34px;flex-basis:34px}.bibyt-header-greeting{display:none}.top-actions{gap:5px}}
+
+
+/* Persistent customer identity-verification reminder */
+.bibyt-identity-alert{display:flex;align-items:center;gap:15px;margin:18px auto 22px;padding:16px 18px;width:min(1180px,calc(100% - 36px));border:1px solid rgba(240,185,11,.55);border-left:4px solid #f0b90b;border-radius:14px;background:linear-gradient(110deg,rgba(240,185,11,.14),rgba(22,24,29,.96) 58%);box-shadow:0 8px 28px rgba(0,0,0,.18);color:var(--text)}
+.bibyt-identity-alert-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:#f0b90b;color:#171717;font-size:21px;font-weight:900}
+.bibyt-identity-alert-copy{flex:1;min-width:0}
+.bibyt-identity-alert-copy strong{display:block;color:#f5cf65;font-size:13px;font-weight:850;letter-spacing:1px}
+.bibyt-identity-alert-copy p{margin:5px 0 0;color:var(--muted,#b9bdc7);font-size:12px;line-height:1.5}
+.bibyt-identity-alert-action{flex:0 0 auto;white-space:nowrap}
+@media(max-width:620px){.bibyt-identity-alert{align-items:flex-start;flex-wrap:wrap;gap:10px;margin:12px auto 16px;padding:13px;width:calc(100% - 24px)}.bibyt-identity-alert-icon{width:30px;height:30px;flex-basis:30px}.bibyt-identity-alert-copy{flex:1 1 calc(100% - 45px)}.bibyt-identity-alert-copy strong{font-size:12px}.bibyt-identity-alert-action{margin-left:40px}}
