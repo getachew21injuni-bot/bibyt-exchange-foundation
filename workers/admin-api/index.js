@@ -722,6 +722,7 @@ async function handleQuickTrade(request, env, url, claims) {
     const planTiers = Array.isArray(controls?.planTiers) && controls.planTiers.length ? controls.planTiers : QUICK_TRADE_TIERS;
     const tier = planTiers.find(t => amount >= Number(t.min) && amount <= Number(t.max));
     if (!tier) { const error = new Error("Your amount does not match an administrator-enabled investment plan."); error.status = 400; throw error; }
+    if ((body.expectedRate != null && Number(body.expectedRate) !== Number(tier.rate)) || (body.expectedSeconds != null && Number(body.expectedSeconds) !== Number(tier.seconds))) { const error = new Error("The investment plan changed. Please review the updated rate and duration before confirming."); error.status = 409; throw error; }
     const allowed = Array.isArray(controls?.allowedAssets) ? controls.allowedAssets : [...QUICK_TRADE_ASSETS];
     if (!isTradingEnabledByAdmin({ controls, userControls, quickTrade: true }) || !allowed.includes(asset)) {
       const error = new Error("Trading is currently unavailable for this account or market."); error.status = 403; throw error;
