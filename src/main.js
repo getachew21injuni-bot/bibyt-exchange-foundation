@@ -120,6 +120,7 @@ async function loadTradeControls() {
  updateTradePlanPreview();
  const signalMount=document.querySelector('#tradeSignalContent');if(signalMount)signalMount.innerHTML=renderTradeSignalMarkup(state.selectedAsset);
 }
+// Signal direction and confidence are administrator-published guidance; settlement uses the server's expiry quote.
 function renderTradeSignalMarkup(base){const signal=state.tradeControls?.marketSignals?.[base];const direction=String(signal?.direction||'WAIT').toUpperCase();const tone=direction==='BUY'?'positive':direction==='SELL'?'negative':'neutral';return '<div class="bibyt-signal-direction '+tone+'">'+escapeHtml(direction)+'</div><div class="bibyt-signal-meta"><span>Confidence</span><strong>'+(Number.isFinite(Number(signal?.confidence))?Math.max(0,Math.min(100,Number(signal.confidence)))+'%':'—')+'</strong></div><p class="bibyt-signal-note">'+escapeHtml(signal?.note||'No active signal has been published for this coin yet.')+'</p><p class="bibyt-signal-updated">'+(signal?.updatedAt?'Updated '+escapeHtml(new Date(signal.updatedAt).toLocaleString()):'Awaiting administrator update')+'</p>';}
 function renderTradeOrderPanel(current,price){
  const base=current?.base||state.selectedAsset,side=state.side==="sell"?"sell":"buy",amount=Number(state.amount||100),tier=getInvestmentTier(amount),priceLabel=price>0?money(price,priceDigits(price))+" USDT":"Waiting for live market price";
