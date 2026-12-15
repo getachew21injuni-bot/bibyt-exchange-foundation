@@ -535,12 +535,12 @@ async function processCustomerOrderMatching(env, orderDocId) {
 // Server-authoritative BIBYT timed trades. Wallet funds are reserved at confirmation
 // and the result is settled once by the Worker after the selected duration.
 const QUICK_TRADE_TIERS = [
-  { min: 100, max: 5000, rate: 12, seconds: 30, label: "100–4,999.99 USDT" },
-  { min: 5000, max: 10000, rate: 15, seconds: 60, label: "5,000–9,999.99 USDT" },
-  { min: 10000, max: 25000, rate: 18, seconds: 90, label: "10,000–24,999.99 USDT" },
-  { min: 25000, max: 50000, rate: 21, seconds: 120, label: "25,000–49,999.99 USDT" },
-  { min: 50000, max: 100000, rate: 24, seconds: 180, label: "50,000–99,999.99 USDT" },
-  { min: 100000, max: 1000000.01, rate: 27, seconds: 360, label: "100,000+ USDT" }
+  { min: 100, max: 4999.99, rate: 12, seconds: 30, label: "100–4,999.99 USDT" },
+  { min: 5000, max: 9999.99, rate: 15, seconds: 60, label: "5,000–9,999.99 USDT" },
+  { min: 10000, max: 24999.99, rate: 18, seconds: 90, label: "10,000–24,999.99 USDT" },
+  { min: 25000, max: 49999.99, rate: 21, seconds: 120, label: "25,000–49,999.99 USDT" },
+  { min: 50000, max: 99999.99, rate: 24, seconds: 180, label: "50,000–99,999.99 USDT" },
+  { min: 100000, max: 1000000, rate: 27, seconds: 360, label: "100,000–1,000,000 USDT" }
 ];
 const QUICK_TRADE_ASSETS = new Set(["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]);
 async function quickTradeQuote(asset) {
@@ -712,14 +712,17 @@ async function handleQuickTrade(request, env, url, claims) {
     const asset = String(body.asset || "").toUpperCase();
     const side = String(body.side || "").toLowerCase();
     const amount = Math.round((Number(body.amount) + Number.EPSILON) * 100) / 100;
-    const tier = QUICK_TRADE_TIERS.find(t => amount >= t.min && amount < t.max);
-    if (!QUICK_TRADE_ASSETS.has(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount) || !tier) {
-      const error = new Error("Choose a supported market, Buy or Sell, and an amount that matches a plan."); error.status = 400; throw error;
+    if (!/^[A-Z0-9]{2,15}$/.test(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount) || amount <= 0) {
+      const error = new Error("Choose a valid market, Buy or Sell, and a positive investment amount."); error.status = 400; throw error;
     }
     const [controls, userControls] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
     ]);
+    const planTiers = Array.isArray(controls?.planTiers) && controls.planTiers.length ? controls.planTiers : QUICK_TRADE_TIERS;
+    const tier = planTiers.find(t => amount >= Number(t.min) && amount <= Number(t.max));
+    if (!tier) { const error = new Error("Your amount does not match an administrator-enabled investment plan."); error.status = 400; throw error; }
+    if ((body.expectedRate != null && Number(body.expectedRate) !== Number(tier.rate)) || (body.expectedSeconds != null && Number(body.expectedSeconds) !== Number(tier.seconds))) { const error = new Error("The investment plan changed. Please review the updated rate and duration before confirming."); error.status = 409; throw error; }
     const allowed = Array.isArray(controls?.allowedAssets) ? controls.allowedAssets : [...QUICK_TRADE_ASSETS];
     if (!isTradingEnabledByAdmin({ controls, userControls, quickTrade: true }) || !allowed.includes(asset)) {
       const error = new Error("Trading is currently unavailable for this account or market."); error.status = 403; throw error;
@@ -777,7 +780,7 @@ async function handleQuickTrade(request, env, url, claims) {
 }
 
 async function handleWalletUser(request, env, url, claims) {
-  if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleVirtualQuickTrade(request, env, url, claims);
+  if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleQuickTrade(request, env, url, claims);
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
     const body = await readBody(request);
@@ -1033,7 +1036,9 @@ async function handleWalletUser(request, env, url, claims) {
       minOrderUsdt: userControls?.minOrderUsdt ?? stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: userControls?.maxOrderUsdt ?? stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      executionMode: "customer_orders",
+      planTiers: Array.isArray(stored?.planTiers) && stored.planTiers.length ? stored.planTiers : QUICK_TRADE_TIERS,
+      marketSignals: stored?.marketSignals && typeof stored.marketSignals === "object" ? stored.marketSignals : {},
+      executionMode: "timed_trades",
       quickTradesEnabled: stored?.quickTradesEnabled === true,
       updatedAt: stored?.updatedAt || null
     } };
@@ -2228,6 +2233,8 @@ async function handleAdmin(request, env, url, admin) {
       minOrderUsdt: stored?.minOrderUsdt ?? 100,
       maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
+      planTiers: Array.isArray(stored?.planTiers) && stored.planTiers.length ? stored.planTiers : QUICK_TRADE_TIERS,
+      marketSignals: stored?.marketSignals && typeof stored.marketSignals === "object" ? stored.marketSignals : {},
       placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
       matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
       executionMode: "customer_orders",
@@ -2479,9 +2486,18 @@ async function handleAdmin(request, env, url, admin) {
       const allowedAssets = Array.isArray(body.allowedAssets)
         ? [...new Set(body.allowedAssets.map(value => String(value).trim().toUpperCase()))]
         : [];
+      const planTiers = Array.isArray(body.planTiers) ? body.planTiers.map(t => ({
+        min: Number(t.min), max: Number(t.max), rate: Number(t.rate), seconds: Number(t.seconds),
+        label: String(t.label || "").trim().slice(0,100)
+      })) : [];
+      const marketSignals = body.marketSignals && typeof body.marketSignals === "object" && !Array.isArray(body.marketSignals) ? body.marketSignals : null;
       if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum order value must be between 1 and 10,000,000 USDT.");
       if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum order value must be at least the minimum and no more than 100,000,000 USDT.");
       if (!allowedAssets.length || allowedAssets.length > 100 || allowedAssets.some(asset => !/^[A-Z0-9]{2,15}$/.test(asset))) throw new Error("Enter between 1 and 100 valid asset symbols, separated by commas.");
+      if (!planTiers.length || planTiers.length > 20 || planTiers.some((t,i) => !Number.isFinite(t.min) || !Number.isFinite(t.max) || !Number.isFinite(t.rate) || !Number.isInteger(t.seconds) || t.min < 1 || t.max < t.min || t.max > 100000000 || t.rate < 0 || t.rate > 100 || t.seconds < 10 || t.seconds > 86400 || !t.label)) throw new Error("Investment plans must have valid amount ranges, a 0–100% rate, and durations from 10 to 86,400 seconds.");
+      planTiers.sort((a,b) => a.min-b.min);
+      for (let i=1;i<planTiers.length;i++) if (planTiers[i].min <= planTiers[i-1].max) throw new Error("Investment plan amount ranges must not overlap.");
+      if (!marketSignals || Object.keys(marketSignals).length > 100 || Object.entries(marketSignals).some(([symbol,signal]) => !/^[A-Z0-9]{2,15}$/.test(symbol) || !signal || !["BUY","SELL","WAIT"].includes(String(signal.direction||"").toUpperCase()) || !Number.isFinite(Number(signal.confidence)) || Number(signal.confidence)<0 || Number(signal.confidence)>100 || String(signal.note||"").length>500)) throw new Error("Each market signal needs a valid coin, BUY/SELL/WAIT direction, confidence from 0 to 100, and a note under 500 characters.");
       const simulationOutcomeMode = String(body.simulationOutcomeMode || "market");
       if (!["market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Market-Based, Force Win or Force Lose.");
       const current = await getDocument(env, "platformSettings", "tradeControls");
@@ -2492,7 +2508,12 @@ async function handleAdmin(request, env, url, admin) {
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
-        executionMode: "customer_orders",
+        planTiers,
+        marketSignals: Object.fromEntries(Object.entries(marketSignals).map(([symbol,signal]) => [symbol,{
+          direction:String(signal.direction).toUpperCase(),confidence:Number(signal.confidence),
+          note:String(signal.note||"").trim(),updatedAt:now
+        }])),
+        executionMode: "timed_trades",
         simulationOutcomeMode,
         updatedAt: now,
         updatedBy: admin.uid
@@ -2502,7 +2523,7 @@ async function handleAdmin(request, env, url, admin) {
         : createFirestoreWrite("platformSettings", "tradeControls", controls);
       await commitFirestoreWrites(env, [write]);
       await createAudit(env, admin.uid, "trade_controls.updated", "tradeControls", {
-        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode, simulationOutcomeMode
+        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, planTiers, marketSignals:controls.marketSignals, executionMode: controls.executionMode, simulationOutcomeMode
       });
       return { success: true, controls };
     }

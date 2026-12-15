@@ -33,7 +33,7 @@ const sections = [
   { id: 'orders', label: 'Orders', icon: '', title: 'Customer Orders', endpoint: '/admin/orders', description: 'Review customer limit orders, remaining quantities and reserved assets.' },
   { id: 'trade-fills', label: 'Trade Fills', icon: '', title: 'Customer Trade Fills', endpoint: '/admin/trade-fills', description: 'Review completed customer-to-customer matches and settlement records.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure real customer spot-order limits and workspace access. Worker execution switches remain separate.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure timed-trade access, coin signals, investment plans, rates and durations.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
@@ -100,17 +100,17 @@ function tradeControlsMarkup(data = {}) {
     return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage customer spot-order access, customer matching limits and separate practice controls.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage timed-trade access, coin signals, investment plans, rates and expiry durations.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
     <div class="admin-trade-status-grid">
-      <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
-      <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
-      <div class="admin-trade-status-item"><span>Execution venue</span><strong class="is-ready">BIBYT customer book</strong></div>
+      <div class="admin-trade-status-item"><span>Timed trading</span><strong class="${(controls.enabled && controls.quickTradesEnabled) ? 'is-ready' : ''}">${(controls.enabled && controls.quickTradesEnabled) ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
+      <div class="admin-trade-status-item"><span>Server expiry settlement</span><strong class="${controls.quickTradesEnabled ? 'is-ready' : ''}">${controls.quickTradesEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
+      <div class="admin-trade-status-item"><span>Market signals</span><strong class="is-ready">${Object.keys(controls.marketSignals || {}).length} configured coins</strong></div>
     </div>
     <form data-trade-controls>
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
-      <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Practice Quick Trade outcome controls<select name="simulationOutcomeMode">
+      <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Timed trades enabled</label>
+      <label>Legacy practice-balance controls<select name="simulationOutcomeMode">
         <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
         <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
         <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
@@ -120,7 +120,9 @@ function tradeControlsMarkup(data = {}) {
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
       </div>
       <label>Allowed market symbols<input name="allowedAssets" maxlength="2000" value="${esc(assets)}" required><small>Separate symbols with commas, for example BTC, ETH, SOL, PAXG.</small></label>
-      <button class="admin-action-button" type="submit">Save global trade controls</button>
+      <label>Investment plans (JSON)<textarea name="planTiersJson" rows="9" spellcheck="false">${esc(JSON.stringify(controls.planTiers || [{min:100,max:4999.99,rate:12,seconds:30,label:"100–4,999.99 USDT"},{min:5000,max:9999.99,rate:15,seconds:60,label:"5,000–9,999.99 USDT"},{min:10000,max:24999.99,rate:18,seconds:90,label:"10,000–24,999.99 USDT"},{min:25000,max:49999.99,rate:21,seconds:120,label:"25,000–49,999.99 USDT"},{min:50000,max:99999.99,rate:24,seconds:180,label:"50,000–99,999.99 USDT"},{min:100000,max:1000000,rate:27,seconds:360,label:"100,000–1,000,000 USDT"}],null,2))}</textarea><small>These server-validated amount ranges, rates and durations drive customer plan detection and expiry.</small></label>
+      <label>Per-coin market signals (JSON)<textarea name="marketSignalsJson" rows="10" spellcheck="false">${esc(JSON.stringify(controls.marketSignals || {},null,2))}</textarea><small>Each coin can publish direction BUY, SELL or WAIT, confidence from 0 to 100, and a short strategy note. Signals are informational; settlement is determined by recorded market prices, never by an admin-selected outcome.</small></label>
+      <button class="admin-action-button" type="submit">Save timed-trade controls</button>
     </form>
     <form data-user-trade-control>
       <h4>Registered user trade controls</h4>
@@ -671,12 +673,19 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (!form) return;
     event.preventDefault();
     const data = new FormData(form);
+    let planTiers, marketSignals;
+    try {
+      planTiers = JSON.parse(String(data.get('planTiersJson') || '[]'));
+      marketSignals = JSON.parse(String(data.get('marketSignalsJson') || '{}'));
+      if (!Array.isArray(planTiers) || !marketSignals || typeof marketSignals !== 'object' || Array.isArray(marketSignals)) throw new Error('Use a JSON array for plans and a JSON object for signals.');
+    } catch (error) { notify('Check the investment plans and coin signals JSON: ' + error.message); return; }
     const payload = {
       enabled: data.get('enabled') === 'on',
       quickTradesEnabled: data.get('quickTradesEnabled') === 'on',
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
+      planTiers, marketSignals,
       simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market')
     };
     if (!window.confirm('Save BIBYT trade access, market limits and Quick Trade outcome controls? Force Win/Lose never changes customer funds.')) return;
@@ -690,7 +699,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       });
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save trade controls');
-      notify('BIBYT order limits and markets saved. Customer orders remain open.');
+      notify('BIBYT timed-trade settings, coin signals and investment plans saved.');
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
