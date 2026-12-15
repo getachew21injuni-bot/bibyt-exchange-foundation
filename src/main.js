@@ -152,7 +152,7 @@ async function loadQuickTrades(renderAfter=true) {
  try {
   const previousKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   const result=await quickTradeApi("/wallet/quick-trades");
-  state.activeTrade=(result.activeTrades||[])[0]||null;
+  state.activeTrade=(result.activeTrades||[])[0]||null;if(state.activeTrade)state.selectedAsset=String(state.activeTrade.asset||state.selectedAsset).toUpperCase();
   const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation")&&x.tradeId!==state.dismissedTradeResultId);
   state.tradeResult=state.activeTrade?null:recent||null;
   state.tradeAvailableUSDT=result.availableUSDT??state.tradeAvailableUSDT??null;
@@ -466,7 +466,7 @@ function bindEvents(){
  app.querySelectorAll('[data-browser-filter]').forEach(b=>b.addEventListener('click',()=>{state.browserFilter=b.dataset.browserFilter;render()}))
  bindBrowserWatchlist(app.querySelector('#browserCoinRows'));
 
- app.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>{if(!state.user){openAuth('signup');showToast('Create a BIBYT account to view coin details.');return}state.selectedAsset=b.dataset.chart;state.tradeStage='choose';state.pendingTrade=null;void navigate('trade')}))
+ app.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>{if(!state.user){openAuth('signup');showToast('Create a BIBYT account to view coin details.');return}openTradeMarket(b.dataset.chart)}))
  document.querySelector('#chartBuyCoin')?.addEventListener('click',()=>{const base=state.chartAsset;if(!base)return;if(!state.user){closeChart();openAuth('signup');showToast('Create a BIBYT account to buy '+base+'.');return}state.selectedAsset=base.startsWith('XAU')?'PAXG':base;state.homeAction=base.startsWith('XAU')||['PAXG','XAUT'].includes(base)?'buy-gold':'buy-crypto';closeChart();void navigate('home')})
  app.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{if(b.dataset.action==='logout'){if(window.confirm('Are you sure you want to log out of BIBYT?'))performLogout();}else if(b.dataset.action==='login'||b.dataset.action==='signup')showAuth(b.dataset.action);else if(b.dataset.action==='notifications'){if(!state.user)return;state.page='notifications';state.notificationsOpen=false;try{state.notifications=await loadMyNotifications()}catch(error){showToast(error.message||'Notifications could not be refreshed.')}render();window.scrollTo({top:0,behavior:'smooth'})}}))
  app.querySelectorAll('[data-mark-notification]').forEach(b=>b.addEventListener('click',async()=>{try{await markMyNotificationRead(b.dataset.markNotification);state.notifications=await loadMyNotifications();render()}catch(error){showToast(error.message||'Could not update notification.')}}))
@@ -516,7 +516,7 @@ function bindEvents(){
  document.querySelector('#accountMenu')?.addEventListener('click',event=>{if(event.target.closest('button')){document.querySelector('#accountMenu').hidden=true;document.querySelector('#accountMenuToggle')?.setAttribute('aria-expanded','false');}});
  document.querySelector('.topbar')?.addEventListener('click',event=>{if(!event.target.closest('.account-menu-wrap')){const menu=document.querySelector('#accountMenu');if(menu&&!menu.hidden){menu.hidden=true;document.querySelector('#accountMenuToggle')?.setAttribute('aria-expanded','false');}}});
  document.querySelector('#themeToggle')?.addEventListener('click',toggleTheme)
- document.querySelector('#tradeAsset')?.addEventListener('change',e=>{state.selectedAsset=e.target.value;render();if(state.page==='trade'){loadTradeChart();void loadTradeOrderBook();void loadQuickTrades(false)}})
+ document.querySelector('#tradeAsset')?.addEventListener('change',e=>{if(state.activeTrade||state.pendingTrade){e.target.value=state.activeTrade?.asset||state.pendingTrade?.base||state.selectedAsset;showToast('Finish or cancel the current trade before switching markets.');return}if(state.tradeResult){state.dismissedTradeResultId=state.tradeResult.tradeId||null;state.tradeResult=null;state.tradeStage='choose'}state.selectedAsset=e.target.value;render();if(state.page==='trade'){loadTradeChart();void loadTradeOrderBook();void loadQuickTrades(false)}})
  
  document.querySelector('#orderAmount')?.addEventListener('input',e=>{state.amount=e.target.value;updateTradePlanPreview()})
  document.querySelector('#marketSearch')?.addEventListener('input',e=>{state.search=e.target.value;const pos=e.target.selectionStart;const rows=document.querySelector('#marketRows');if(rows)rows.innerHTML=marketTable();bindChartRows(rows);const input=document.querySelector('#marketSearch');input?.focus();input?.setSelectionRange(pos,pos)})
@@ -700,7 +700,7 @@ async function supportAnswer(q){
   chat.scrollTop=chat.scrollHeight;
  }
 }
-function bindChartRows(root){root?.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>{state.selectedAsset=b.dataset.chart;state.tradeStage='choose';state.pendingTrade=null;void navigate('trade')}))}
+function bindChartRows(root){root?.querySelectorAll('[data-chart]').forEach(b=>b.addEventListener('click',()=>openTradeMarket(b.dataset.chart)))}
 function bindBrowserWatchlist(root){
  root?.querySelectorAll('[data-watchlist]').forEach(b=>b.addEventListener('click',()=>{
   const base=b.dataset.watchlist;
@@ -731,13 +731,22 @@ function authErrorMessage(err){const code=err?.code||'';if(code.includes('user-n
 function toggleTheme(){const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';safeStorageSet('localStorage','bibyt-theme',light?'light':'dark')}
 function showToast(message){const t=document.querySelector('#toast');if(!t)return;t.textContent=message;t.classList.add('show');clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.remove('show'),3600)}
 function chartUrl(base){const goldSymbols={XAUUSD:'OANDA:XAUUSD',XAUEUR:'OANDA:XAUEUR',XAUGBP:'OANDA:XAUGBP',XAU:'OANDA:XAUUSD'};const symbol=goldSymbols[base]||`BINANCE:${base}USDT`;return `https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(symbol)}&interval=60&hidesidetoolbar=0&symboledit=1&saveimage=0&theme=dark&style=1&timezone=Etc%2FUTC&withdateranges=1&hideideas=1`}
+function openTradeMarket(base){
+ if(state.activeTrade||state.pendingTrade){
+  const locked=state.activeTrade?.asset||state.pendingTrade?.base;
+  if(locked&&String(base).toUpperCase()!==String(locked).toUpperCase())showToast("Finish or cancel the current trade before switching markets.");
+  state.selectedAsset=locked||state.selectedAsset;void navigate("trade");return;
+ }
+ if(state.tradeResult){state.dismissedTradeResultId=state.tradeResult.tradeId||null;state.tradeResult=null;}
+ state.selectedAsset=String(base||"BTC").toUpperCase();state.tradeStage="choose";state.pendingTrade=null;void navigate("trade");
+}
 function openChart(base){const modal=document.querySelector('#chartModal'),mount=document.querySelector('#chartMount');if(!modal||!mount)return;const a=getAsset(base);state.chartAsset=base;document.querySelector('#chartTitle').textContent=`${a?.name||base} · ${a?.base?.startsWith('XAU')?'XAU/'+(a.quote||'USD'):base+'/USDT'}`;const snapshot=document.querySelector('#chartMarketSnapshot');if(snapshot){const change=Number(a?.change||0),direction=change>0?'Positive 24h movement':change<0?'Negative 24h movement':'Flat 24h movement',tone=change>0?'positive':change<0?'negative':'neutral',venue=base.startsWith('XAU')?'Gold reference market':'Binance market pair';snapshot.innerHTML=`<div><span>MARKET</span><strong>${escapeHtml(venue)}</strong></div><div><span>PRICE</span><strong>${a?.price!=null?escapeHtml((a.quote||'USDT')+' '+money(a.price,priceDigits(a.price))):'—'}</strong></div><div><span>24H CHANGE</span><strong class="${tone}">${escapeHtml(signed(change))}</strong></div><div><span>MARKET DIRECTION</span><strong class="${tone}">${escapeHtml(direction)}</strong></div>`}mount.innerHTML=`<iframe title="${escapeHtml(base)} market chart" src="${chartUrl(base)}" loading="lazy" allowtransparency="true"></iframe>`;modal.classList.add('open');modal.setAttribute('aria-hidden','false');document.body.classList.add('modal-open')}
 function closeChart(){const modal=document.querySelector('#chartModal');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.querySelector('#chartMount').innerHTML='';document.body.classList.remove('modal-open')}
 function renderHotCoins(){
  const e=document.querySelector('#hotCoinsTrack');if(!e)return;
  const list=['BTC','ETH','SOL','BNB','XRP','DOGE','PAXG','XAUT','XAUUSD','XAUEUR','XAUGBP'].map(getAsset).filter(Boolean);
  e.innerHTML=list.map(a=>'<button class="hot-coin" data-hot="'+a.base+'"><b>'+a.base+'</b> '+(a.price?'$'+money(a.price,a.price<1?5:2):'—')+' <em class="'+((a.change||0)>=0?'up':'down')+'">'+signed(a.change)+'</em></button>').join('')||'Market feed is loading';
- e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>{state.selectedAsset=b.dataset.hot;state.tradeStage='choose';state.pendingTrade=null;void navigate('trade')}));
+ e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>openTradeMarket(b.dataset.hot)));
 }
 function loadTradeChart(){
  const mount=document.querySelector('#tradeChartFrame');
