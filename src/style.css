@@ -1963,3 +1963,14 @@ html,body{background:#0b0e11;color:#eaecef}
 .bibyt-investment-panel .side-switch button.active-buy{outline:2px solid #39d99a;outline-offset:1px}
 .bibyt-investment-panel .side-switch button.active-sell{outline:2px solid #ff7882;outline-offset:1px}
 @media(max-width:760px){.bibyt-trade-market-data{grid-template-columns:1fr}.bibyt-trade-chart-card{grid-column:auto}}
+
+
+/* Keep sign-out inside Account & Security; prevent logout controls crowding phone navigation. */
+.main-nav .nav-logout-link{display:none!important}
+.profile-signout-panel{border-color:rgba(255,105,105,.3)}
+.profile-signout-button{min-height:46px;padding:11px 18px;border:1px solid rgba(255,105,105,.55);border-radius:10px;background:rgba(150,35,45,.16);color:#ff8585;font-weight:750}
+.profile-signout-button:hover,.profile-signout-button:focus-visible{border-color:#ff8585;background:rgba(150,35,45,.28);outline:2px solid rgba(255,133,133,.22);outline-offset:2px}
+@media(max-width:700px){
+  .profile-signout-panel{padding:16px}
+  .profile-signout-button{width:100%;min-height:50px}
+}
