@@ -133,6 +133,11 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <p class="account-note">Explore the BIBYT platform, find answers and connect with our support team.</p>
       <div class="profile-resource-links"><button type="button" class="button button-outline" data-page="about">About BIBYT ↗</button><button type="button" class="button button-outline" data-page="faqs">Help Center &amp; FAQs ↗</button><button type="button" class="button button-outline" data-page="contact">Contact us ↗</button></div>
     </section>
+    <section class="account-panel profile-signout-panel">
+      <div class="account-panel-heading"><div><span class="eyebrow">SESSION &amp; ACCESS</span><h2>Sign out of BIBYT</h2></div></div>
+      <p class="account-note">Use this action when you have finished using your account, especially on a shared or public device.</p>
+      <button type="button" class="button profile-signout-button" data-action="logout">↪&nbsp; Log out</button>
+    </section>
   </div>`
 }
 
