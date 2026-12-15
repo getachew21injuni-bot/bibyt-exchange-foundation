@@ -33,7 +33,7 @@ const sections = [
   { id: 'orders', label: 'Orders', icon: '', title: 'Customer Orders', endpoint: '/admin/orders', description: 'Review customer limit orders, remaining quantities and reserved assets.' },
   { id: 'trade-fills', label: 'Trade Fills', icon: '', title: 'Customer Trade Fills', endpoint: '/admin/trade-fills', description: 'Review completed customer-to-customer matches and settlement records.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure real customer spot-order limits and workspace access. Worker execution switches remain separate.' },
+  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure timed-trade access, coin signals, investment plans, rates and durations.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
@@ -102,15 +102,15 @@ function tradeControlsMarkup(data = {}) {
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage timed-trade access, coin signals, investment plans, rates and expiry durations.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
     <div class="admin-trade-status-grid">
-      <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
-      <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
-      <div class="admin-trade-status-item"><span>Execution venue</span><strong class="is-ready">BIBYT customer book</strong></div>
+      <div class="admin-trade-status-item"><span>Timed trading</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
+      <div class="admin-trade-status-item"><span>Server expiry settlement</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
+      <div class="admin-trade-status-item"><span>Execution venue</span><strong class="is-ready">Wallet ledger</strong></div>
     </div>
     <form data-trade-controls>
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
-      <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Practice Quick Trade outcome controls<select name="simulationOutcomeMode">
+      <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Timed trades enabled</label>
+      <label>Legacy practice-balance controls<select name="simulationOutcomeMode">
         <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
         <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
         <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
