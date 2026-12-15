@@ -84,14 +84,14 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
     </section>
     <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">IDENTITY VERIFICATION</span><h2>Verify your identity</h2></div><span id="kycStatusBadge" class="account-status status-pending">Ready to submit</span></div>
-      <p class="account-note">Submit a clear image or PDF of your identity document. Your documents are stored privately and are visible only to authorized BIBYT administrators during review.</p>
+      <p class="account-note"><strong>Identity verification is FREE for now.</strong> No payment or deposit is required to apply. Submit a clear image or PDF of your identity document. Your documents are stored privately and are visible only to authorized BIBYT administrators during review.</p>
       <form id="kycSubmissionForm" class="account-form">
         <label>Legal name<input class="trade-input" name="legal_name" maxlength="160" required autocomplete="name" placeholder="Name as shown on your document"></label>
         <label>Country<input class="trade-input" name="country" maxlength="100" required autocomplete="country-name" placeholder="Country of issue"></label>
         <label>Document type<select class="trade-input" name="document_type" required><option value="">Choose document type</option><option value="Passport">Passport</option><option value="National ID">National ID</option><option value="Driving licence">Driving licence</option></select></label>
         <label>Document front (JPG, PNG or PDF · max 10 MB)<input class="trade-input" name="document_front" type="file" accept="image/jpeg,image/png,application/pdf" required></label>
         <label>Document back (optional · max 10 MB)<input class="trade-input" name="document_back" type="file" accept="image/jpeg,image/png,application/pdf"></label>
-        <button class="button button-primary" type="submit">Submit for verification</button>
+        <button class="button button-primary" type="submit">Submit for free verification</button>
         <p id="kycSubmissionFeedback" class="account-feedback" role="status"></p>
       </form>
     </section>
