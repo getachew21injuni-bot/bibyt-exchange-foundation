@@ -736,7 +736,7 @@ function renderHotCoins(){
  const e=document.querySelector('#hotCoinsTrack');if(!e)return;
  const list=['BTC','ETH','SOL','BNB','XRP','DOGE','PAXG','XAUT','XAUUSD','XAUEUR','XAUGBP'].map(getAsset).filter(Boolean);
  e.innerHTML=list.map(a=>'<button class="hot-coin" data-hot="'+a.base+'"><b>'+a.base+'</b> '+(a.price?'$'+money(a.price,a.price<1?5:2):'—')+' <em class="'+((a.change||0)>=0?'up':'down')+'">'+signed(a.change)+'</em></button>').join('')||'Market feed is loading';
- e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>openChart(b.dataset.hot)));
+ e.querySelectorAll('[data-hot]').forEach(b=>b.addEventListener('click',()=>{state.selectedAsset=b.dataset.hot;state.tradeStage='choose';state.pendingTrade=null;void navigate('trade')}));
 }
 function loadTradeChart(){
  const mount=document.querySelector('#tradeChartFrame');
