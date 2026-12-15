@@ -24,7 +24,7 @@ const state = {
   marketStatus: 'loading', lastUpdated: null, mobileMenu: false,
   user: null, profile: null, kycSubmitted: false, kycStatus: 'missing', notifications: [], notificationsOpen: false, isAdmin: false, adminTab: 'overview', authReady: false, authMode: 'login',
   selectedAsset: 'BTC', side: 'buy', orderType: 'market', amount: '100',
-  quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100', tradeControls: null, tradeMode: 'investment', pendingTrade: null, tradeAvailableUSDT: null, planTiers: null
+  quoteCurrency: 'USDT', watchlist: ['BTC', 'ETH', 'SOL'], investmentAmount: '100', tradeControls: null, tradeMode: 'investment', pendingTrade: null, tradeAvailableUSDT: null, planTiers: null, dismissedTradeResultId: null
 }
 const featured = [
   { symbol: 'BTCUSDT', base: 'BTC', name: 'Bitcoin', category: 'Crypto', icon: '₿', tone: 'orange' },
@@ -117,7 +117,7 @@ async function loadTradeControls() {
   if(state.user!==user||state.page!=='trade')return;
   state.tradeControls={enabled:false,tradingAllowed:false,quickTradesEnabled:false,allowedAssets:[],minOrderUsdt:0,maxOrderUsdt:0};
  }
- applyTradeControls();
+ updateTradePlanPreview();
  const signalMount=document.querySelector('#tradeSignalContent');if(signalMount)signalMount.innerHTML=renderTradeSignalMarkup(state.selectedAsset);
 }
 function renderTradeSignalMarkup(base){const signal=state.tradeControls?.marketSignals?.[base];const direction=String(signal?.direction||'WAIT').toUpperCase();const tone=direction==='BUY'?'positive':direction==='SELL'?'negative':'neutral';return '<div class="bibyt-signal-direction '+tone+'">'+escapeHtml(direction)+'</div><div class="bibyt-signal-meta"><span>Confidence</span><strong>'+(Number.isFinite(Number(signal?.confidence))?Math.max(0,Math.min(100,Number(signal.confidence)))+'%':'—')+'</strong></div><p class="bibyt-signal-note">'+escapeHtml(signal?.note||'No active signal has been published for this coin yet.')+'</p><p class="bibyt-signal-updated">'+(signal?.updatedAt?'Updated '+escapeHtml(new Date(signal.updatedAt).toLocaleString()):'Awaiting administrator update')+'</p>';}
@@ -152,7 +152,7 @@ async function loadQuickTrades(renderAfter=true) {
   const previousKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   const result=await quickTradeApi("/wallet/quick-trades");
   state.activeTrade=(result.activeTrades||[])[0]||null;
-  const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation"));
+  const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation")&&x.tradeId!==state.dismissedTradeResultId);
   state.tradeResult=state.activeTrade?null:recent||null;
   state.tradeAvailableUSDT=result.availableUSDT??state.tradeAvailableUSDT??null;
   const availableLabel=document.querySelector("#tradeAvailableUSDT");
@@ -170,7 +170,7 @@ async function startQuickTrade() {
  if(button){button.disabled=true;button.textContent="Starting trade…";}
  try {
   const result=await quickTradeApi("/wallet/quick-trades",{method:"POST",body:JSON.stringify({asset:p.base,side:p.side,amount:p.amount})});
-  state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.pendingTrade=null;state.tradeStage="active";render();updateTradeCountdown();
+  state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.dismissedTradeResultId=null;state.pendingTrade=null;state.tradeStage="active";render();updateTradeCountdown();
   showToast("Trade confirmed. Your USDT investment has been reserved in your BIBYT wallet.");
  } catch(error) { showToast(error.message||"The trade could not be started."); if(button){button.disabled=false;button.textContent="Confirm trade";} }
 }
@@ -507,7 +507,7 @@ function bindEvents(){
  app.querySelector('[data-trade-confirm]')?.addEventListener('click',()=>void startQuickTrade())
  
  app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset,true)){showToast('This market or amount is not enabled for your account.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price,rate:tier.rate,seconds:tier.seconds};state.tradeStage='confirm';render()})
- app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()})
+ app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.dismissedTradeResultId=state.tradeResult?.tradeId||null;state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()})
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
  app.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>{state.amount=b.dataset.amount;render()}))
  document.querySelector('#mobileMenuToggle')?.addEventListener('click',()=>{state.mobileMenu=!state.mobileMenu;render()})
