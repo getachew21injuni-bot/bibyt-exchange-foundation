@@ -1900,7 +1900,7 @@ html,body{background:#0b0e11;color:#eaecef}
     -webkit-overflow-scrolling:touch;
   }
   .main-nav::-webkit-scrollbar{display:none}
-  .main-nav .nav-link{flex:0 0 16.6667%;min-width:0}
+  .main-nav .nav-link{flex:0 0 20%;min-width:0}
   .main-nav .nav-logout-link{display:flex!important}
   .main-nav .nav-logout-link .nav-folder{width:100%}
   .main-nav .nav-logout-link .nav-folder-symbol{
@@ -1914,7 +1914,7 @@ html,body{background:#0b0e11;color:#eaecef}
   .top-actions{gap:3px}
   .top-actions .account-dashboard-button{min-width:48px;padding:0 6px}
   .top-actions .icon-button{min-width:34px}
-  .main-nav .nav-link{flex-basis:16.6667%}
+  .main-nav .nav-link{flex-basis:20%}
 }
 
 /* BIBYT single-ticket timed trade workspace */
