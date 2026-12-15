@@ -1974,3 +1974,17 @@ html,body{background:#0b0e11;color:#eaecef}
   .profile-signout-panel{padding:16px}
   .profile-signout-button{width:100%;min-height:50px}
 }
+
+
+/* Account & Security: keep sign-out permanently visible, separate from collapsed settings. */
+.profile-layout-full>.profile-signout-panel{grid-column:1/-1;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:20px;border:1px solid rgba(255,105,105,.5);border-left:4px solid #ff777f;border-radius:14px;background:linear-gradient(110deg,rgba(115,30,38,.24),rgba(16,24,37,.96))}
+.profile-signout-panel .account-panel-heading{margin:0}
+.profile-signout-panel .account-panel-heading h2{font-size:18px}
+.profile-signout-panel .account-note{margin:0;line-height:1.55}
+.profile-signout-button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:13px 18px;border:1px solid #ff777f;border-radius:10px;background:linear-gradient(100deg,#8d2631,#5c1d28);color:#fff;font-size:15px;font-weight:800;letter-spacing:.02em;box-shadow:0 5px 18px rgba(150,35,45,.2)}
+.profile-signout-button:hover,.profile-signout-button:focus-visible{background:linear-gradient(100deg,#a52d3a,#70212d);outline:2px solid rgba(255,133,133,.35);outline-offset:3px}
+@media(max-width:760px){
+ .profile-layout-full>.profile-signout-panel{grid-column:1;gap:11px;padding:16px}
+ .profile-signout-panel .account-panel-heading h2{font-size:17px}
+ .profile-signout-button{min-height:54px;font-size:16px}
+}
