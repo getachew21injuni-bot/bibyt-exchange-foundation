@@ -197,6 +197,11 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
         kycBadge.className='account-status '+(status==='approved'?'status-success':status==='rejected'?'status-rejected':'status-pending');
         kycFeedback.textContent=status==='approved'?'Your identity verification is approved.':status==='rejected'?'Please review your details and submit updated documents for another review.':'Your documents are awaiting administrator review.';
         if(status!=='rejected')kycForm.querySelector('button[type="submit"]').disabled=true;
+        const kycPanel=kycForm.closest('.account-panel');
+        if(kycPanel)kycPanel.hidden=status==='approved';
+      }else{
+        const kycPanel=kycForm.closest('.account-panel');
+        if(kycPanel)kycPanel.hidden=false;
       }
     }catch(error){kycFeedback.textContent=error.message||"We're refreshing your verification status. Please try again shortly."}
   };
