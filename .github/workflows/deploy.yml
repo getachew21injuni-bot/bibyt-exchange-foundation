@@ -1,4 +1,5 @@
 name: Deploy Firebase Hosting
+# Production redeploy trigger for the latest verified customer-account fixes.
 on:
   push:
     branches: [main]
