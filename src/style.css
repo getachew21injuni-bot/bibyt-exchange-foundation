@@ -1862,3 +1862,13 @@ html,body{background:#0b0e11;color:#eaecef}
 .bibyt-identity-alert-copy p{margin:5px 0 0;color:var(--muted,#b9bdc7);font-size:12px;line-height:1.5}
 .bibyt-identity-alert-action{flex:0 0 auto;white-space:nowrap}
 @media(max-width:620px){.bibyt-identity-alert{align-items:flex-start;flex-wrap:wrap;gap:10px;margin:12px auto 16px;padding:13px;width:calc(100% - 24px)}.bibyt-identity-alert-icon{width:30px;height:30px;flex-basis:30px}.bibyt-identity-alert-copy{flex:1 1 calc(100% - 45px)}.bibyt-identity-alert-copy strong{font-size:12px}.bibyt-identity-alert-action{margin-left:40px}}
+
+
+/* Mobile account navigation: keep logout inside Account & Security, never in the fixed tab bar. */
+@media(max-width:760px){
+  .app-shell.authenticated-mode main{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  .app-shell.authenticated-mode .main-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .app-shell.authenticated-mode .main-nav .nav-link{min-width:0}
+  .account-security-logout{scroll-margin-bottom:calc(90px + env(safe-area-inset-bottom))}
+  .account-security-logout [data-action="logout"]{min-width:150px;min-height:44px}
+}
