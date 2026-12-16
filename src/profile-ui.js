@@ -130,6 +130,11 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <p class="account-note">Fingerprint, face recognition and device passkeys can be added without BIBYT storing biometric data. Secure enrollment will be available after device challenge verification is completed.</p>
       <button id="checkBiometricSupport" type="button" class="button button-outline">Check device support</button><p id="biometricFeedback" class="account-feedback" role="status"></p>
     </section>
+    <section class="account-panel account-security-logout">
+      <div class="account-panel-heading"><div><span class="eyebrow">ACCOUNT &amp; SECURITY</span><h2>Sign out of BIBYT</h2></div></div>
+      <p class="account-note">Sign out securely when you have finished using this account. Your account data remains saved.</p>
+      <button type="button" class="button button-outline" data-action="logout">↪ Log out</button>
+    </section>
     <section class="account-panel">
       <div class="account-panel-heading"><div><span class="eyebrow">BIBYT INFORMATION &amp; HELP</span><h2>Platform resources</h2></div></div>
       <p class="account-note">Explore the BIBYT platform, find answers and connect with our support team.</p>
