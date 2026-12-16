@@ -1107,5 +1107,19 @@ loadMarkets();
 window.setInterval(()=>{if(document.visibilityState!=='hidden')loadMarkets()},30000);
 window.addEventListener('online',()=>loadMarkets());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state.marketStatus!=='ready')loadMarkets()});
+const refreshCustomerKycStatus=async()=>{
+  const user=auth.currentUser;
+  if(!user||state.user?.uid!==user.uid)return;
+  try{
+    const identity=await getMyKycSubmissionStatus(user);
+    if(state.user?.uid!==user.uid)return;
+    const changed=state.kycStatus!==identity.status||state.kycSubmitted!==identity.submitted;
+    state.kycStatus=identity.status;
+    state.kycSubmitted=identity.submitted;
+    if(changed)render();
+  }catch(error){console.warn('BIBYT identity status refresh failed:',error)}
+};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshCustomerKycStatus()});
+window.addEventListener('focus',()=>void refreshCustomerKycStatus());
 window.setInterval(updateTradeCountdown,1000);
 window.setInterval(()=>{if(state.page==='trade'&&document.visibilityState!=='hidden')void loadTradeOrderBook()},5000);
