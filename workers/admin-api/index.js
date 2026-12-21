@@ -638,7 +638,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
       })]); } catch (_) {}
       wallet = await getDocument(env, "simulationWallets", claims.sub);
     }
-    if (!wallet || wallet.accountType !== "simulation_only") { const error = new Error("Your practice balance is being initialized. Refresh and try again."); error.status = 409; throw error; }
+    if (!wallet || wallet.accountType !== "simulation_only") { const error = new Error("Your BIBYT trading balance is being initialized. Refresh and try again."); error.status = 409; throw error; }
     return wallet;
   };
   const settleDue = async () => {
@@ -649,9 +649,9 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
         const trade = await getDocument(env,"simulationActiveTrades",item.id);
         if (!trade || trade.status !== "active" || trade.uid !== claims.sub || Date.parse(trade.expiresAt || "") > Date.now()) continue;
         const wallet = await getDocument(env,"simulationWallets",claims.sub);
-        if (!wallet || wallet.accountType !== "simulation_only") throw new Error("Practice wallet is unavailable.");
+        if (!wallet || wallet.accountType !== "simulation_only") throw new Error("BIBYT trading balance is unavailable.");
         const amount=Number(trade.amount), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
-        if (!(amount>0) || reserved+1e-8<amount) throw new Error("Practice reservation does not match the practice balance.");
+        if (!(amount>0) || reserved+1e-8<amount) throw new Error("Trade reservation does not match the available BIBYT trading balance.");
         const exit=await quickTradeQuote(trade.asset), entry=Number(trade.entryPrice);
         if (!(entry>0&&exit>0)) throw new Error("A valid market quote is required.");
         const movement=(exit-entry)/entry, favorable=trade.side==="buy"?movement>0:movement<0;
@@ -660,7 +660,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
         const pnl=Math.round((rawPnl+Number.EPSILON)*100)/100;
         const balanceAfter=Math.round((balance+pnl+Number.EPSILON)*100)/100;
         const reservedAfter=Math.max(0,Math.round((reserved-amount+Number.EPSILON)*100)/100);
-        if(balanceAfter < -1e-8 || reservedAfter > balanceAfter+1e-8) throw new Error("Practice balance cannot cover this settlement.");
+        if(balanceAfter < -1e-8 || reservedAfter > balanceAfter+1e-8) throw new Error("BIBYT trading balance cannot cover this settlement.");
         const completedAt=new Date().toISOString(), result=pnl>0?"win":pnl<0?"loss":"even", ledgerId="sim_quick_"+item.id;
         const completed={status:"completed",result,exitPrice:exit,pnlUSDT:pnl,signedAmount:pnl,balanceAfter,outcomeMode:mode,completedAt,updatedAt:completedAt};
         const ledger={uid:claims.sub,tradeId:item.id,type:"quick_trade_"+result,asset:"VIRTUAL_USDT",amount:Math.abs(pnl),signedAmount:pnl,pnlUSDT:pnl,
@@ -703,7 +703,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
       activeTrades:active.filter(t=>t.status==="active").sort((a,b)=>String(a.expiresAt).localeCompare(String(b.expiresAt))),
       recentTrades:recent.filter(t=>String(t.type||"").startsWith("quick_trade_")&&t.status==="completed").sort((a,b)=>String(b.completedAt||"").localeCompare(String(a.completedAt||""))).slice(0,30)};
   }
-  const error=new Error("Practice trade endpoint not found.");error.status=404;throw error;
+  const error=new Error("Trade endpoint not found.");error.status=404;throw error;
 }
 async function handleQuickTrade(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
