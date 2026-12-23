@@ -639,11 +639,9 @@ async function settleDueQuickTrades(env) {
         outcomeMode: trade.outcomeMode, winPercent: trade.winPercent, lossPercent: trade.lossPercent
       });
       const pnl = settlement.pnl;
-      const balanceAfter = Math.round((balance + pnl + Number.EPSILON) * 100) / 100;
+      const balanceAfter = Math.round((Math.max(0, balance + pnl) + Number.EPSILON) * 100) / 100;
       const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
-      if (balanceAfter < -1e-8 || reservedAfter > balanceAfter + 1e-8) {
-        throw new Error("Virtual balance cannot cover this settlement.");
-      }
+      if (!Number.isFinite(balanceAfter)) throw new Error("Virtual balance settlement is invalid.");
       const completedAt = new Date().toISOString();
       const ledgerId = "sim_quick_" + item.id;
       const completed = {
@@ -653,7 +651,7 @@ async function settleDueQuickTrades(env) {
       };
       const ledger = {
         uid: item.uid, tradeId: item.id, type: "quick_trade_" + settlement.result,
-        asset: "VIRTUAL_USDT", amount: Math.abs(pnl), signedAmount: pnl, pnlUSDT: pnl,
+        asset: "VIRTUAL_USDT", amount, signedAmount: pnl, pnlUSDT: pnl,
         investmentAmount: amount, balanceBefore: balance, balanceAfter, status: "completed",
         market: trade.asset + "/USDT", side: trade.side, entryPrice: Number(trade.entryPrice),
         exitPrice, rate: trade.rate, durationSeconds: trade.durationSeconds,
