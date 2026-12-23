@@ -544,9 +544,8 @@ const QUICK_TRADE_TIERS = [
 ];
 const QUICK_TRADE_ASSETS = new Set(["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]);
 async function quickTradeQuote(asset) {
-  const pair = asset + "USDT";
-  // Binance publishes the same public spot ticker through several API hosts.
-  // Query them together so a regional/API-host outage does not block a customer trade.
+  const symbol = String(asset || "").toUpperCase();
+  const pair = symbol + "USDT";
   const hosts = [
     "https://data-api.binance.vision",
     "https://api.binance.com",
@@ -555,20 +554,36 @@ async function quickTradeQuote(asset) {
     "https://api3.binance.com",
     "https://api4.binance.com"
   ];
-  const quotes = hosts.map(async host => {
-    const response = await fetch(host + "/api/v3/ticker/price?symbol=" + encodeURIComponent(pair), {
+  const readJsonPrice = async (url, selector) => {
+    const response = await fetch(url, {
       signal: AbortSignal.timeout(4500),
-      headers: { "Accept": "application/json" }
+      headers: { "Accept": "application/json" },
+      cf: { cacheTtl: 0, cacheEverything: false }
     });
     if (!response.ok) throw new Error("Market source unavailable");
     const data = await response.json();
-    const price = Number(data?.price);
+    const price = Number(selector(data));
     if (!(price > 0) || !Number.isFinite(price)) throw new Error("Invalid market quote");
     return price;
-  });
+  };
+  const binanceQuotes = hosts.map(host =>
+    readJsonPrice(host + "/api/v3/ticker/price?symbol=" + encodeURIComponent(pair), data => data?.price)
+  );
   try {
-    return await Promise.any(quotes);
+    return await Promise.any(binanceQuotes);
   } catch (_) {
+    // Independent fallback: Coinbase USD spot plus its USDT/USD spot conversion.
+    // Convert both legs so the Worker still records and settles in USDT.
+    try {
+      const [assetUsd, usdtUsd] = await Promise.all([
+        readJsonPrice("https://api.coinbase.com/v2/prices/" + encodeURIComponent(symbol + "-USD") + "/spot", data => data?.data?.amount),
+        readJsonPrice("https://api.coinbase.com/v2/prices/USDT-USD/spot", data => data?.data?.amount)
+      ]);
+      const usdtPrice = assetUsd / usdtUsd;
+      if (usdtPrice > 0 && Number.isFinite(usdtPrice)) return usdtPrice;
+    } catch (_) {
+      // Keep the trade unaccepted if neither independent source can quote it.
+    }
     throw new Error("Live market data is reconnecting. Please try again shortly.");
   }
 }
