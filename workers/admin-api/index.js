@@ -9,7 +9,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
-import { calculateQuickTradePnl, calculateVirtualQuickTradePnl } from "./quick-trade-settlement.js";
+import { calculateQuickTradePnl, calculateVirtualQuickTradePnl, resolveVirtualQuickTradeOutcome } from "./quick-trade-settlement.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -735,18 +735,12 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
 
     // Match OnChainSpro priority: a global forced result overrides the user;
     // user outcome and percentages apply when global mode is Market-Based.
-    const globalMode = ["market", "win", "lose"].includes(controls?.simulationOutcomeMode)
-      ? controls.simulationOutcomeMode : "market";
-    const userMode = ["inherit", "market", "win", "lose"].includes(userControls?.simulationOutcomeMode)
-      ? userControls.simulationOutcomeMode : "inherit";
-    const outcomeMode = globalMode === "win" || globalMode === "lose"
-      ? globalMode : (userMode === "inherit" ? globalMode : userMode);
-    const userWinPercent = Number(userControls?.simulationWinPercent);
-    const userLossPercent = Number(userControls?.simulationLossPercent);
-    const winPercent = Math.min(100, Math.max(1,
-      globalMode === "win" ? (Number(controls?.simulationWinPercent) || 15) : (userWinPercent || 15)));
-    const lossPercent = Math.min(100, Math.max(1,
-      globalMode === "lose" ? (Number(controls?.simulationLossPercent) || 50) : (userLossPercent || 50)));
+    const outcome = resolveVirtualQuickTradeOutcome({
+      globalMode: controls?.simulationOutcomeMode, userMode: userControls?.simulationOutcomeMode,
+      globalWinPercent: controls?.simulationWinPercent, globalLossPercent: controls?.simulationLossPercent,
+      userWinPercent: userControls?.simulationWinPercent, userLossPercent: userControls?.simulationLossPercent
+    });
+    const outcomeMode = outcome.mode, winPercent = outcome.winPercent, lossPercent = outcome.lossPercent;
 
     const entryPrice = await quickTradeQuote(asset);
     const id = "simqt_" + crypto.randomUUID().replace(/-/g, "");
