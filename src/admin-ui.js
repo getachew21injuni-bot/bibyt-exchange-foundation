@@ -110,27 +110,6 @@ function tradeControlsMarkup(data = {}) {
         <div class="admin-trade-status-item"><span>Settlement record</span><strong class="is-ready">Wallet ledger</strong></div>
       </div>
     </section>
-    <section class="admin-notification-composer" style="margin:0 0 18px">
-      <h3>Demo Trade Outcome Controls</h3>
-      <p><strong>Demo only.</strong> These settings are stored separately from Normal Trading. They must never change customer real-money balances or real-money trade results.</p>
-      <form data-demo-outcome-controls>
-        <label><input name="enabled" type="checkbox" ${data.demoControls?.enabled === true ? 'checked' : ''}> Enable customer Demo Trading</label>
-        <p class="wallet-helper">Leave disabled until the isolated Demo customer experience is ready. Normal Trading is unaffected.</p>
-        <label>Demo trade outcome mode
-          <select name="mode">
-            <option value="market" ${(data.demoControls?.mode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
-            <option value="win" ${data.demoControls?.mode === 'win' ? 'selected' : ''}>Set Win</option>
-            <option value="lose" ${data.demoControls?.mode === 'lose' ? 'selected' : ''}>Set Lose</option>
-          </select>
-        </label>
-        <label>Demo wallet initial funding (USDT)
-          <input name="startingBalanceUsdt" type="number" min="0" max="1000000000" step="0.01" value="${esc(data.demoControls?.startingBalanceUsdt ?? 0)}" required>
-        </label>
-        <p class="wallet-helper">This amount is only a configurable starting balance for newly created Demo wallets. It is not real USDT and cannot be withdrawn or transferred.</p>
-        <button class="admin-action-button" type="submit">Save Demo Settings</button>
-        <p class="wallet-helper" role="status" aria-live="polite">Current Demo setting: ${esc(data.demoControls?.mode || 'market').toUpperCase()}. This does not affect Normal Trading.</p>
-      </form>
-    </section>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
       <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
@@ -660,36 +639,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } catch (error) {
       notify(error.message || 'Could not save customer controls.');
       button.disabled = false;
-    }
-  });
-  panel?.addEventListener('submit', async event => {
-    const form = event.target.closest('[data-demo-outcome-controls]');
-    if (!form) return;
-    event.preventDefault();
-    const data = new FormData(form);
-    const mode = String(data.get('mode') || 'market');
-    const enabled = data.get('enabled') === 'on';
-    const startingBalanceUsdt = Number(data.get('startingBalanceUsdt'));
-    if (!['market','win','lose'].includes(mode) || !Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
-      notify('Enter a valid Demo starting balance (0 to 1,000,000,000 USDT).');
-      return;
-    }
-    if (!window.confirm('Save Demo-only outcome and initial funding settings? Normal Trading will remain unchanged.')) return;
-    const button = form.querySelector('button[type="submit"]');
-    if (button) button.disabled = true;
-    try {
-      const token = await getToken();
-      const response = await fetch(API + '/admin/demo-trade-controls', {
-        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({mode,enabled,startingBalanceUsdt}), cache:'no-store'
-      });
-      const result = await response.json();
-      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save Demo outcome setting');
-      notify('Demo Trade outcome setting saved. Normal Trading is unchanged.');
-      await load();
-    } catch (error) {
-      notify(error.message || 'Could not save Demo outcome setting.');
-      if (button) button.disabled = false;
     }
   });
   panel?.addEventListener('submit', async event => {
