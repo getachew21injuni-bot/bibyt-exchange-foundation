@@ -2333,7 +2333,7 @@ async function handleAdmin(request, env, url, admin) {
       listDocuments(env, "userTradeControls", 1000),
       queryDocuments(env, "activeTrades", "status", "active", 100),
       queryDocuments(env, "activeTrades", "status", "pending_review", 100),
-      listDocuments(env, "tradeLedger", 100)
+      listDocuments(env, "tradeLedger", 20)
     ]);
     const users = authUsers.filter(user => !user.disabled).map(user => ({
       uid:user.uid, email:user.email, displayName:user.displayName
