@@ -203,6 +203,7 @@ function renderTradeOrderPanel(current,price){
     <div><span>Trade amount</span><strong>${money(amount)} USDT</strong></div>
     ${side?`<div><span>Direction</span><strong class="bibyt-settlement-direction ${side==="sell"?"sell":"buy"}">${escapeHtml(side.toUpperCase())}</strong></div>`:""}
     ${r.rate!=null?`<div><span>Plan rate</span><strong>${money(Number(r.rate),2)}%</strong></div>`:""}
+    ${r.durationSeconds!=null?`<div><span>Duration</span><strong>${money(Number(r.durationSeconds),0)} seconds</strong></div>`:""}
     <div><span>Entry price</span><strong>${r.entryPrice==null?"—":money(r.entryPrice,priceDigits(Number(r.entryPrice)))} USDT</strong></div>
     <div><span>Exit price</span><strong>${r.exitPrice==null?"—":money(r.exitPrice,priceDigits(Number(r.exitPrice)))} USDT</strong></div>
     <div><span>Settlement</span><strong>Server-settled</strong></div>
