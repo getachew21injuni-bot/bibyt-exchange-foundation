@@ -236,7 +236,6 @@ function updateTradePlanPreview(){
  document.querySelectorAll('.trade-plan-tier-chip').forEach((el,i)=>el.classList.toggle('selected',!!tier&&investmentTiers[i]===tier));
  applyTradeControls();
 }
-let quickTradeRefreshInFlight = false;
 let quickTradeLoadVersion = 0;
 const quickTradeResultDismissalKey = () => 'bibyt-dismissed-quick-trade-result:' + String(state.user?.uid || 'guest') + ':' + state.tradeAccountMode;
 async function quickTradeApi(path, options={}) {
@@ -250,7 +249,6 @@ async function quickTradeApi(path, options={}) {
 async function loadQuickTrades(renderAfter=true) {
  if(!state.user||state.page!=="trade")return;
  const loadVersion=++quickTradeLoadVersion;
- quickTradeRefreshInFlight=true;
  try {
   const previousKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   const endpoint=state.tradeAccountMode==="demo"?"/wallet/demo/quick-trades":"/wallet/quick-trades";
@@ -268,7 +266,7 @@ async function loadQuickTrades(renderAfter=true) {
   const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   if(renderAfter||previousKey!==nextKey){safeRender();updateTradeCountdown();}
  } catch(error) { showToast(error.message||"Your trade status could not be refreshed."); }
- finally { if(loadVersion===quickTradeLoadVersion)quickTradeRefreshInFlight=false; }
+ finally {}
 }
 async function startQuickTrade() {
  if(!state.pendingTrade||!state.user)return;
