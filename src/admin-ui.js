@@ -94,6 +94,20 @@ function tradeControlsMarkup(data = {}) {
   const saved = new Map((data.userControls || []).map(item => [item.uid, item]));
   const selectedUid = users[0]?.uid || '';
   const selected = saved.get(selectedUid) || {};
+  const reviews = Array.isArray(data.pendingReviews) ? data.pendingReviews : [];
+  const reviewMarkup = reviews.length ? reviews.map(item => `
+    <form class="admin-trade-review-card" data-trade-review data-trade-id="${esc(item.id)}">
+      <div class="admin-trade-review-heading"><strong>${esc(item.market || (item.asset + '/USDT'))} · ${esc(String(item.side || '').toUpperCase())}</strong><span>Pending review</span></div>
+      <div class="admin-trade-review-details">
+        <span>Customer UID: ${esc(item.uid)}</span><span>Investment: ${fmt(item.amount)} USDT</span>
+        <span>Entry: ${fmt(item.entryPrice)}</span><span>Recorded exit: ${fmt(item.exitPrice)}</span>
+        <span>Rate: ${fmt(item.rate)}%</span><span>Expired: ${date(item.expiresAt)}</span>
+      </div>
+      <label>Review action<select name="action"><option value="approve">Approve recorded market result</option><option value="correct">Correct recorded exit price</option></select></label>
+      <label>Exit price (used only for correction)<input name="exitPrice" type="number" min="0.00000001" step="any" value="${esc(item.exitPrice)}"></label>
+      <label>Reason (required for correction)<textarea name="reason" rows="2" maxlength="500" placeholder="Explain the objective quote correction, if needed"></textarea></label>
+      <button class="admin-action-button" type="submit">Review and settle trade</button>
+    </form>`).join('') : '<p class="wallet-helper">No timed trades are waiting for settlement review.</p>';
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
@@ -139,7 +153,8 @@ function tradeControlsMarkup(data = {}) {
       <small>Leave either limit empty to inherit the global setting. Trading permissions are checked by the Worker for every customer order and practice trade request.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Quick Trade outcome controls</strong><span>Force Win and Force Lose apply only to the separate practice balance and ledger. They never change real customer wallet balances, deposits, withdrawals or customer limit-order settlements. Market-Based uses recorded live market quotes.</span></p>
+    <p class="admin-safe-note"><strong>Practice outcome controls only</strong><span>Force Win and Force Lose apply only to the separate practice balance. Real customer USDT timed trades use the recorded market result and require administrator settlement review.</span></p>
+    <section class="admin-trade-review-section"><div class="admin-trade-controls-heading"><div><span class="eyebrow">REAL USDT SETTLEMENT</span><h3>Pending settlement review</h3><p>Expired timed trades remain reserved until an administrator approves the recorded market quote or documents an objective quote correction.</p></div><strong>${reviews.length} pending</strong></div><div class="admin-trade-review-list">${reviewMarkup}</div></section>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -671,6 +686,31 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
+      if (button) button.disabled = false;
+    }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-trade-review]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const action = String(data.get('action') || 'approve');
+    const payload = { action, exitPrice: String(data.get('exitPrice') || ''), reason: String(data.get('reason') || '').trim() };
+    if (action === 'correct' && payload.reason.length < 8) { notify('A correction requires a reason of at least 8 characters.'); return; }
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/trade-settlements/' + encodeURIComponent(form.dataset.tradeId) + '/review', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), cache: 'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Trade settlement review failed');
+      notify('Trade settlement completed. Wallet balance: ' + result.balanceAfter + ' USDT.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Trade settlement review failed.');
       if (button) button.disabled = false;
     }
   });

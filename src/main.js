@@ -181,8 +181,11 @@ function renderTradeOrderPanel(current,price){
  const tiers=investmentTiers.map((item,i)=>`<button type="button" class="bibyt-plan-option ${tier===item?"selected":""}" data-plan-tier="${i}" aria-pressed="${tier===item?"true":"false"}"><span class="bibyt-plan-rate">${item.rate}%</span><strong>${item.seconds}s</strong><small>${item.label}</small></button>`).join("");
  if(state.tradeStage==="active"&&state.activeTrade){
   const t=state.activeTrade;
+  if(t.status==="pending_review"){
+   return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel bibyt-active-trade"><div class="bibyt-ticket-top"><span class="eyebrow">TIMED TRADE</span><span class="bibyt-plan-status">PENDING REVIEW</span></div><h2>${t.side==="buy"?"Buy":"Sell"} ${escapeHtml(t.asset)}</h2><div class="bibyt-countdown-wrap"><span>Settlement status</span><strong>Awaiting review</strong></div><div class="bibyt-review-grid"><div><span>Trade amount</span><strong>${money(t.amount)} USDT</strong></div><div><span>Plan rate</span><strong>${t.rate}%</strong></div><div><span>Entry price</span><strong>${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</strong></div><div><span>Recorded exit quote</span><strong>${t.exitPrice==null?"Pending":money(t.exitPrice,priceDigits(t.exitPrice))+" USDT"}</strong></div></div><p class="bibyt-plan-disclaimer">Your trade has expired. Its recorded market result is awaiting administrator review. The reserved USDT remains unavailable until settlement is completed; no result has been credited yet.</p></aside>`;
+  }
   const remaining=Math.max(0,Math.ceil((Date.parse(t.expiresAt)-Date.now())/1000));
-  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel bibyt-active-trade"><div class="bibyt-ticket-top"><span class="eyebrow">TIMED TRADE</span><span class="bibyt-plan-status">ACTIVE</span></div><h2>${t.side==="buy"?"Buy":"Sell"} ${escapeHtml(t.asset)}</h2><div class="bibyt-countdown-wrap"><span>Time remaining</span><strong id="tradeCountdown">${remaining}s</strong></div><div class="bibyt-review-grid"><div><span>Trade amount</span><strong>${money(t.amount)} USDT</strong></div><div><span>Plan rate</span><strong>${t.rate}%</strong></div><div><span>Entry price</span><strong>${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</strong></div><div><span>Duration</span><strong>${t.durationSeconds}s</strong></div></div><p class="bibyt-plan-disclaimer">Internal timed trade. Settlement is processed by the BIBYT server under the active published rules; this is not an external exchange order.</p></aside>`;
+  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel bibyt-active-trade"><div class="bibyt-ticket-top"><span class="eyebrow">TIMED TRADE</span><span class="bibyt-plan-status">ACTIVE</span></div><h2>${t.side==="buy"?"Buy":"Sell"} ${escapeHtml(t.asset)}</h2><div class="bibyt-countdown-wrap"><span>Time remaining</span><strong id="tradeCountdown">${remaining}s</strong></div><div class="bibyt-review-grid"><div><span>Trade amount</span><strong>${money(t.amount)} USDT</strong></div><div><span>Plan rate</span><strong>${t.rate}%</strong></div><div><span>Entry price</span><strong>${money(t.entryPrice,priceDigits(t.entryPrice))} USDT</strong></div><div><span>Duration</span><strong>${t.durationSeconds}s</strong></div></div><p class="bibyt-plan-disclaimer">At expiry, the Worker records a market exit quote for administrator settlement review. Your reserved funds remain held until review is complete.</p></aside>`;
  }
  if(state.tradeStage==="result"&&state.tradeResult){
   const r=state.tradeResult,won=String(r.type||"").endsWith("_win")||r.result==="win",lost=String(r.type||"").endsWith("_loss")||r.result==="loss";
@@ -203,18 +206,19 @@ function renderTradeOrderPanel(current,price){
     <div><span>Trade amount</span><strong>${money(amount)} USDT</strong></div>
     ${side?`<div><span>Direction</span><strong class="bibyt-settlement-direction ${side==="sell"?"sell":"buy"}">${escapeHtml(side.toUpperCase())}</strong></div>`:""}
     ${r.rate!=null?`<div><span>Plan rate</span><strong>${money(Number(r.rate),2)}%</strong></div>`:""}
+    ${r.durationSeconds!=null?`<div><span>Duration</span><strong>${money(Number(r.durationSeconds),0)} seconds</strong></div>`:""}
     <div><span>Entry price</span><strong>${r.entryPrice==null?"—":money(r.entryPrice,priceDigits(Number(r.entryPrice)))} USDT</strong></div>
     <div><span>Exit price</span><strong>${r.exitPrice==null?"—":money(r.exitPrice,priceDigits(Number(r.exitPrice)))} USDT</strong></div>
     <div><span>Settlement</span><strong>Server-settled</strong></div>
     <div class="bibyt-settlement-total"><span>Trade amount + result</span><strong>${money(Math.max(0,totalAfterTrade))} USDT</strong></div>
    </div>
    <div class="bibyt-wallet-settlement"><span><i>✓</i> Balance after settlement</span><strong>${r.balanceAfter==null?"Updating…":money(r.balanceAfter)+" USDT"}</strong></div>
-   <button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade <span aria-hidden="true">→</span></button>
+   <div class="bibyt-result-actions"><button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade <span aria-hidden="true">→</span></button><button type="button" class="button button-quiet trade-secondary-button" data-trade-close aria-label="Close completed trade result">Close</button></div>
   </aside>`;
  }
  if(state.tradeStage==="confirm"&&state.pendingTrade){
   const p=state.pendingTrade,estimatedProfit=Number(p.amount)*Number(p.rate)/100,estimatedLoss=estimatedProfit,potentialReturn=Number(p.amount)+estimatedProfit;
-  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">TRADE CONFIRMATION</span><span class="bibyt-plan-status">READY</span></div><h2>${p.side==="buy"?"Buy":"Sell"} ${escapeHtml(p.base)}</h2><p class="trade-ticket-intro">${escapeHtml(p.base)}/USDT · Market reference ${money(p.price,priceDigits(p.price))} USDT</p><div class="bibyt-review-grid"><div><span>Trade amount</span><strong>${money(p.amount)} USDT</strong></div><div><span>Direction</span><strong>${p.side==="buy"?"Buy":"Sell"}</strong></div><div><span>Plan rate</span><strong>${p.rate}%</strong></div><div><span>Duration</span><strong>${p.seconds} seconds</strong></div><div><span>Estimated profit if successful</span><strong>${money(estimatedProfit)} USDT</strong></div><div><span>Estimated loss if market moves against you</span><strong>−${money(estimatedLoss)} USDT</strong></div><div class="bibyt-review-total"><span>Potential total return</span><strong>${money(potentialReturn)} USDT</strong></div></div><p class="bibyt-plan-disclaimer">Your USDT is reserved when you confirm. The Worker records the live entry price and settles at expiry using the market quote. The result can be a profit, loss or break-even; administrator settings cannot choose the result.</p><button type="button" class="button button-primary bibyt-plan-primary" data-trade-confirm>Confirm trade</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-plan-back>Back to amount</button></aside>`;
+  return `<aside class="order-panel trade-ticket-panel bibyt-investment-panel"><div class="bibyt-ticket-top"><span class="eyebrow">TRADE CONFIRMATION</span><span class="bibyt-plan-status">READY</span></div><h2>${p.side==="buy"?"Buy":"Sell"} ${escapeHtml(p.base)}</h2><p class="trade-ticket-intro">${escapeHtml(p.base)}/USDT · Market reference ${money(p.price,priceDigits(p.price))} USDT</p><div class="bibyt-review-grid"><div><span>Trade amount</span><strong>${money(p.amount)} USDT</strong></div><div><span>Direction</span><strong>${p.side==="buy"?"Buy":"Sell"}</strong></div><div><span>Plan rate</span><strong>${p.rate}%</strong></div><div><span>Duration</span><strong>${p.seconds} seconds</strong></div><div><span>Estimated profit if successful</span><strong>${money(estimatedProfit)} USDT</strong></div><div><span>Estimated loss if market moves against you</span><strong>−${money(estimatedLoss)} USDT</strong></div><div class="bibyt-review-total"><span>Potential total return</span><strong>${money(potentialReturn)} USDT</strong></div></div><p class="bibyt-plan-disclaimer">Your USDT is reserved when you confirm. The Worker records the live entry price and an exit quote at expiry. The market-based result is then reviewed by an administrator before your reserved USDT is released and the wallet ledger is updated. The result can be a profit, loss or break-even.</p><button type="button" class="button button-primary bibyt-plan-primary" data-trade-confirm>Confirm trade</button><button type="button" class="button button-quiet trade-secondary-button" data-trade-plan-back>Back to amount</button></aside>`;
  }
  if(state.tradeStage==="configure"&&state.tradeMode==="limit"){
   return `<aside class="order-panel trade-ticket-panel"><div class="order-panel-head"><strong>${sideLabel} ${escapeHtml(base)}/USDT</strong></div><div class="trade-ticket-market"><span>Reference price</span><strong>${priceLabel}</strong></div><p class="trade-ticket-intro">Set your customer limit price and amount in the BIBYT order form.</p><button type="button" class="button button-quiet trade-secondary-button" data-trade-cancel>Back to Buy / Sell</button></aside>`;
@@ -233,6 +237,7 @@ function updateTradePlanPreview(){
  applyTradeControls();
 }
 let quickTradeRefreshInFlight = false;
+const quickTradeResultDismissalKey = () => 'bibyt-dismissed-quick-trade-result:' + String(state.user?.uid || 'guest');
 async function quickTradeApi(path, options={}) {
  if(!state.user)throw new Error("Sign in to start a trade.");
  const token=await state.user.getIdToken();
@@ -249,11 +254,12 @@ async function loadQuickTrades(renderAfter=true) {
   const result=await quickTradeApi("/wallet/quick-trades");
   state.activeTrade=(result.activeTrades||[])[0]||null;
   const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation"));
-  state.tradeResult=state.activeTrade?null:recent||null;
+  const dismissedTradeId=safeStorageGet('sessionStorage',quickTradeResultDismissalKey());
+  state.tradeResult=state.activeTrade?null:(recent&&recent.tradeId!==dismissedTradeId?recent:null);
   state.tradeAvailableUSDT=result.availableUSDT??state.tradeAvailableUSDT??null;
   const availableLabel=document.querySelector("#tradeAvailableUSDT");
   if(availableLabel&&state.tradeAvailableUSDT!==null)availableLabel.textContent=money(state.tradeAvailableUSDT)+" USDT";
-  state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":state.tradeStage);
+  state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":(["active","result"].includes(state.tradeStage)?"choose":state.tradeStage));
   const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   if(renderAfter||previousKey!==nextKey){safeRender();updateTradeCountdown();}
  } catch(error) { showToast(error.message||"Your trade status could not be refreshed."); }
@@ -274,7 +280,7 @@ async function updateTradeCountdown(){
  const t=state.activeTrade;if(!t)return;
  const remaining=Math.max(0,Math.ceil((Date.parse(t.expiresAt)-Date.now())/1000));
  const output=document.querySelector("#tradeCountdown");if(output)output.textContent=remaining+"s";
- if(remaining===0)void loadQuickTrades(true);
+ if(remaining===0&&t.status==="active")void loadQuickTrades(true);
 }
 function marketRows(){
  const q=state.search.trim().toLowerCase()
@@ -640,7 +646,9 @@ function bindEvents(){
  app.querySelector('[data-trade-confirm]')?.addEventListener('click',()=>void startQuickTrade())
  
  app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
- app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()})
+ const dismissQuickTradeResult=()=>{const tradeId=state.tradeResult?.tradeId;if(tradeId)safeStorageSet('sessionStorage',quickTradeResultDismissalKey(),tradeId);state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()};
+ app.querySelector('[data-trade-reset]')?.addEventListener('click',dismissQuickTradeResult)
+ app.querySelector('[data-trade-close]')?.addEventListener('click',dismissQuickTradeResult)
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
  app.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>{state.amount=b.dataset.amount;render()}))
  document.querySelector('#mobileMenuToggle')?.addEventListener('click',()=>{state.mobileMenu=!state.mobileMenu;render()})
