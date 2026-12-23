@@ -97,10 +97,20 @@ function tradeControlsMarkup(data = {}) {
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
-    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
+    return '<option value="' + esc(user.uid) + '" data-email="' + esc(user.email || '') + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade Controls</h3><p>Manage Quick Trade access, order limits and customer account permissions.</p></div><span class="admin-trade-mode is-ready">PANEL READY</span></div>
+    <section class="admin-notification-composer" style="margin:0 0 18px">
+      <h3>Quick Trade outcome controls</h3>
+      <p>Quick Trade results are settled from recorded market prices and the published trade rules. Administrator settings cannot force a real-money customer trade to win or lose.</p>
+      <div class="admin-trade-status-grid">
+        <div class="admin-trade-status-item"><span>Settlement mode</span><strong class="is-ready">Market-Based</strong></div>
+        <div class="admin-trade-status-item"><span>Customer funds</span><strong class="is-ready">Normal USDT wallet</strong></div>
+        <div class="admin-trade-status-item"><span>Settlement record</span><strong class="is-ready">Wallet ledger</strong></div>
+      </div>
+      <p id="globalTradeOutcomeStatus" class="wallet-helper" role="status" aria-live="polite">Market-Based settlement is active for all customers.</p>
+    </section>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
       <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
@@ -125,10 +135,11 @@ function tradeControlsMarkup(data = {}) {
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
       </div>
-      <small>Leave either limit empty to inherit the global setting. The Worker enforces permissions and limits for every customer trade request.</small>
-      <button class="admin-action-button" type="submit">Save user trade controls</button>
+      <small>Leave either limit empty to inherit the global setting. Changes are saved to this customer account and enforced by the Worker.</small>
+      <button class="admin-action-button" type="submit">Save trade controls</button>
+      <p id="selectedTradeControlStatus" class="wallet-helper" role="status" aria-live="polite">Current settings loaded for ${esc(users[0]?.email || users[0]?.displayName || 'selected account')}.</p>
     </form>
-    <p class="admin-safe-note"><strong>Server-settled trades</strong><span>Every timed trade result is calculated from recorded market prices and written to the customer's wallet ledger. Administrator settings cannot force an individual customer's result.</span></p>
+    <p class="admin-safe-note"><strong>Market-based settlement</strong><span>Quick Trades use the customer's normal USDT wallet. Results are calculated by the server from recorded market prices and written to the customer wallet ledger.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -598,6 +609,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (checkbox) checkbox.checked = option?.dataset.enabled !== 'false';
     if (min) min.value = option?.dataset.min || '';
     if (max) max.value = option?.dataset.max || '';
+    const status = form?.querySelector('#selectedTradeControlStatus');
+    if (status) status.textContent = 'Current settings loaded for ' + (option?.dataset.email || option?.textContent || 'selected account') + '.';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
