@@ -3076,7 +3076,8 @@ async function handleAdmin(request, env, url, admin) {
 }
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(Promise.all([settleDueQuickTrades(env), settleDueDemoTrades(env)]));
+    ctx.waitUntil(settleDueQuickTrades(env));
+    ctx.waitUntil(settleDueDemoTrades(env));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
