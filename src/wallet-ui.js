@@ -75,6 +75,18 @@ export function renderWalletView() {
           <div id="walletHoldings"><p class="wallet-helper">Loading your secure wallet…</p></div>
         </section>
       </div>
+      <section class="wallet-panel wallet-trade-balance-panel" aria-labelledby="walletTradeBalanceTitle">
+        <div class="wallet-panel-heading"><div><span class="eyebrow">TIMED TRADE ACCOUNT</span><h2 id="walletTradeBalanceTitle">BIBYT Trade Balance</h2></div></div>
+        <div class="wallet-content-grid">
+          <div><small>Available trade balance</small><strong class="wallet-total" id="walletTradeBalanceAvailable">0.00 <small>USDT</small></strong></div>
+          <div><small>Reserved in active trades</small><strong id="walletTradeBalanceReserved">0.00 USDT</strong></div>
+        </div>
+        <p class="wallet-helper">This separate balance is used for BIBYT timed trades. It is not part of deposited wallet funds and cannot be withdrawn or transferred.</p>
+      </section>
+      <section class="wallet-panel wallet-history-panel">
+        <div class="wallet-panel-heading"><div><span class="eyebrow">ACCOUNT RECORDS</span><h2>Wallet &amp; Trade Activity</h2></div><span class="wallet-asset-count" id="walletHistoryCount">—</span></div>
+        <div id="walletHistory"><p class="wallet-helper">Loading your wallet and trade activity…</p></div>
+      </section>
       <p class="wallet-notice" id="walletNotice" role="status">Wallet balances and wallet services are loaded from your secure BIBYT account.</p>
     </div>`;
 }
@@ -109,6 +121,8 @@ async function loadWalletAccount(root, getUser, getMarkets) {
     const wallets = Array.isArray(data.wallets) ? data.wallets : [];
     const requests = Array.isArray(data.requests) ? data.requests : [];
     const ledger = Array.isArray(data.transactions) ? data.transactions : [];
+    const tradeLedger = Array.isArray(data.tradeTransactions) ? data.tradeTransactions : [];
+    const tradeBalance = data.tradeBalance || { balance: 0, reserved: 0, available: 0 };
     const markets = Array.isArray(getMarkets?.()) ? getMarkets() : [];
     root._bibytWalletHoldings = wallets.map(w => ({
       asset: String(w.asset || w.coin || 'Asset').toUpperCase(),
@@ -116,6 +130,10 @@ async function loadWalletAccount(root, getUser, getMarkets) {
       reserved: Math.max(0, Number(w.reserved) || 0)
     }));
     refreshWalletValuations(root, () => markets);
+    const tradeAvailable = root.querySelector('#walletTradeBalanceAvailable');
+    const tradeReserved = root.querySelector('#walletTradeBalanceReserved');
+    if (tradeAvailable) tradeAvailable.innerHTML = money(Math.max(0, Number(tradeBalance.balance || 0) - Number(tradeBalance.reserved || 0))) + ' <small>USDT</small>';
+    if (tradeReserved) tradeReserved.textContent = money(Math.max(0, Number(tradeBalance.reserved || 0))) + ' USDT';
     const overviewLabel = root.querySelector('.wallet-overview .eyebrow');
     if (overviewLabel) overviewLabel.textContent = 'TOTAL PORTFOLIO VALUE · USDT';
     const overviewNote = root.querySelector('.wallet-overview p');
@@ -123,8 +141,9 @@ async function loadWalletAccount(root, getUser, getMarkets) {
     const pending = requests.filter(r => !['approved','completed'].includes(r.status) || !ledger.some(l => l.requestId === r.id));
     const activity = [
       ...ledger.map(item => ({...item, displayStatus: item.status || 'completed'})),
+      ...tradeLedger.map(item => ({...item, asset: 'USDT', balanceType: 'trade_balance', displayStatus: 'completed'})),
       ...pending.map(item => ({...item, displayStatus: item.status || 'pending'}))
-    ].sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0,50);
+    ].sort((a,b) => String(b.completedAt || b.createdAt || '').localeCompare(String(a.completedAt || a.createdAt || ''))).slice(0,50);
     if (history) {
       root.querySelector('#walletHistoryCount').textContent = activity.length + ' records';
       history.innerHTML = activity.length ? '<div class="wallet-history-head"><span>TYPE</span><span>ASSET</span><span>AMOUNT</span><span>STATUS</span><span>DATE</span></div>' + activity.map(item => {
@@ -147,7 +166,7 @@ async function loadWalletAccount(root, getUser, getMarkets) {
           ['Entry price', item.entryPrice == null ? '—' : money(item.entryPrice, 8) + ' USDT'],
           ['Exit price', item.exitPrice == null ? '—' : money(item.exitPrice, 8) + ' USDT'],
           ['Trade result', isQuickTrade ? tradeResult + ' · ' + (pnl > 0 ? '+' : pnl < 0 ? '−' : '') + money(Math.abs(pnl)) + ' USDT' : '—'],
-          ['Wallet balance after settlement', item.balanceAfter == null ? '—' : money(item.balanceAfter) + ' USDT'],
+          [isQuickTrade ? 'Trade balance after settlement' : 'Wallet balance after settlement', item.balanceAfter == null ? '—' : money(item.balanceAfter) + ' USDT'],
           ['Network', item.network || '—'],
           ['Destination address', item.destinationAddress || '—'],
           ['Recipient', item.counterpartyEmail || item.recipientEmail || '—'],
