@@ -94,24 +94,10 @@ function tradeControlsMarkup(data = {}) {
   const saved = new Map((data.userControls || []).map(item => [item.uid, item]));
   const selectedUid = users[0]?.uid || '';
   const selected = saved.get(selectedUid) || {};
-  const reviews = Array.isArray(data.pendingReviews) ? data.pendingReviews : [];
-  const reviewMarkup = reviews.length ? reviews.map(item => `
-    <form class="admin-trade-review-card" data-trade-review data-trade-id="${esc(item.id)}">
-      <div class="admin-trade-review-heading"><strong>${esc(item.market || (item.asset + '/USDT'))} · ${esc(String(item.side || '').toUpperCase())}</strong><span>Pending review</span></div>
-      <div class="admin-trade-review-details">
-        <span>Customer UID: ${esc(item.uid)}</span><span>Investment: ${fmt(item.amount)} USDT</span>
-        <span>Entry: ${fmt(item.entryPrice)}</span><span>Recorded exit: ${fmt(item.exitPrice)}</span>
-        <span>Rate: ${fmt(item.rate)}%</span><span>Expired: ${date(item.expiresAt)}</span>
-      </div>
-      <label>Review action<select name="action"><option value="approve">Approve recorded market result</option><option value="correct">Correct recorded exit price</option></select></label>
-      <label>Exit price (used only for correction)<input name="exitPrice" type="number" min="0.00000001" step="any" value="${esc(item.exitPrice)}"></label>
-      <label>Reason (required for correction)<textarea name="reason" rows="2" maxlength="500" placeholder="Explain the objective quote correction, if needed"></textarea></label>
-      <button class="admin-action-button" type="submit">Review and settle trade</button>
-    </form>`).join('') : '<p class="wallet-helper">No timed trades are waiting for settlement review.</p>';
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
-    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '">' + esc(label) + '</option>';
+    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
@@ -124,11 +110,6 @@ function tradeControlsMarkup(data = {}) {
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
       <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Practice Quick Trade outcome controls<select name="simulationOutcomeMode">
-        <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
-      </select><small>Applies only to the separate practice balance. It never changes customer wallet funds or customer order settlement.</small></label>
       <div class="admin-trade-limit-grid">
         <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
@@ -140,21 +121,14 @@ function tradeControlsMarkup(data = {}) {
       <h4>Registered user trade controls</h4>
       <label>Select registered user<select name="uid" required>${options}</select></label>
       <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
-      <label>User practice trade outcome<select name="simulationOutcomeMode">
-        <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Inherit global</option>
-        <option value="market" ${selected.simulationOutcomeMode === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${selected.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
-      </select></label>
       <div class="admin-trade-limit-grid">
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
       </div>
-      <small>Leave either limit empty to inherit the global setting. Trading permissions are checked by the Worker for every customer order and practice trade request.</small>
+      <small>Leave either limit empty to inherit the global setting. The Worker enforces permissions and limits for every customer trade request.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Practice outcome controls only</strong><span>Force Win and Force Lose apply only to the separate practice balance. Real customer USDT timed trades use the recorded market result and require administrator settlement review.</span></p>
-    <section class="admin-trade-review-section"><div class="admin-trade-controls-heading"><div><span class="eyebrow">REAL USDT SETTLEMENT</span><h3>Pending settlement review</h3><p>Expired timed trades remain reserved until an administrator approves the recorded market quote or documents an objective quote correction.</p></div><strong>${reviews.length} pending</strong></div><div class="admin-trade-review-list">${reviewMarkup}</div></section>
+    <p class="admin-safe-note"><strong>Server-settled trades</strong><span>Every timed trade result is calculated from recorded market prices and written to the customer's wallet ledger. Administrator settings cannot force an individual customer's result.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -624,8 +598,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (checkbox) checkbox.checked = option?.dataset.enabled !== 'false';
     if (min) min.value = option?.dataset.min || '';
     if (max) max.value = option?.dataset.max || '';
-    const outcome = form?.querySelector('select[name="simulationOutcomeMode"]');
-    if (outcome) outcome.value = option?.dataset.outcome || 'inherit';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
@@ -638,7 +610,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       tradingEnabled: data.get('tradingEnabled') === 'on',
       minOrderUsdt: String(data.get('minOrderUsdt') || '').trim() || null,
       maxOrderUsdt: String(data.get('maxOrderUsdt') || '').trim() || null,
-      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'inherit')
     };
     if (!window.confirm('Save this BIBYT customer trading permission?')) return;
     const button = form.querySelector('button[type="submit"]');
@@ -669,9 +640,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
-      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market')
     };
-    if (!window.confirm('Save BIBYT trade access, market limits and Quick Trade outcome controls? Force Win/Lose never changes customer funds.')) return;
+    if (!window.confirm('Save BIBYT trade access, market limits and allowed markets? Trade outcomes follow recorded market prices.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
@@ -686,31 +656,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
-      if (button) button.disabled = false;
-    }
-  });
-  panel?.addEventListener('submit', async event => {
-    const form = event.target.closest('[data-trade-review]');
-    if (!form) return;
-    event.preventDefault();
-    const data = new FormData(form);
-    const action = String(data.get('action') || 'approve');
-    const payload = { action, exitPrice: String(data.get('exitPrice') || ''), reason: String(data.get('reason') || '').trim() };
-    if (action === 'correct' && payload.reason.length < 8) { notify('A correction requires a reason of at least 8 characters.'); return; }
-    const button = form.querySelector('button[type="submit"]');
-    if (button) button.disabled = true;
-    try {
-      const token = await getToken();
-      const response = await fetch(API + '/admin/trade-settlements/' + encodeURIComponent(form.dataset.tradeId) + '/review', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload), cache: 'no-store'
-      });
-      const result = await response.json();
-      if (!response.ok || result.success !== true) throw new Error(result.error || 'Trade settlement review failed');
-      notify('Trade settlement completed. Wallet balance: ' + result.balanceAfter + ' USDT.');
-      await load();
-    } catch (error) {
-      notify(error.message || 'Trade settlement review failed.');
       if (button) button.disabled = false;
     }
   });
