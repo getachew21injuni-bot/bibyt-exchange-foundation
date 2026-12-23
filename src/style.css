@@ -1948,3 +1948,11 @@ html,body{background:#0b0e11;color:#eaecef}
   .topbar > .main-nav .nav-link { padding:8px 7px; font-size:11px; }
   .topbar > .top-actions { gap:4px; }
 }
+
+
+/* Full BIBYT brand footer is Home-only; customer workspaces use this compact footer. */
+.bibyt-compact-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:34px;padding:18px 0 24px;border-top:1px solid rgba(240,185,11,.24);color:var(--muted);font-size:11px}
+.bibyt-compact-footer nav{display:flex;align-items:center;gap:18px}
+.bibyt-compact-footer a{color:var(--muted);text-decoration:none;font-weight:600}
+.bibyt-compact-footer a:hover{color:var(--gold,#f0b90b)}
+@media(max-width:600px){.bibyt-compact-footer{align-items:flex-start;flex-direction:column;gap:10px}.bibyt-compact-footer nav{gap:16px}}
