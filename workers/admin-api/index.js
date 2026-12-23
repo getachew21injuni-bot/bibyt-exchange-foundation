@@ -936,7 +936,9 @@ async function handleQuickTrade(request, env, url, claims) {
     const priorTrade = await getDocument(env, "activeTrades", id);
     if (priorTrade) {
       const sameRequest = priorTrade.uid === claims.sub && priorTrade.asset === asset &&
-        priorTrade.side === side && Number(priorTrade.amount) === amount;
+        priorTrade.side === side && Number(priorTrade.amount) === amount &&
+        Number(body.expectedRate) === Number(priorTrade.rate) &&
+        Number(body.expectedDurationSeconds) === Number(priorTrade.durationSeconds);
       if (!sameRequest) {
         const error = new Error("This trade request reference was already used for a different order."); error.status = 409; throw error;
       }
@@ -954,6 +956,10 @@ async function handleQuickTrade(request, env, url, claims) {
     const tier = quickTradeTiersFromControls(controls).find(item => amount >= item.min && amount < item.max);
     if (!tier) {
       const error = new Error("Trade amount does not match the current BIBYT duration and payout schedule."); error.status = 400; throw error;
+    }
+    if (Number(body.expectedRate) !== tier.rate || Number(body.expectedDurationSeconds) !== tier.seconds) {
+      const error = new Error("The duration or payout schedule changed after you reviewed this trade. Please review the updated terms and confirm again.");
+      error.status = 409; throw error;
     }
     const allowed = Array.isArray(controls?.allowedAssets) ? controls.allowedAssets : [...QUICK_TRADE_ASSETS];
     if (!isTradingEnabledByAdmin({ controls, userControls, quickTrade: true }) || !allowed.includes(asset)) {
@@ -2622,7 +2628,18 @@ async function handleAdmin(request, env, url, admin) {
       });
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
-      const updated = { ...(current || {}), durationPayoutTiers, updatedAt: now, updatedBy: admin.uid };
+      const updated = {
+        enabled: current?.enabled === true,
+        quickTradesEnabled: current?.quickTradesEnabled === true,
+        minOrderUsdt: current?.minOrderUsdt ?? 100,
+        maxOrderUsdt: current?.maxOrderUsdt ?? 100000,
+        allowedAssets: Array.isArray(current?.allowedAssets) ? current.allowedAssets : [...QUICK_TRADE_ASSETS],
+        executionMode: "customer_orders",
+        settlementMode: "server_market_price",
+        durationPayoutTiers,
+        updatedAt: now,
+        updatedBy: admin.uid
+      };
       const write = current
         ? updateFirestoreWrite("platformSettings", "tradeControls", updated, current._updateTime)
         : createFirestoreWrite("platformSettings", "tradeControls", updated);
@@ -2666,6 +2683,7 @@ async function handleAdmin(request, env, url, admin) {
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
+        durationPayoutTiers: quickTradeTiersFromControls(current).map(({ min, max, rate, seconds, label }) => ({ min, max, rate, seconds, label })),
         executionMode: "customer_orders",
         settlementMode: "server_market_price",
         updatedAt: now,
