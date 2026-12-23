@@ -617,7 +617,7 @@ async function quickTradeQuote(asset) {
   }
 }
 async function settleDueQuickTrades(env) {
-  // BIBYT customer-facing timed trades are virtual-only. Never read or write
+  // BIBYT timed trades use a separate trade-balance account. Never read or write
   // customer wallets, deposits, withdrawals, or the legacy activeTrades collection here.
   const active = await queryDocuments(env, "simulationActiveTrades", "status", "active", 100);
   let settled = 0, failed = 0;
@@ -628,10 +628,10 @@ async function settleDueQuickTrades(env) {
       if (!trade || trade.status !== "active" || trade.uid !== item.uid ||
           Date.parse(trade.expiresAt || "") > Date.now()) continue;
       const wallet = await getDocument(env, "simulationWallets", item.uid);
-      if (!wallet || wallet.accountType !== "simulation_only") throw new Error("Virtual BIBYT wallet is unavailable.");
+      if (!wallet || wallet.accountType !== "simulation_only") throw new Error("BIBYT Trade Balance is unavailable.");
       const amount = Number(trade.amount), balance = Number(wallet.balance || 0), reserved = Number(wallet.reserved || 0);
       if (!(amount > 0) || !Number.isFinite(balance) || reserved + 1e-8 < amount) {
-        throw new Error("Virtual trade reservation does not match the virtual balance.");
+        throw new Error("Trade reservation does not match the BIBYT Trade Balance.");
       }
       const exitPrice = await quickTradeQuote(trade.asset);
       const settlement = calculateVirtualQuickTradePnl({
@@ -641,7 +641,7 @@ async function settleDueQuickTrades(env) {
       const pnl = settlement.pnl;
       const balanceAfter = Math.round((Math.max(0, balance + pnl) + Number.EPSILON) * 100) / 100;
       const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
-      if (!Number.isFinite(balanceAfter)) throw new Error("Virtual balance settlement is invalid.");
+      if (!Number.isFinite(balanceAfter)) throw new Error("BIBYT Trade Balance settlement is invalid.");
       const completedAt = new Date().toISOString();
       const ledgerId = "sim_quick_" + item.id;
       const completed = {
@@ -685,7 +685,7 @@ async function settleDueQuickTrades(env) {
       settled++;
     } catch (error) {
       failed++;
-      console.error("BIBYT virtual timed trade settlement failed", item.id, error?.message || error);
+      console.error("BIBYT Trade Balance settlement failed", item.id, error?.message || error);
     }
   }
   return { scanned: active.length, settled, failed };
@@ -704,7 +704,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
       wallet = await getDocument(env, "simulationWallets", claims.sub);
     }
     if (!wallet || wallet.accountType !== "simulation_only") {
-      const error = new Error("Your virtual BIBYT balance is being initialized. Refresh and try again.");
+      const error = new Error("Your BIBYT Trade Balance is being initialized. Refresh and try again.");
       error.status = 409;
       throw error;
     }
@@ -742,7 +742,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
     const wallet = await ensureWallet();
     const balance = Number(wallet.balance || 0), reserved = Number(wallet.reserved || 0);
     if (!Number.isFinite(balance) || balance - reserved + 1e-8 < amount) {
-      const error = new Error("Your available virtual balance is not enough for this trade.");
+      const error = new Error("Your available BIBYT Trade Balance is not enough for this trade.");
       error.status = 409;
       throw error;
     }
@@ -798,7 +798,7 @@ async function handleVirtualQuickTrade(request, env, url, claims) {
         .sort((a, b) => String(b.completedAt || "").localeCompare(String(a.completedAt || ""))).slice(0, 30)
     };
   }
-  const error = new Error("Virtual timed trade endpoint not found.");
+  const error = new Error("BIBYT timed trade endpoint not found.");
   error.status = 404;
   throw error;
 }
