@@ -833,7 +833,14 @@ async function handleDemoQuickTrade(request, env, url, claims) {
     throw error;
   }
   if (request.method === "POST") {
-    const body = await readBody(request), asset = String(body.asset || "").toUpperCase();
+    const body = await readBody(request);
+    const currentOutcomeMode = ["market","win","lose"].includes(controls.mode) ? controls.mode : "market";
+    if (body.expectedOutcomeMode !== currentOutcomeMode) {
+      const error = new Error("The Demo outcome setting changed after confirmation. Review the updated outcome and confirm again.");
+      error.status = 409;
+      throw error;
+    }
+    const asset = String(body.asset || "").toUpperCase();
     const side = String(body.side || "").toLowerCase();
     const amount = Math.round((Number(body.amount) + Number.EPSILON) * 100) / 100;
     const tier = QUICK_TRADE_TIERS.find(t => amount >= t.min && amount < t.max);
