@@ -786,7 +786,7 @@ async function handleQuickTrade(request, env, url, claims) {
       : null;
     return {
       success: true, availableUSDT,
-      activeTrades: active.filter(t => t.status === "active").sort((a,b) => String(a.expiresAt).localeCompare(String(b.expiresAt))),
+      activeTrades: active.filter(t => ["active", "pending_review"].includes(t.status)).sort((a,b) => String(a.expiresAt).localeCompare(String(b.expiresAt))),
       recentTrades: recent.filter(t => String(t.type || "").startsWith("quick_trade_") && t.status === "completed").sort((a,b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || ""))).slice(0,30)
     };
   }
