@@ -209,7 +209,7 @@ function renderTradeOrderPanel(current,price){
     <div class="bibyt-settlement-total"><span>Trade amount + result</span><strong>${money(Math.max(0,totalAfterTrade))} USDT</strong></div>
    </div>
    <div class="bibyt-wallet-settlement"><span><i>✓</i> Balance after settlement</span><strong>${r.balanceAfter==null?"Updating…":money(r.balanceAfter)+" USDT"}</strong></div>
-   <button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade <span aria-hidden="true">→</span></button>
+   <div class="bibyt-result-actions"><button type="button" class="button button-primary bibyt-plan-primary" data-trade-reset>Start another trade <span aria-hidden="true">→</span></button><button type="button" class="button button-quiet trade-secondary-button" data-trade-close aria-label="Close completed trade result">Close</button></div>
   </aside>`;
  }
  if(state.tradeStage==="confirm"&&state.pendingTrade){
@@ -233,6 +233,7 @@ function updateTradePlanPreview(){
  applyTradeControls();
 }
 let quickTradeRefreshInFlight = false;
+const quickTradeResultDismissalKey = () => 'bibyt-dismissed-quick-trade-result:' + String(state.user?.uid || 'guest');
 async function quickTradeApi(path, options={}) {
  if(!state.user)throw new Error("Sign in to start a trade.");
  const token=await state.user.getIdToken();
@@ -249,11 +250,12 @@ async function loadQuickTrades(renderAfter=true) {
   const result=await quickTradeApi("/wallet/quick-trades");
   state.activeTrade=(result.activeTrades||[])[0]||null;
   const recent=(result.recentTrades||[]).find(x=>String(x.type||"").startsWith("quick_trade_")&&!String(x.type||"").includes("reservation"));
-  state.tradeResult=state.activeTrade?null:recent||null;
+  const dismissedTradeId=safeStorageGet('sessionStorage',quickTradeResultDismissalKey());
+  state.tradeResult=state.activeTrade?null:(recent&&recent.tradeId!==dismissedTradeId?recent:null);
   state.tradeAvailableUSDT=result.availableUSDT??state.tradeAvailableUSDT??null;
   const availableLabel=document.querySelector("#tradeAvailableUSDT");
   if(availableLabel&&state.tradeAvailableUSDT!==null)availableLabel.textContent=money(state.tradeAvailableUSDT)+" USDT";
-  state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":state.tradeStage);
+  state.tradeStage=state.activeTrade?"active":state.tradeResult?"result":(state.pendingTrade?"confirm":(["active","result"].includes(state.tradeStage)?"choose":state.tradeStage));
   const nextKey=[state.activeTrade?.id||"",state.tradeResult?.tradeId||"",state.tradeStage].join("|");
   if(renderAfter||previousKey!==nextKey){safeRender();updateTradeCountdown();}
  } catch(error) { showToast(error.message||"Your trade status could not be refreshed."); }
@@ -640,7 +642,9 @@ function bindEvents(){
  app.querySelector('[data-trade-confirm]')?.addEventListener('click',()=>void startQuickTrade())
  
  app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
- app.querySelector('[data-trade-reset]')?.addEventListener('click',()=>{state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()})
+ const dismissQuickTradeResult=()=>{const tradeId=state.tradeResult?.tradeId;if(tradeId)safeStorageSet('sessionStorage',quickTradeResultDismissalKey(),tradeId);state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()};
+ app.querySelector('[data-trade-reset]')?.addEventListener('click',dismissQuickTradeResult)
+ app.querySelector('[data-trade-close]')?.addEventListener('click',dismissQuickTradeResult)
  app.querySelectorAll('[data-order-type]').forEach(b=>b.addEventListener('click',()=>{state.orderType=b.dataset.orderType;render()}))
  app.querySelectorAll('[data-amount]').forEach(b=>b.addEventListener('click',()=>{state.amount=b.dataset.amount;render()}))
  document.querySelector('#mobileMenuToggle')?.addEventListener('click',()=>{state.mobileMenu=!state.mobileMenu;render()})
