@@ -38,7 +38,7 @@ export function calculateVirtualQuickTradePnl({
   if (!(entry > 0 && exit > 0 && investment > 0) ||
       ![entry, exit, investment, win, loss].every(Number.isFinite) ||
       !["buy", "sell"].includes(direction) || win < 1 || win > 100 || loss < 1 || loss > 100) {
-    const error = new Error("Virtual trade pricing, amount, direction or outcome percentage is invalid.");
+    const error = new Error("BIBYT Trade Balance pricing, amount, direction or outcome percentage is invalid.");
     error.status = 400;
     throw error;
   }
