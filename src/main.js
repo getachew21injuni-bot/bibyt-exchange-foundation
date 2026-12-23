@@ -282,7 +282,15 @@ async function startQuickTrade() {
   if(result.alreadyProcessed){await loadQuickTrades(true);showToast("This trade request was already received. Your latest trade status has been refreshed.");return;}
   state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.tradeStage="active";render();updateTradeCountdown();
   showToast(state.tradeAccountMode==="demo"?"Demo trade started. Demo funds have been reserved.":"Timed trade started. Your USDT wallet balance has been reserved.");
- } catch(error) { showToast(error.message||"The trade could not be started."); if(button){button.disabled=false;button.textContent="Confirm trade";} }
+ } catch(error) {
+  if(state.tradeAccountMode==="demo"&&String(error.message||"").includes("Demo outcome setting changed")){
+   await loadQuickTrades(true);
+   showToast("The Demo outcome changed. Review the updated setting before confirming again.");
+   return;
+  }
+  showToast(error.message||"The trade could not be started.");
+  if(button){button.disabled=false;button.textContent="Confirm trade";}
+ }
 }
 async function updateTradeCountdown(){
  const t=state.activeTrade;if(!t)return;
