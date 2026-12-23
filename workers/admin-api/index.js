@@ -891,7 +891,9 @@ async function handleDemoQuickTrade(request, env, url, claims) {
       queryDocuments(env, "demoTradeLedger", "uid", claims.sub, 100)
     ]);
     return {
-      success: true, demoOnly: true, balanceUSDT: Number(wallet?.balance || 0),
+      success: true, demoOnly: true,
+      outcomeMode: ["market","win","lose"].includes(controls.mode) ? controls.mode : "market",
+      balanceUSDT: Number(wallet?.balance || 0),
       availableUSDT: Math.max(0, Number(wallet?.balance || 0) - Number(wallet?.reserved || 0)),
       activeTrades: active.filter(t => t.status === "active").sort((a,b) => String(a.expiresAt).localeCompare(String(b.expiresAt))),
       recentTrades: recent.filter(t => String(t.type || "").startsWith("quick_trade_") && t.status === "completed")
