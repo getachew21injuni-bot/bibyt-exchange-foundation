@@ -277,7 +277,7 @@ async function startQuickTrade() {
  if(button){button.disabled=true;button.textContent="Starting trade…";}
  try {
   const endpoint="/wallet/quick-trades";
-  const payload={asset:p.base,side:p.side,amount:p.amount,requestId:p.requestId};
+  const payload={asset:p.base,side:p.side,amount:p.amount,requestId:p.requestId,expectedRate:p.rate,expectedDurationSeconds:p.seconds};
   const result=await quickTradeApi(endpoint,{method:"POST",body:JSON.stringify(payload)});
   state.pendingTrade=null;
   if(result.alreadyProcessed){await loadQuickTrades(true);showToast("This trade request was already received. Your latest trade status has been refreshed.");return;}
@@ -658,7 +658,7 @@ function bindEvents(){
  app.querySelector('[data-trade-plan-back]')?.addEventListener('click',()=>{state.tradeStage='configure';state.tradeMode='investment';render()})
  app.querySelector('[data-trade-confirm]')?.addEventListener('click',()=>void startQuickTrade())
  
- app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price};state.tradeStage='confirm';render()})
+ app.querySelector('[data-trade-review]')?.addEventListener('click',()=>{const amount=Number(document.querySelector('#orderAmount')?.value),tier=getInvestmentTier(amount),asset=getAsset(state.selectedAsset);if(!canUseTradeControls(amount,state.selectedAsset)){showToast('Review the selected amount and asset against the current BIBYT trade settings.');return}if(!tier){showToast('Enter an amount that matches an investment plan.');return}if(!asset?.price||!Number.isFinite(asset.price)){showToast('A valid market price is required.');return}state.amount=String(amount);state.pendingTrade={amount,base:state.selectedAsset,side:state.side,price:asset.price,rate:tier.rate,seconds:tier.seconds};state.tradeStage='confirm';render()})
  const dismissQuickTradeResult=()=>{const tradeId=state.tradeResult?.tradeId;if(tradeId)safeStorageSet('sessionStorage',quickTradeResultDismissalKey(),tradeId);state.tradeStage='choose';state.tradeResult=null;state.activeTrade=null;state.pendingTrade=null;render()};
  app.querySelector('[data-trade-reset]')?.addEventListener('click',dismissQuickTradeResult)
  app.querySelector('[data-trade-close]')?.addEventListener('click',dismissQuickTradeResult)
