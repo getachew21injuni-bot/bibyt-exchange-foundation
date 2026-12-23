@@ -89,32 +89,39 @@ function assetsMarkup(items = []) {
 }
 function tradeControlsMarkup(data = {}) {
   const controls = data.controls || {};
+  const globalMode = ['market','win','lose'].includes(controls.simulationOutcomeMode) ? controls.simulationOutcomeMode : 'market';
   const assets = Array.isArray(controls.allowedAssets) ? controls.allowedAssets.join(', ') : 'BTC, ETH, BNB, SOL, XRP, DOGE, PAXG, XAUT';
   const users = Array.isArray(data.users) ? data.users : [];
   const saved = new Map((data.userControls || []).map(item => [item.uid, item]));
   const selectedUid = users[0]?.uid || '';
   const selected = saved.get(selectedUid) || {};
-  const reviews = Array.isArray(data.pendingReviews) ? data.pendingReviews : [];
-  const reviewMarkup = reviews.length ? reviews.map(item => `
-    <form class="admin-trade-review-card" data-trade-review data-trade-id="${esc(item.id)}">
-      <div class="admin-trade-review-heading"><strong>${esc(item.market || (item.asset + '/USDT'))} · ${esc(String(item.side || '').toUpperCase())}</strong><span>Pending review</span></div>
-      <div class="admin-trade-review-details">
-        <span>Customer UID: ${esc(item.uid)}</span><span>Investment: ${fmt(item.amount)} USDT</span>
-        <span>Entry: ${fmt(item.entryPrice)}</span><span>Recorded exit: ${fmt(item.exitPrice)}</span>
-        <span>Rate: ${fmt(item.rate)}%</span><span>Expired: ${date(item.expiresAt)}</span>
-      </div>
-      <label>Review action<select name="action"><option value="approve">Approve recorded market result</option><option value="correct">Correct recorded exit price</option></select></label>
-      <label>Exit price (used only for correction)<input name="exitPrice" type="number" min="0.00000001" step="any" value="${esc(item.exitPrice)}"></label>
-      <label>Reason (required for correction)<textarea name="reason" rows="2" maxlength="500" placeholder="Explain the objective quote correction, if needed"></textarea></label>
-      <button class="admin-action-button" type="submit">Review and settle trade</button>
-    </form>`).join('') : '<p class="wallet-helper">No timed trades are waiting for settlement review.</p>';
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
-    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '">' + esc(label) + '</option>';
+    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') +
+      '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') +
+      '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') +
+      '" data-win="' + esc(item.simulationWinPercent ?? 15) + '" data-loss="' + esc(item.simulationLossPercent ?? 50) +
+      '">' + esc(label) + '</option>';
   }).join('');
+  const winUsers = users.filter(user => saved.get(user.uid)?.simulationOutcomeMode === 'win');
+  const lossUsers = users.filter(user => saved.get(user.uid)?.simulationOutcomeMode === 'lose');
+  const userLabel = user => esc(user.displayName || user.email || user.uid);
+  const assignmentList = (items, empty) => items.length
+    ? items.map(user => '<div style="padding:7px 0;border-bottom:1px solid var(--admin-border,#ffffff18)">' + userLabel(user) + '</div>').join('')
+    : '<p class="wallet-helper">' + empty + '</p>';
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
+    <section class="admin-notification-composer" style="margin:0 0 18px">
+      <h3>Quick Trade outcome controls</h3>
+      <p>Choose how new virtual Quick Trade results are recorded. Market-Based follows the market result; Set Win Outcome and Set Loss Outcome apply the selected result percentage. These controls affect virtual BIBYT trade balances only.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+        <button type="button" class="admin-action-button" data-global-outcome-mode="market" aria-pressed="${globalMode === 'market'}">Market-Based</button>
+        <button type="button" class="admin-action-button" data-global-outcome-mode="win" aria-pressed="${globalMode === 'win'}">↗ Set Win Outcome</button>
+        <button type="button" class="admin-action-button" data-global-outcome-mode="lose" aria-pressed="${globalMode === 'lose'}">↘ Set Loss Outcome</button>
+      </div>
+      <p id="globalTradeOutcomeStatus" class="wallet-helper" role="status" aria-live="polite">Shared setting active for all users: ${globalMode === 'market' ? 'Market-Based' : globalMode === 'win' ? 'Set Win Outcome' : 'Set Loss Outcome'}.</p>
+    </section>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
       <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
@@ -122,13 +129,9 @@ function tradeControlsMarkup(data = {}) {
     </div>
     <form data-trade-controls>
       <h4>Global trading controls</h4>
+      <input type="hidden" name="simulationOutcomeMode" value="${globalMode}">
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
       <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Practice Quick Trade outcome controls<select name="simulationOutcomeMode">
-        <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
-      </select><small>Applies only to the separate practice balance. It never changes customer wallet funds or customer order settlement.</small></label>
       <div class="admin-trade-limit-grid">
         <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
@@ -140,21 +143,32 @@ function tradeControlsMarkup(data = {}) {
       <h4>Registered user trade controls</h4>
       <label>Select registered user<select name="uid" required>${options}</select></label>
       <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
-      <label>User practice trade outcome<select name="simulationOutcomeMode">
-        <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Inherit global</option>
+      <label>User Quick Trade outcome override<select name="simulationOutcomeMode">
+        <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Use global setting</option>
         <option value="market" ${selected.simulationOutcomeMode === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${selected.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
+        <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Set Win Outcome</option>
+        <option value="lose" ${selected.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Set Loss Outcome</option>
       </select></label>
+      <div class="admin-trade-limit-grid">
+        <label>Win result (%)<input name="simulationWinPercent" type="number" min="1" max="100" step="1" value="${esc(selected.simulationWinPercent ?? 15)}" required></label>
+        <label>Loss result (%)<input name="simulationLossPercent" type="number" min="1" max="100" step="1" value="${esc(selected.simulationLossPercent ?? 50)}" required></label>
+      </div>
       <div class="admin-trade-limit-grid">
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
       </div>
-      <small>Leave either limit empty to inherit the global setting. Trading permissions are checked by the Worker for every customer order and practice trade request.</small>
+      <small>Global forced Win/Loss overrides individual outcomes. Individual outcome and percentage settings apply when global mode is Market-Based. Leave either order limit empty to inherit the global setting.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Practice outcome controls only</strong><span>Force Win and Force Lose apply only to the separate practice balance. Real customer USDT timed trades use the recorded market result and require administrator settlement review.</span></p>
-    <section class="admin-trade-review-section"><div class="admin-trade-controls-heading"><div><span class="eyebrow">REAL USDT SETTLEMENT</span><h3>Pending settlement review</h3><p>Expired timed trades remain reserved until an administrator approves the recorded market quote or documents an objective quote correction.</p></div><strong>${reviews.length} pending</strong></div><div class="admin-trade-review-list">${reviewMarkup}</div></section>
+    <div class="content-panel">
+      <h3>User outcome assignments</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px">
+        <div><h4 style="color:#6ee7b7;margin:0 0 8px">Configured for wins</h4><div>${assignmentList(winUsers,'No users assigned to wins.')}</div></div>
+        <div><h4 style="color:#fda4af;margin:0 0 8px">Configured for losses</h4><div>${assignmentList(lossUsers,'No users assigned to losses.')}</div></div>
+      </div>
+      <p class="wallet-helper">Lists show saved user outcome settings. Use global setting follows the global control above.</p>
+    </div>
+    <p class="admin-safe-note"><strong>Virtual Quick Trade outcomes only</strong><span>Win, Loss and Market-Based outcomes automatically settle the virtual BIBYT trade balance. They do not change customer wallet balances, deposits, withdrawals or external exchange orders.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -387,9 +401,37 @@ export function renderAdminView(user, active = 'overview') {
 
 export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
   if (!root) return;
-  root.addEventListener('click', event => {
+  root.addEventListener('click', async event => {
     const tabButton = event.target.closest('[data-admin-tab]');
     if (tabButton && root.contains(tabButton)) onTab(tabButton.dataset.adminTab);
+    const outcomeButton = event.target.closest('[data-global-outcome-mode]');
+    if (!outcomeButton || !root.contains(outcomeButton)) return;
+    const mode = outcomeButton.dataset.globalOutcomeMode;
+    if (!['market','win','lose'].includes(mode)) return;
+    outcomeButton.disabled = true;
+    const status = root.querySelector('#globalTradeOutcomeStatus');
+    if (status) status.textContent = 'Publishing shared outcome setting…';
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/trade-controls/outcome', {
+        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({mode}), cache:'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save global outcome setting');
+      const hidden = root.querySelector('[data-trade-controls] input[name="simulationOutcomeMode"]');
+      if (hidden) hidden.value = mode;
+      root.querySelectorAll('[data-global-outcome-mode]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.globalOutcomeMode === mode));
+      });
+      if (status) status.textContent = 'Published. New virtual Quick Trades will use ' + (mode === 'market' ? 'Market-Based' : mode === 'win' ? 'Set Win Outcome' : 'Set Loss Outcome') + '.';
+      notify('Global Quick Trade outcome setting saved.');
+    } catch (error) {
+      if (status) status.textContent = error.message || 'Could not save global outcome setting.';
+      notify(error.message || 'Could not save global outcome setting.');
+    } finally {
+      outcomeButton.disabled = false;
+    }
   });
   const panel = root.querySelector('#adminDataPanel');
   const refresh = root.querySelector('#adminRefresh');
@@ -626,6 +668,10 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (max) max.value = option?.dataset.max || '';
     const outcome = form?.querySelector('select[name="simulationOutcomeMode"]');
     if (outcome) outcome.value = option?.dataset.outcome || 'inherit';
+    const win = form?.querySelector('input[name="simulationWinPercent"]');
+    const loss = form?.querySelector('input[name="simulationLossPercent"]');
+    if (win) win.value = option?.dataset.win || '15';
+    if (loss) loss.value = option?.dataset.loss || '50';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
@@ -638,9 +684,11 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       tradingEnabled: data.get('tradingEnabled') === 'on',
       minOrderUsdt: String(data.get('minOrderUsdt') || '').trim() || null,
       maxOrderUsdt: String(data.get('maxOrderUsdt') || '').trim() || null,
-      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'inherit')
+      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'inherit'),
+      simulationWinPercent: String(data.get('simulationWinPercent') || '15'),
+      simulationLossPercent: String(data.get('simulationLossPercent') || '50')
     };
-    if (!window.confirm('Save this BIBYT customer trading permission?')) return;
+    if (!window.confirm('Save this BIBYT customer trading permission and virtual Quick Trade outcome settings?')) return;
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
@@ -671,7 +719,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
       simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market')
     };
-    if (!window.confirm('Save BIBYT trade access, market limits and Quick Trade outcome controls? Force Win/Lose never changes customer funds.')) return;
+    if (!window.confirm('Save BIBYT trade access, market limits and virtual Quick Trade outcome controls?')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
