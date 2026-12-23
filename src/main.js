@@ -56,15 +56,15 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<
 const iconMarkup = item => `<span class="coin-icon ${item.tone}">${item.icon}</span>`
 const getAsset = base => state.markets.find(m=>m.base===base) || featured.find(m=>m.base===base)
 const statusText = () => state.marketStatus==='loading'?'Connecting':state.marketStatus==='error'?'Reconnecting':state.marketStatus==='partial'?'Partial feed':state.marketStatus==='ready'?'Connected':'Connecting'
-const investmentTiers = [
- { min: 100, max: 4999.99, label: '100–4,999.99 USDT', rate: 12, seconds: 30 },
- { min: 5000, max: 9999.99, label: '5,000–9,999.99 USDT', rate: 15, seconds: 60 },
- { min: 10000, max: 24999.99, label: '10,000–24,999.99 USDT', rate: 18, seconds: 90 },
- { min: 25000, max: 49999.99, label: '25,000–49,999.99 USDT', rate: 21, seconds: 120 },
- { min: 50000, max: 99999.99, label: '50,000–99,999.99 USDT', rate: 24, seconds: 180 },
- { min: 100000, max: Infinity, label: '100,000+ USDT', rate: 27, seconds: 360 }
+let investmentTiers = [
+ { min: 100, max: 5000, label: '100–4,999.99 USDT', rate: 12, seconds: 30 },
+ { min: 5000, max: 10000, label: '5,000–9,999.99 USDT', rate: 15, seconds: 60 },
+ { min: 10000, max: 25000, label: '10,000–24,999.99 USDT', rate: 18, seconds: 90 },
+ { min: 25000, max: 50000, label: '25,000–49,999.99 USDT', rate: 21, seconds: 120 },
+ { min: 50000, max: 100000, label: '50,000–99,999.99 USDT', rate: 24, seconds: 180 },
+ { min: 100000, max: 1000000.01, label: '100,000+ USDT', rate: 27, seconds: 360 }
 ]
-const getInvestmentTier = amount => investmentTiers.find(t => amount >= t.min && amount <= t.max) || null
+const getInvestmentTier = amount => investmentTiers.find(t => amount >= t.min && amount < t.max) || null
 function updateInvestmentPlan(){
  const amount = Number(document.querySelector('#investmentAmount')?.value)
  const tier = getInvestmentTier(amount)
@@ -167,6 +167,9 @@ async function loadTradeControls() {
   if(!response.ok||result.success!==true)throw new Error(result.error||'Trade controls unavailable');
   if(state.user!==user||state.page!=='trade')return;
   const controls=result.controls||{};
+  if(Array.isArray(controls.durationPayoutTiers)&&controls.durationPayoutTiers.length===6){
+   investmentTiers=controls.durationPayoutTiers.map(item=>({...item,min:Number(item.min),max:Number(item.max),rate:Number(item.rate),seconds:Number(item.seconds)}));
+  }
   state.tradeControls={...controls,enabled:controls.enabled===true,tradingAllowed:controls.tradingAllowed===true,quickTradesEnabled:controls.quickTradesEnabled===true,executionMode:'customer_orders'};
  }catch{
   if(state.user!==user||state.page!=='trade')return;
