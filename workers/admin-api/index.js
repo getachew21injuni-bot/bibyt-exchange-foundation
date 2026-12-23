@@ -2495,7 +2495,8 @@ async function handleAdmin(request, env, url, admin) {
       if (!["market", "win", "lose"].includes(mode)) throw new Error("Choose Market-Based, Set Win Outcome or Set Loss Outcome.");
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
-      const controls = { ...(current || {}), simulationOutcomeMode: mode, updatedAt: now, updatedBy: admin.uid };
+      const { id: ignoredId, _updateTime: ignoredUpdateTime, ...existingControls } = current || {};
+      const controls = { ...existingControls, simulationOutcomeMode: mode, updatedAt: now, updatedBy: admin.uid };
       const write = current
         ? updateFirestoreWrite("platformSettings", "tradeControls", controls, current._updateTime)
         : createFirestoreWrite("platformSettings", "tradeControls", controls);
