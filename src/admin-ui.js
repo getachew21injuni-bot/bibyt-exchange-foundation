@@ -121,7 +121,11 @@ function tradeControlsMarkup(data = {}) {
             <option value="lose" ${data.demoControls?.mode === 'lose' ? 'selected' : ''}>Set Lose</option>
           </select>
         </label>
-        <button class="admin-action-button" type="submit">Save Demo Outcome Setting</button>
+        <label>Demo wallet initial funding (USDT)
+          <input name="startingBalanceUsdt" type="number" min="0" max="1000000000" step="0.01" value="${esc(data.demoControls?.startingBalanceUsdt ?? 0)}" required>
+        </label>
+        <p class="wallet-helper">This amount is only a configurable starting balance for newly created Demo wallets. It is not real USDT and cannot be withdrawn or transferred.</p>
+        <button class="admin-action-button" type="submit">Save Demo Settings</button>
         <p class="wallet-helper" role="status" aria-live="polite">Current Demo setting: ${esc(data.demoControls?.mode || 'market').toUpperCase()}. This does not affect Normal Trading.</p>
       </form>
     </section>
@@ -660,16 +664,21 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const form = event.target.closest('[data-demo-outcome-controls]');
     if (!form) return;
     event.preventDefault();
-    const mode = String(new FormData(form).get('mode') || 'market');
-    if (!['market','win','lose'].includes(mode)) return;
-    if (!window.confirm('Save this setting for DEMO trades only? Normal Trading will remain market-based.')) return;
+    const data = new FormData(form);
+    const mode = String(data.get('mode') || 'market');
+    const startingBalanceUsdt = Number(data.get('startingBalanceUsdt'));
+    if (!['market','win','lose'].includes(mode) || !Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
+      notify('Enter a valid Demo starting balance (0 to 1,000,000,000 USDT).');
+      return;
+    }
+    if (!window.confirm('Save Demo-only outcome and initial funding settings? Normal Trading will remain unchanged.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
       const token = await getToken();
       const response = await fetch(API + '/admin/demo-trade-controls', {
         method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({mode}), cache:'no-store'
+        body:JSON.stringify({mode,startingBalanceUsdt}), cache:'no-store'
       });
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save Demo outcome setting');
