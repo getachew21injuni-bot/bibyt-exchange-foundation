@@ -2171,6 +2171,24 @@ async function handleAdmin(request, env, url, admin) {
     });
     return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
   }
+  if (path === "/admin/demo-trade-controls" && request.method === "POST") {
+    const body = await readBody(request);
+    const mode = String(body.mode || "");
+    if (!["market","win","lose"].includes(mode)) {
+      const error = new Error("Choose Market-Based, Set Win or Set Lose for Demo Trading.");
+      error.status = 400;
+      throw error;
+    }
+    const current = await getDocument(env, "platformSettings", "demoTradeControls");
+    const now = new Date().toISOString();
+    const record = { mode, scope: "demo_only", updatedAt: now, updatedBy: admin.uid };
+    const write = current
+      ? updateFirestoreWrite("platformSettings", "demoTradeControls", record, current._updateTime)
+      : createFirestoreWrite("platformSettings", "demoTradeControls", record);
+    await commitFirestoreWrites(env, [write]);
+    await createAudit(env, admin.uid, "demo_trade_controls.outcome_updated", "demoTradeControls", record);
+    return { success: true, demoControls: record };
+  }
   if (path === "/admin/trade-controls" && request.method === "GET") {
     const [stored, authUsers, userControls] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
@@ -2184,7 +2202,10 @@ async function handleAdmin(request, env, url, admin) {
       const user = authUsers.find(item => item.uid === control.uid) || {};
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
+    const demoControls = await getDocument(env, "platformSettings", "demoTradeControls");
     return { success: true, users, userControls: enrichedControls,
+      demoControls: { mode: ["market","win","lose"].includes(demoControls?.mode) ? demoControls.mode : "market",
+        updatedAt: demoControls?.updatedAt || null, updatedBy: demoControls?.updatedBy || null },
       controls: {
         enabled: stored?.enabled === true,
         quickTradesEnabled: stored?.quickTradesEnabled === true,
