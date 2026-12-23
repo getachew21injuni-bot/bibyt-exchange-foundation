@@ -33,7 +33,7 @@ const sections = [
   { id: 'orders', label: 'Orders', icon: '', title: 'Customer Orders', endpoint: '/admin/orders', description: 'Review customer limit orders, remaining quantities and reserved assets.' },
   { id: 'trade-fills', label: 'Trade Fills', icon: '', title: 'Customer Trade Fills', endpoint: '/admin/trade-fills', description: 'Review completed customer-to-customer matches and settlement records.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure customer order limits and workspace access. Worker execution switches remain separate.' },
+  { id: 'trade-controls', label: 'Trade Management', icon: '', title: 'Trade Management', endpoint: '/admin/trade-controls', description: 'Manage real-money trading permissions, market availability, limits and settlement monitoring.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
@@ -100,7 +100,7 @@ function tradeControlsMarkup(data = {}) {
     return '<option value="' + esc(user.uid) + '" data-email="' + esc(user.email || '') + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade Controls</h3><p>Manage Quick Trade access, order limits and customer account permissions.</p></div><span class="admin-trade-mode is-ready">PANEL READY</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade Management</h3><p>Manage market-based timed trading, customer access, order limits and settlement monitoring.</p></div><span class="admin-trade-mode is-ready">PANEL READY</span></div>
     <section class="admin-notification-composer" style="margin:0 0 18px">
       <h3>Normal Trading — Market-Based Settlement</h3>
       <p>Normal customer trades always settle from verified market prices. Admin outcome overrides do not apply to real-money trades.</p>
