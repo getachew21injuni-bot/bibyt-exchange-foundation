@@ -49,3 +49,28 @@ export function calculateVirtualQuickTradePnl({
   const pnl = Math.round((rawPnl + Number.EPSILON) * 100) / 100;
   return { movement, pnl, result: pnl > 0 ? "win" : pnl < 0 ? "loss" : "even" };
 }
+
+export function calculateTradeBalanceSettlement({ balance, reserved, amount, pnl }) {
+  const currentBalance = Number(balance), currentReserved = Number(reserved);
+  const stake = Number(amount), profitLoss = Number(pnl);
+  if (![currentBalance, currentReserved, stake, profitLoss].every(Number.isFinite) ||
+      currentBalance < 0 || currentReserved < 0 || !(stake > 0) ||
+      currentReserved + 1e-8 < stake) {
+    const error = new Error("BIBYT Trade Balance reservation or settlement amount is invalid.");
+    error.status = 409;
+    throw error;
+  }
+  const rawBalanceAfter = Math.round((currentBalance + profitLoss + Number.EPSILON) * 100) / 100;
+  const reservedAfter = Math.max(0, Math.round((currentReserved - stake + Number.EPSILON) * 100) / 100);
+  if (rawBalanceAfter < -1e-8 || reservedAfter > rawBalanceAfter + 1e-8) {
+    const error = new Error("BIBYT Trade Balance cannot cover this settlement and its remaining reservations.");
+    error.status = 409;
+    throw error;
+  }
+  const balanceAfter = Math.max(0, rawBalanceAfter);
+  return {
+    balanceAfter,
+    reservedAfter,
+    availableAfter: Math.max(0, Math.round((balanceAfter - reservedAfter + Number.EPSILON) * 100) / 100)
+  };
+}
