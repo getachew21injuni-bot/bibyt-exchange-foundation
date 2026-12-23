@@ -617,14 +617,18 @@ async function quickTradeQuote(asset) {
   }
 }
 async function settleDueQuickTrades(env) {
-  const active = await queryDocuments(env, "activeTrades", "status", "active", 100);
+  const [activeTrades, pendingReviewTrades] = await Promise.all([
+    queryDocuments(env, "activeTrades", "status", "active", 100),
+    queryDocuments(env, "activeTrades", "status", "pending_review", 100)
+  ]);
+  const active = [...new Map([...activeTrades, ...pendingReviewTrades].map(trade => [trade.id, trade])).values()];
   let settled = 0, failed = 0;
 
   for (const item of active) {
     if (!item.uid || Date.parse(item.expiresAt || "") > Date.now()) continue;
     try {
       const trade = await getDocument(env, "activeTrades", item.id);
-      if (!trade || trade.status !== "active" || trade.uid !== item.uid ||
+      if (!trade || !["active", "pending_review"].includes(trade.status) || trade.uid !== item.uid ||
           Date.parse(trade.expiresAt || "") > Date.now()) continue;
 
       const wallets = (await queryDocuments(env, "wallets", "uid", trade.uid, 100))
@@ -645,7 +649,9 @@ async function settleDueQuickTrades(env) {
         throw new Error("The trade reservation does not match the canonical USDT wallet.");
       }
 
-      const exitPrice = await quickTradeQuote(trade.asset);
+      const exitPrice = trade.status === "pending_review" && Number(trade.exitPrice) > 0
+        ? Number(trade.exitPrice)
+        : await quickTradeQuote(trade.asset);
       const settlement = calculateQuickTradePnl({
         entryPrice: trade.entryPrice,
         exitPrice,
@@ -2134,11 +2140,10 @@ async function handleAdmin(request, env, url, admin) {
     return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
   }
   if (path === "/admin/trade-controls" && request.method === "GET") {
-    const [stored, authUsers, userControls, pendingReviews] = await Promise.all([
+    const [stored, authUsers, userControls] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
       listAuthUsers(env),
-      listDocuments(env, "userTradeControls", 1000),
-      queryDocuments(env, "activeTrades", "status", "pending_review", 100)
+      listDocuments(env, "userTradeControls", 1000)
     ]);
     const users = authUsers.filter(user => !user.disabled).map(user => ({
       uid:user.uid, email:user.email, displayName:user.displayName
@@ -2148,21 +2153,20 @@ async function handleAdmin(request, env, url, admin) {
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
     return { success: true, users, userControls: enrichedControls,
-      pendingReviews: pendingReviews.sort((a,b) => String(a.reviewQueuedAt || "").localeCompare(String(b.reviewQueuedAt || ""))),
       controls: {
-      enabled: stored?.enabled === true,
-      quickTradesEnabled: stored?.quickTradesEnabled === true,
-      minOrderUsdt: stored?.minOrderUsdt ?? 100,
-      maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
-      allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
-      placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
-      matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
-      executionMode: "customer_orders",
-      simulationOutcomeMode: ["market","win","lose"].includes(stored?.simulationOutcomeMode) ? stored.simulationOutcomeMode : "market",
-      virtualStartingBalanceUsdt: 10000,
-      updatedAt: stored?.updatedAt || null,
-      updatedBy: stored?.updatedBy || null
-    } };
+        enabled: stored?.enabled === true,
+        quickTradesEnabled: stored?.quickTradesEnabled === true,
+        minOrderUsdt: stored?.minOrderUsdt ?? 100,
+        maxOrderUsdt: stored?.maxOrderUsdt ?? 100000,
+        allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
+        placementEnabled: env.ENABLE_CUSTOMER_ORDER_PLACEMENT === "true",
+        matchingEnabled: env.ENABLE_CUSTOMER_ORDER_MATCHING === "true",
+        executionMode: "customer_orders",
+        settlementMode: "server_market_price",
+        updatedAt: stored?.updatedAt || null,
+        updatedBy: stored?.updatedBy || null
+      }
+    };
   }
   if (path === "/admin/me" && request.method === "GET") {
     return { success: true, authenticated: true, admin: true, uid: admin.uid, email: admin.email, project: PROJECT_ID, claimUpdated: admin.claimUpdated };
@@ -2363,78 +2367,9 @@ async function handleAdmin(request, env, url, admin) {
     let match;
     const tradeReviewMatch = path.match(/^\/admin\/trade-settlements\/([^/]+)\/review$/);
     if (tradeReviewMatch) {
-      const tradeId = decodeURIComponent(tradeReviewMatch[1]);
-      const current = await getDocument(env, "activeTrades", tradeId);
-      if (!current || current.status !== "pending_review") {
-        const error = new Error("This timed trade is no longer awaiting settlement review.");
-        error.status = 409; throw error;
-      }
-      const action = String(body.action || "approve");
-      if (!["approve", "correct"].includes(action)) throw new Error("Choose approve or correct.");
-      const reason = String(body.reason || "").trim().slice(0, 500);
-      const exitPrice = action === "correct" ? Number(body.exitPrice) : Number(current.exitPrice);
-      const entry = Number(current.entryPrice), amount = Number(current.amount), rate = Number(current.rate);
-      if (!(entry > 0 && amount > 0 && rate > 0 && exitPrice > 0 && Number.isFinite(exitPrice))) throw new Error("Trade pricing or amount is invalid.");
-      if (action === "correct" && reason.length < 8) throw new Error("A price correction requires an explanation of at least 8 characters.");
-      const wallets = (await queryDocuments(env, "wallets", "uid", current.uid, 100))
-        .filter(item => String(item.asset || item.coin || "").toUpperCase() === "USDT");
-      if (wallets.length !== 1) {
-        const error = new Error("The customer's USDT wallet is missing or duplicated. No settlement was applied.");
-        error.status = 409; throw error;
-      }
-      const wallet = wallets[0], balance = Number(wallet.balance || 0), reserved = Number(wallet.reserved || 0);
-      if (wallet.available !== undefined || wallet.total !== undefined || !(amount > 0) || reserved + 1e-8 < amount) {
-        const error = new Error("The USDT reservation or wallet structure needs reconciliation. No settlement was applied.");
-        error.status = 409; throw error;
-      }
-      const settlement = calculateQuickTradePnl({ entryPrice: entry, exitPrice, amount, rate, side: current.side });
-      const pnl = settlement.pnl;
-      const balanceAfter = Math.round((balance + pnl + Number.EPSILON) * 100) / 100;
-      const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
-      if (!Number.isFinite(balanceAfter) || balanceAfter < -1e-8) {
-        const error = new Error("This result would make the recorded wallet balance negative. Manual reconciliation is required.");
-        error.status = 409; throw error;
-      }
-      const now = new Date().toISOString(), result = settlement.result;
-      const ledgerId = "quick_" + tradeId;
-      const reviewReason = action === "correct" ? reason : "Recorded market exit quote approved by administrator.";
-      const completed = {
-        status: "completed", result, exitPrice, pnlUSDT: pnl, balanceAfter,
-        reviewStatus: action === "correct" ? "corrected" : "approved",
-        reviewedBy: admin.uid, reviewReason, settlementSource: "admin-reviewed-market",
-        settlementReviewedAt: now, completedAt: now, updatedAt: now
-      };
-      const ledger = {
-        uid: current.uid, tradeId, type: "quick_trade_" + result, asset: "USDT",
-        amount: Math.abs(pnl), signedAmount: pnl, balanceAfter, reservedReleased: amount,
-        status: "completed", market: current.asset + "/USDT", side: current.side,
-        entryPrice: entry, exitPrice, investmentAmount: amount, rate,
-        durationSeconds: current.durationSeconds, createdAt: now, completedAt: now,
-        settlementSource: "admin-reviewed-market", reviewedBy: admin.uid,
-        reviewAction: action, reviewReason
-      };
-      const writes = [
-        updateFirestoreWrite("wallets", wallet.id, { balance: balanceAfter, reserved: reservedAfter, updatedAt: now }, wallet._updateTime),
-        updateFirestoreWrite("activeTrades", tradeId, completed, current._updateTime),
-        createFirestoreWrite("walletLedger", ledgerId, ledger),
-        createFirestoreWrite("tradeLedger", ledgerId, ledger),
-        createFirestoreWrite("userActivity", ledgerId + "_activity", {
-          uid: current.uid, type: "quick_trade_" + result,
-          description: "Your timed trade settlement was reviewed and completed",
-          details: { tradeId, asset: current.asset, side: current.side, amount, pnlUSDT: pnl, balanceAfter }, createdAt: now
-        }),
-        createFirestoreWrite("notifications", ledgerId + "_notice", {
-          uid: current.uid, title: result === "win" ? "Trade profit settled" : result === "loss" ? "Trade loss settled" : "Trade settled",
-          body: "Your BIBYT timed trade has completed. Wallet adjustment: " + (pnl > 0 ? "+" : "") + pnl.toFixed(2) + " USDT.",
-          message: "Your timed trade settlement is complete.", type: "trade", read: false, relatedId: tradeId, createdAt: now
-        }),
-        createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
-          actorUid: admin.uid, action: "trade_settlement." + action, targetId: tradeId,
-          details: { uid: current.uid, entryPrice: entry, exitPrice, pnlUSDT: pnl, reason: reviewReason }, createdAt: now
-        })
-      ];
-      await commitFirestoreWrites(env, writes);
-      return { success: true, tradeId, status: "completed", result, pnlUSDT: pnl, balanceAfter, exitPrice };
+      const error = new Error("Timed trades settle automatically from the server-recorded market price. Manual outcome changes are disabled.");
+      error.status = 409;
+      throw error;
     }
     const supportPresenceMatch = path.match(/^\/admin\/support-threads\/([^/]+)\/presence$/);
     if (supportPresenceMatch) {
@@ -2465,10 +2400,8 @@ async function handleAdmin(request, env, url, admin) {
       if (minOrderUsdt !== null && (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000)) throw new Error("Customer minimum order must be between 1 and 10,000,000 USDT.");
       if (maxOrderUsdt !== null && (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < 1 || maxOrderUsdt > 100000000)) throw new Error("Customer maximum order must be between 1 and 100,000,000 USDT.");
       if (minOrderUsdt !== null && maxOrderUsdt !== null && maxOrderUsdt < minOrderUsdt) throw new Error("Customer maximum order must be at least the minimum.");
-      const simulationOutcomeMode = body.simulationOutcomeMode == null || body.simulationOutcomeMode === "" ? "inherit" : String(body.simulationOutcomeMode);
-      if (!["inherit","market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Inherit global, Market-Based, Force Win or Force Lose.");
       const now = new Date().toISOString();
-      const record = { uid, tradingEnabled:body.tradingEnabled, minOrderUsdt, maxOrderUsdt, simulationOutcomeMode, updatedAt:now, updatedBy:admin.uid };
+      const record = { uid, tradingEnabled:body.tradingEnabled, minOrderUsdt, maxOrderUsdt, updatedAt:now, updatedBy:admin.uid };
       const existing = await getDocument(env, "userTradeControls", uid);
       if (existing) await patchDocument(env, "userTradeControls", uid, record);
       else await createDocument(env, "userTradeControls", record, uid);
@@ -2484,8 +2417,6 @@ async function handleAdmin(request, env, url, admin) {
       if (!Number.isFinite(minOrderUsdt) || minOrderUsdt < 1 || minOrderUsdt > 10000000) throw new Error("Minimum order value must be between 1 and 10,000,000 USDT.");
       if (!Number.isFinite(maxOrderUsdt) || maxOrderUsdt < minOrderUsdt || maxOrderUsdt > 100000000) throw new Error("Maximum order value must be at least the minimum and no more than 100,000,000 USDT.");
       if (!allowedAssets.length || allowedAssets.length > 100 || allowedAssets.some(asset => !/^[A-Z0-9]{2,15}$/.test(asset))) throw new Error("Enter between 1 and 100 valid asset symbols, separated by commas.");
-      const simulationOutcomeMode = String(body.simulationOutcomeMode || "market");
-      if (!["market","win","lose"].includes(simulationOutcomeMode)) throw new Error("Choose Market-Based, Force Win or Force Lose.");
       const current = await getDocument(env, "platformSettings", "tradeControls");
       const now = new Date().toISOString();
       const controls = {
@@ -2495,7 +2426,7 @@ async function handleAdmin(request, env, url, admin) {
         maxOrderUsdt,
         allowedAssets,
         executionMode: "customer_orders",
-        simulationOutcomeMode,
+        settlementMode: "server_market_price",
         updatedAt: now,
         updatedBy: admin.uid
       };
@@ -2504,7 +2435,7 @@ async function handleAdmin(request, env, url, admin) {
         : createFirestoreWrite("platformSettings", "tradeControls", controls);
       await commitFirestoreWrites(env, [write]);
       await createAudit(env, admin.uid, "trade_controls.updated", "tradeControls", {
-        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode, simulationOutcomeMode
+        enabled: controls.enabled, quickTradesEnabled: controls.quickTradesEnabled, minOrderUsdt, maxOrderUsdt, allowedAssets, executionMode: controls.executionMode, settlementMode: controls.settlementMode
       });
       return { success: true, controls };
     }
