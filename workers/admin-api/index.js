@@ -2327,10 +2327,13 @@ async function handleAdmin(request, env, url, admin) {
     return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
   }
   if (path === "/admin/trade-controls" && request.method === "GET") {
-    const [stored, authUsers, userControls] = await Promise.all([
+    const [stored, authUsers, userControls, activeTrades, pendingReviewTrades, recentTradeLedger] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
       listAuthUsers(env),
-      listDocuments(env, "userTradeControls", 1000)
+      listDocuments(env, "userTradeControls", 1000),
+      queryDocuments(env, "activeTrades", "status", "active", 100),
+      queryDocuments(env, "activeTrades", "status", "pending_review", 100),
+      listDocuments(env, "tradeLedger", 100)
     ]);
     const users = authUsers.filter(user => !user.disabled).map(user => ({
       uid:user.uid, email:user.email, displayName:user.displayName
@@ -2339,7 +2342,27 @@ async function handleAdmin(request, env, url, admin) {
       const user = authUsers.find(item => item.uid === control.uid) || {};
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
+    const monitoring = {
+      activeTrades: activeTrades.length,
+      pendingReviewTrades: pendingReviewTrades.length,
+      recentSettlements: recentTradeLedger
+        .filter(item => String(item.type || "").startsWith("quick_trade_") && item.status === "completed")
+        .sort((a, b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || "")))
+        .slice(0, 8)
+        .map(item => ({
+          tradeId: item.tradeId || item.id,
+          uid: item.uid,
+          market: item.market,
+          side: item.side,
+          result: String(item.type || "").replace("quick_trade_", ""),
+          pnlUSDT: item.pnlUSDT,
+          exitPrice: item.exitPrice,
+          completedAt: item.completedAt || item.createdAt
+        }))
+    };
     return { success: true, users, userControls: enrichedControls,
+      durationPayoutTiers: QUICK_TRADE_TIERS.map(({ min, max, rate, seconds, label }) => ({ min, max, rate, seconds, label })),
+      monitoring,
       controls: {
         enabled: stored?.enabled === true,
         quickTradesEnabled: stored?.quickTradesEnabled === true,
