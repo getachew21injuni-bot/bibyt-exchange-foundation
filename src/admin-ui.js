@@ -114,7 +114,7 @@ function tradeControlsMarkup(data = {}) {
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
     <section class="admin-notification-composer" style="margin:0 0 18px">
       <h3>Quick Trade outcome controls</h3>
-      <p>Choose how new virtual Quick Trade results are recorded. Market-Based follows the market result; Set Win Outcome and Set Loss Outcome apply the selected result percentage. These controls affect virtual BIBYT trade balances only.</p>
+      <p>Choose how new BIBYT Quick Trade results are recorded. Market-Based follows the market result; Set Win Outcome and Set Loss Outcome apply the selected result percentage. These controls affect the separate BIBYT Trade Balance only.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
         <button type="button" class="admin-action-button" data-global-outcome-mode="market" aria-pressed="${globalMode === 'market'}">Market-Based</button>
         <button type="button" class="admin-action-button" data-global-outcome-mode="win" aria-pressed="${globalMode === 'win'}">↗ Set Win Outcome</button>
@@ -168,7 +168,7 @@ function tradeControlsMarkup(data = {}) {
       </div>
       <p class="wallet-helper">Lists show saved user outcome settings. Use global setting follows the global control above.</p>
     </div>
-    <p class="admin-safe-note"><strong>Virtual Quick Trade outcomes only</strong><span>Win, Loss and Market-Based outcomes automatically settle the virtual BIBYT trade balance. They do not change customer wallet balances, deposits, withdrawals or external exchange orders.</span></p>
+    <p class="admin-safe-note"><strong>BIBYT Trade Balance outcomes</strong><span>Win, Loss and Market-Based outcomes automatically settle the BIBYT Trade Balance. They do not change customer wallet balances, deposits, withdrawals or external exchange orders.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -276,6 +276,8 @@ function emailComposerMarkup(items = [], users = [], emailConfigured = false, se
 function userDetailMarkup(data) {
   const u=data.user||{};
   const holdings=data.wallets||[];
+  const tradeBalance=data.tradeBalance||{};
+  const tradeBalanceLedger=data.tradeBalanceLedger||[];
   const wallet=holdings.map(w=>`<tr><td>${esc(w.asset||w.coin||'—')}</td><td>${fmt(w.balance ?? w.available ?? w.total)}</td><td>${fmt(w.reserved ?? 0)}</td><td>${date(w.updatedAt)}</td></tr>`).join('');
   const usdtBalance=holdings.filter(w=>String(w.asset||w.coin||'').toUpperCase()==='USDT').reduce((sum,w)=>sum+Number(w.balance ?? w.available ?? w.total ?? 0),0);
   const section=(title,items,headers,row,empty='No records found.')=>{
@@ -285,6 +287,8 @@ function userDetailMarkup(data) {
   const requests=data.walletRequests||[], walletLedger=data.walletLedger||[], conversions=data.walletConversions||[], transfers=data.walletTransfers||[];
   const trades=data.trades||[], tradeLedger=data.tradeLedger||[], notifications=data.notifications||[], activity=data.userActivity||[];
   return `<section class="admin-user-detail"><button class="admin-action-button" data-admin-action="users-back">Back to users</button><h3>${esc(u.displayName||u.email||'Customer')}</h3><p>${esc(u.email||'')} · ${esc(u.uid||u.id)}</p><p>Status: <strong>${esc(u.accountStatus||'active')}</strong> · Email: ${u.emailVerified?'Verified':'Unverified'} · Last sign-in: ${date(u.lastLoginAt)}</p><p>Phone: ${esc(u.phone||u.phoneNumber||'—')} · Registered: ${date(u.createdAt)}</p><h4>Recorded wallet holdings</h4><p>Recorded USDT balance: <strong>${fmt(usdtBalance)} USDT</strong> · ${holdings.length} wallet record(s). Other assets remain shown in their own units.</p><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Updated</th></tr></thead><tbody>${wallet||'<tr><td colspan="4">No wallet records are stored for this account.</td></tr>'}</tbody></table></div>
+  <h4>BIBYT Trade Balance</h4><p>Available: <strong>${fmt(Math.max(0,Number(tradeBalance.balance||0)-Number(tradeBalance.reserved||0)))} USDT</strong> · Reserved: <strong>${fmt(tradeBalance.reserved||0)} USDT</strong> · Total: <strong>${fmt(tradeBalance.balance||0)} USDT</strong></p><p class="wallet-helper">This timed-trade balance is separate from deposited wallet funds and cannot be withdrawn or transferred.</p>
+  ${section('BIBYT Trade Balance Ledger',tradeBalanceLedger,['Result','Market','P/L','Balance after','Date'],x=>`<tr><td>${esc(x.result||x.type||'—')}</td><td>${esc(x.market||'—')}</td><td>${fmt(x.signedAmount??x.pnlUSDT)} USDT</td><td>${fmt(x.balanceAfter)} USDT</td><td>${date(x.completedAt||x.createdAt)}</td></tr>`)}
   ${section('Deposit and withdrawal requests',requests,['Type','Amount','Network / destination','Status','Submitted'],x=>`<tr><td>${esc(x.type||'—')}</td><td>${fmt(x.amount)} ${esc(x.asset||'')}</td><td>${esc(x.network||x.destinationAddress||'—')}<small>${esc(x.txid||'')}</small></td><td>${esc(x.status||'—')}</td><td>${date(x.createdAt)}</td></tr>`)}
   ${section('Wallet ledger',walletLedger,['Entry','Amount','Balance after','Reference','Date'],x=>`<tr><td>${esc(x.type||'—')} · ${esc(x.asset||'')}</td><td>${fmt(x.signedAmount??x.amount)} ${esc(x.asset||'')}</td><td>${fmt(x.balanceAfter)}</td><td>${esc(x.reason||x.txid||x.requestId||x.conversionId||x.transferId||'—')}</td><td>${date(x.createdAt)}</td></tr>`)}
   ${section('Conversions',conversions,['From','To','Rate','Status','Date'],x=>`<tr><td>${fmt(x.fromAmount)} ${esc(x.fromAsset||'')}</td><td>${fmt(x.toAmount)} ${esc(x.toAsset||'')}</td><td>${fmt(x.rate)}</td><td>${esc(x.status||'—')}${x.settlementType==='internal_ledger'?' · internal wallet ledger':x.simulationOnly?' · legacy internal record':''}</td><td>${date(x.createdAt)}</td></tr>`)}
@@ -424,7 +428,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       root.querySelectorAll('[data-global-outcome-mode]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.globalOutcomeMode === mode));
       });
-      if (status) status.textContent = 'Published. New virtual Quick Trades will use ' + (mode === 'market' ? 'Market-Based' : mode === 'win' ? 'Set Win Outcome' : 'Set Loss Outcome') + '.';
+      if (status) status.textContent = 'Published. New BIBYT Quick Trades will use ' + (mode === 'market' ? 'Market-Based' : mode === 'win' ? 'Set Win Outcome' : 'Set Loss Outcome') + '.';
       notify('Global Quick Trade outcome setting saved.');
     } catch (error) {
       if (status) status.textContent = error.message || 'Could not save global outcome setting.';
@@ -688,7 +692,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       simulationWinPercent: String(data.get('simulationWinPercent') || '15'),
       simulationLossPercent: String(data.get('simulationLossPercent') || '50')
     };
-    if (!window.confirm('Save this BIBYT customer trading permission and virtual Quick Trade outcome settings?')) return;
+    if (!window.confirm('Save this BIBYT customer trading permission and Quick Trade outcome settings?')) return;
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
@@ -719,7 +723,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
       simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market')
     };
-    if (!window.confirm('Save BIBYT trade access, market limits and virtual Quick Trade outcome controls?')) return;
+    if (!window.confirm('Save BIBYT trade access, market limits and Quick Trade outcome controls?')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
