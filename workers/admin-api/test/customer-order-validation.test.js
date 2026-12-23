@@ -73,9 +73,11 @@ test("Quick Trade requires both explicit global admin switches",()=>{
   assert.equal(isTradingEnabledByAdmin({controls:{enabled:true,quickTradesEnabled:true},quickTrade:true}),true);
 });
 
-test("an existing per-user control must explicitly allow trading",()=>{
+test("per-user false blocks trading while legacy or unset permissions inherit global access",()=>{
   const enabled={enabled:true,quickTradesEnabled:true};
   assert.equal(isTradingEnabledByAdmin({controls:enabled,userControls:{tradingEnabled:false}}),false);
   assert.equal(isTradingEnabledByAdmin({controls:enabled,userControls:{tradingEnabled:true}}),true);
+  assert.equal(isTradingEnabledByAdmin({controls:enabled,userControls:{uid:"legacy-user"}}),true);
+  assert.equal(isTradingEnabledByAdmin({controls:enabled,userControls:{tradingEnabled:null}}),true);
   assert.equal(isTradingEnabledByAdmin({controls:enabled}),true);
 });
