@@ -2181,7 +2181,16 @@ async function handleAdmin(request, env, url, admin) {
     }
     const current = await getDocument(env, "platformSettings", "demoTradeControls");
     const now = new Date().toISOString();
-    const record = { mode, scope: "demo_only", updatedAt: now, updatedBy: admin.uid };
+    const startingBalanceUsdt = Number(body.startingBalanceUsdt);
+    if (!Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
+      const error = new Error("Demo initial funding must be between 0 and 1,000,000,000 USDT.");
+      error.status = 400;
+      throw error;
+    }
+    const record = {
+      mode, startingBalanceUsdt: Math.round((startingBalanceUsdt + Number.EPSILON) * 100) / 100,
+      scope: "demo_only", updatedAt: now, updatedBy: admin.uid
+    };
     const write = current
       ? updateFirestoreWrite("platformSettings", "demoTradeControls", record, current._updateTime)
       : createFirestoreWrite("platformSettings", "demoTradeControls", record);
@@ -2204,8 +2213,11 @@ async function handleAdmin(request, env, url, admin) {
     });
     const demoControls = await getDocument(env, "platformSettings", "demoTradeControls");
     return { success: true, users, userControls: enrichedControls,
-      demoControls: { mode: ["market","win","lose"].includes(demoControls?.mode) ? demoControls.mode : "market",
-        updatedAt: demoControls?.updatedAt || null, updatedBy: demoControls?.updatedBy || null },
+      demoControls: {
+        mode: ["market","win","lose"].includes(demoControls?.mode) ? demoControls.mode : "market",
+        startingBalanceUsdt: Number.isFinite(Number(demoControls?.startingBalanceUsdt)) ? Number(demoControls.startingBalanceUsdt) : 0,
+        updatedAt: demoControls?.updatedAt || null, updatedBy: demoControls?.updatedBy || null
+      },
       controls: {
         enabled: stored?.enabled === true,
         quickTradesEnabled: stored?.quickTradesEnabled === true,
