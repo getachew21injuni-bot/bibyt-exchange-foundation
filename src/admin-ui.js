@@ -97,10 +97,40 @@ function tradeControlsMarkup(data = {}) {
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
-    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
+    return '<option value="' + esc(user.uid) + '" data-email="' + esc(user.email || '') + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade Controls</h3><p>Manage Quick Trade access, order limits and customer account permissions.</p></div><span class="admin-trade-mode is-ready">PANEL READY</span></div>
+    <section class="admin-notification-composer" style="margin:0 0 18px">
+      <h3>Normal Trading — Market-Based Settlement</h3>
+      <p>Normal customer trades always settle from verified market prices. Admin outcome overrides do not apply to real-money trades.</p>
+      <div class="admin-trade-status-grid">
+        <div class="admin-trade-status-item"><span>Settlement mode</span><strong class="is-ready">Market-Based</strong></div>
+        <div class="admin-trade-status-item"><span>Customer funds</span><strong class="is-ready">Normal USDT wallet</strong></div>
+        <div class="admin-trade-status-item"><span>Settlement record</span><strong class="is-ready">Wallet ledger</strong></div>
+      </div>
+    </section>
+    <section class="admin-notification-composer" style="margin:0 0 18px">
+      <h3>Demo Trade Outcome Controls</h3>
+      <p><strong>Demo only.</strong> These settings are stored separately from Normal Trading. They must never change customer real-money balances or real-money trade results.</p>
+      <form data-demo-outcome-controls>
+        <label><input name="enabled" type="checkbox" ${data.demoControls?.enabled === true ? 'checked' : ''}> Enable customer Demo Trading</label>
+        <p class="wallet-helper">Leave disabled until the isolated Demo customer experience is ready. Normal Trading is unaffected.</p>
+        <label>Demo trade outcome mode
+          <select name="mode">
+            <option value="market" ${(data.demoControls?.mode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
+            <option value="win" ${data.demoControls?.mode === 'win' ? 'selected' : ''}>Set Win</option>
+            <option value="lose" ${data.demoControls?.mode === 'lose' ? 'selected' : ''}>Set Lose</option>
+          </select>
+        </label>
+        <label>Demo wallet initial funding (USDT)
+          <input name="startingBalanceUsdt" type="number" min="0" max="1000000000" step="0.01" value="${esc(data.demoControls?.startingBalanceUsdt ?? 0)}" required>
+        </label>
+        <p class="wallet-helper">This amount is only a configurable starting balance for newly created Demo wallets. It is not real USDT and cannot be withdrawn or transferred.</p>
+        <button class="admin-action-button" type="submit">Save Demo Settings</button>
+        <p class="wallet-helper" role="status" aria-live="polite">Current Demo setting: ${esc(data.demoControls?.mode || 'market').toUpperCase()}. This does not affect Normal Trading.</p>
+      </form>
+    </section>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
       <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
@@ -125,10 +155,11 @@ function tradeControlsMarkup(data = {}) {
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
       </div>
-      <small>Leave either limit empty to inherit the global setting. The Worker enforces permissions and limits for every customer trade request.</small>
-      <button class="admin-action-button" type="submit">Save user trade controls</button>
+      <small>Leave either limit empty to inherit the global setting. Changes are saved to this customer account and enforced by the Worker.</small>
+      <button class="admin-action-button" type="submit">Save trade controls</button>
+      <p id="selectedTradeControlStatus" class="wallet-helper" role="status" aria-live="polite">Current settings loaded for ${esc(users[0]?.email || users[0]?.displayName || 'selected account')}.</p>
     </form>
-    <p class="admin-safe-note"><strong>Server-settled trades</strong><span>Every timed trade result is calculated from recorded market prices and written to the customer's wallet ledger. Administrator settings cannot force an individual customer's result.</span></p>
+    <p class="admin-safe-note"><strong>Market-based settlement</strong><span>Quick Trades use the customer's normal USDT wallet. Results are calculated by the server from recorded market prices and written to the customer wallet ledger.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -598,6 +629,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (checkbox) checkbox.checked = option?.dataset.enabled !== 'false';
     if (min) min.value = option?.dataset.min || '';
     if (max) max.value = option?.dataset.max || '';
+    const status = form?.querySelector('#selectedTradeControlStatus');
+    if (status) status.textContent = 'Current settings loaded for ' + (option?.dataset.email || option?.textContent || 'selected account') + '.';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
@@ -627,6 +660,36 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } catch (error) {
       notify(error.message || 'Could not save customer controls.');
       button.disabled = false;
+    }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-demo-outcome-controls]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const mode = String(data.get('mode') || 'market');
+    const enabled = data.get('enabled') === 'on';
+    const startingBalanceUsdt = Number(data.get('startingBalanceUsdt'));
+    if (!['market','win','lose'].includes(mode) || !Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
+      notify('Enter a valid Demo starting balance (0 to 1,000,000,000 USDT).');
+      return;
+    }
+    if (!window.confirm('Save Demo-only outcome and initial funding settings? Normal Trading will remain unchanged.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/demo-trade-controls', {
+        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({mode,enabled,startingBalanceUsdt}), cache:'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save Demo outcome setting');
+      notify('Demo Trade outcome setting saved. Normal Trading is unchanged.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Could not save Demo outcome setting.');
+      if (button) button.disabled = false;
     }
   });
   panel?.addEventListener('submit', async event => {

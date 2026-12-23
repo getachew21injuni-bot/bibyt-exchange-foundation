@@ -13,3 +13,26 @@ export function calculateQuickTradePnl({ entryPrice, exitPrice, amount, rate, si
   const pnl = Math.max(-investment, Math.round((rawPnl + Number.EPSILON) * 100) / 100);
   return { movement, pnl, result: pnl > 0 ? "win" : pnl < 0 ? "loss" : "even" };
 }
+
+
+export function calculateDemoQuickTradePnl({ entryPrice, exitPrice, amount, rate, side, outcomeMode }) {
+  const mode = String(outcomeMode || "market").toLowerCase();
+  if (!["market", "win", "lose"].includes(mode)) {
+    const error = new Error("Demo trade outcome mode is invalid.");
+    error.status = 400;
+    throw error;
+  }
+  if (mode === "market") {
+    return { ...calculateQuickTradePnl({ entryPrice, exitPrice, amount, rate, side }), outcomeMode: mode };
+  }
+  const investment = Number(amount), payoutRate = Number(rate);
+  if (!(investment > 0 && payoutRate > 0) || ![investment, payoutRate].every(Number.isFinite) ||
+      !["buy", "sell"].includes(String(side || "").toLowerCase())) {
+    const error = new Error("Demo trade amount, rate or direction is invalid.");
+    error.status = 400;
+    throw error;
+  }
+  const payout = Math.round((investment * payoutRate / 100 + Number.EPSILON) * 100) / 100;
+  const pnl = mode === "win" ? payout : -Math.min(investment, payout);
+  return { pnl, result: pnl > 0 ? "win" : pnl < 0 ? "loss" : "even", outcomeMode: mode };
+}

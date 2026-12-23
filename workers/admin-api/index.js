@@ -9,7 +9,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
-import { calculateQuickTradePnl } from "./quick-trade-settlement.js";
+import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -756,6 +756,160 @@ async function settleDueQuickTrades(env) {
   return { scanned: active.length, settled, failed };
 }
 
+async function settleDueDemoTrades(env) {
+  const active = await queryDocuments(env, "demoActiveTrades", "status", "active", 100);
+  let settled = 0, failed = 0;
+  for (const item of active) {
+    if (!item.uid || Date.parse(item.expiresAt || "") > Date.now()) continue;
+    try {
+      const trade = await getDocument(env, "demoActiveTrades", item.id);
+      if (!trade || trade.status !== "active" || trade.uid !== item.uid ||
+          Date.parse(trade.expiresAt || "") > Date.now()) continue;
+      const wallet = await getDocument(env, "demoWallets", item.uid);
+      if (!wallet || wallet.accountType !== "demo_only") throw new Error("Demo wallet is unavailable.");
+      const amount = Number(trade.amount), balance = Number(wallet.balance || 0), reserved = Number(wallet.reserved || 0);
+      if (!(amount > 0) || ![amount,balance,reserved].every(Number.isFinite) || reserved + 1e-8 < amount) {
+        throw new Error("Demo trade reservation does not match its wallet.");
+      }
+      const exitPrice = await quickTradeQuote(trade.asset);
+      const mode = ["market","win","lose"].includes(trade.outcomeMode) ? trade.outcomeMode : "market";
+      const settlement = calculateDemoQuickTradePnl({
+        entryPrice: trade.entryPrice, exitPrice, amount, rate: trade.rate,
+        side: trade.side, outcomeMode: mode
+      });
+      const balanceAfter = Math.round((balance + settlement.pnl + Number.EPSILON) * 100) / 100;
+      const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
+      if (!Number.isFinite(balanceAfter) || balanceAfter < 0) throw new Error("Demo settlement balance is invalid.");
+      const completedAt = new Date().toISOString(), ledgerId = "demo_quick_" + item.id;
+      const completed = {
+        status: "completed", result: settlement.result, exitPrice, pnlUSDT: settlement.pnl,
+        signedAmount: settlement.pnl, balanceAfter, outcomeMode: mode, completedAt, updatedAt: completedAt
+      };
+      const ledger = {
+        uid: item.uid, tradeId: item.id, type: "quick_trade_" + settlement.result,
+        asset: "DEMO_USDT", amount, signedAmount: settlement.pnl, pnlUSDT: settlement.pnl,
+        investmentAmount: amount, balanceBefore: balance, balanceAfter, status: "completed",
+        market: trade.asset + "/USDT", side: trade.side, entryPrice: Number(trade.entryPrice),
+        exitPrice, rate: trade.rate, durationSeconds: trade.durationSeconds,
+        outcomeMode: mode, demoOnly: true, createdAt: completedAt, completedAt
+      };
+      await commitFirestoreWrites(env, [
+        updateFirestoreWrite("demoWallets", wallet.id, { balance: balanceAfter, reserved: reservedAfter, updatedAt: completedAt }, wallet._updateTime),
+        updateFirestoreWrite("demoActiveTrades", item.id, completed, trade._updateTime),
+        createFirestoreWrite("demoTradeLedger", ledgerId, ledger)
+      ]);
+      settled++;
+    } catch (error) {
+      failed++;
+      console.error("BIBYT Demo trade settlement failed", item.id, error?.message || error);
+    }
+  }
+  return { scanned: active.length, settled, failed };
+}
+async function handleDemoQuickTrade(request, env, url, claims) {
+  const path = url.pathname.replace(/\/+$/, "");
+  const controls = await getDocument(env, "platformSettings", "demoTradeControls");
+  if (!controls || controls.scope !== "demo_only" || controls.enabled !== true) {
+    const error = new Error("Demo Trading is currently disabled by the platform.");
+    error.status = 403;
+    throw error;
+  }
+  let wallet = await getDocument(env, "demoWallets", claims.sub);
+  if (!wallet) {
+    const now = new Date().toISOString();
+    const initial = Number(controls.startingBalanceUsdt || 0);
+    if (!Number.isFinite(initial) || initial < 0) throw new Error("Demo funding configuration is invalid.");
+    try {
+      await commitFirestoreWrites(env, [createFirestoreWrite("demoWallets", claims.sub, {
+        uid: claims.sub, asset: "DEMO_USDT", balance: initial, reserved: 0,
+        accountType: "demo_only", createdAt: now, updatedAt: now
+      })]);
+    } catch (_) {}
+    wallet = await getDocument(env, "demoWallets", claims.sub);
+  }
+  if (!wallet || wallet.accountType !== "demo_only") {
+    const error = new Error("Demo wallet is initializing. Please retry.");
+    error.status = 409;
+    throw error;
+  }
+  if (request.method === "POST") {
+    const body = await readBody(request);
+    const currentOutcomeMode = ["market","win","lose"].includes(controls.mode) ? controls.mode : "market";
+    if (body.expectedOutcomeMode !== currentOutcomeMode) {
+      const error = new Error("The Demo outcome setting changed after confirmation. Review the updated outcome and confirm again.");
+      error.status = 409;
+      throw error;
+    }
+    const asset = String(body.asset || "").toUpperCase();
+    const side = String(body.side || "").toLowerCase();
+    const amount = Math.round((Number(body.amount) + Number.EPSILON) * 100) / 100;
+    const tier = QUICK_TRADE_TIERS.find(t => amount >= t.min && amount < t.max);
+    const requestId = String(body.requestId || "").trim();
+    if (!QUICK_TRADE_ASSETS.has(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount) || !tier ||
+        !/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) {
+      const error = new Error("Choose a supported market, direction, valid amount and request reference.");
+      error.status = 400;
+      throw error;
+    }
+    const id = "demo_qt_" + requestId;
+    const prior = await getDocument(env, "demoActiveTrades", id);
+    if (prior) {
+      if (prior.uid !== claims.sub || prior.asset !== asset || prior.side !== side || Number(prior.amount) !== amount) {
+        const error = new Error("This Demo trade reference was already used.");
+        error.status = 409;
+        throw error;
+      }
+      return { success: true, trade: { id, ...prior }, alreadyProcessed: true,
+        availableUSDT: Math.max(0, Number(wallet.balance || 0) - Number(wallet.reserved || 0)) };
+    }
+    const available = Number(wallet.balance || 0) - Number(wallet.reserved || 0);
+    if (!Number.isFinite(available) || available + 1e-8 < amount) {
+      const error = new Error("Your Demo USDT balance is not enough for this trade.");
+      error.status = 409;
+      throw error;
+    }
+    const entryPrice = await quickTradeQuote(asset), now = new Date();
+    const startedAt = now.toISOString(), expiresAt = new Date(now.getTime() + tier.seconds * 1000).toISOString();
+    const mode = ["market","win","lose"].includes(controls.mode) ? controls.mode : "market";
+    const trade = {
+      uid: claims.sub, asset, market: asset + "/USDT", side, amount, rate: tier.rate,
+      planLabel: tier.label, durationSeconds: tier.seconds, entryPrice, outcomeMode: mode,
+      status: "active", startedAt, expiresAt, createdAt: startedAt, updatedAt: startedAt,
+      demoOnly: true
+    };
+    const reserved = Math.round((Number(wallet.reserved || 0) + amount + Number.EPSILON) * 100) / 100;
+    const reservation = {
+      uid: claims.sub, tradeId: id, type: "quick_trade_reservation", asset: "DEMO_USDT",
+      amount, signedAmount: 0, balanceAfter: Number(wallet.balance || 0), reservedAfter: reserved,
+      status: "reserved", demoOnly: true, description: "Demo funds reserved for timed trade", createdAt: startedAt
+    };
+    await commitFirestoreWrites(env, [
+      updateFirestoreWrite("demoWallets", wallet.id, { reserved, updatedAt: startedAt }, wallet._updateTime),
+      createFirestoreWrite("demoActiveTrades", id, trade),
+      createFirestoreWrite("demoTradeLedger", id + "_reserve", reservation)
+    ]);
+    return { success: true, trade: { id, ...trade }, availableUSDT: Math.max(0, Number(wallet.balance || 0) - reserved) };
+  }
+  if (request.method === "GET") {
+    await settleDueDemoTrades(env);
+    wallet = await getDocument(env, "demoWallets", claims.sub);
+    const [active, recent] = await Promise.all([
+      queryDocuments(env, "demoActiveTrades", "uid", claims.sub, 100),
+      queryDocuments(env, "demoTradeLedger", "uid", claims.sub, 100)
+    ]);
+    return {
+      success: true, demoOnly: true,
+      outcomeMode: ["market","win","lose"].includes(controls.mode) ? controls.mode : "market",
+      balanceUSDT: Number(wallet?.balance || 0),
+      availableUSDT: Math.max(0, Number(wallet?.balance || 0) - Number(wallet?.reserved || 0)),
+      activeTrades: active.filter(t => t.status === "active").sort((a,b) => String(a.expiresAt).localeCompare(String(b.expiresAt))),
+      recentTrades: recent.filter(t => String(t.type || "").startsWith("quick_trade_") && t.status === "completed")
+        .sort((a,b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || ""))).slice(0,30)
+    };
+  }
+  const error = new Error("Demo timed trade endpoint not found."); error.status = 404; throw error;
+}
+
 async function handleQuickTrade(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/quick-trades" && request.method === "POST") {
@@ -860,6 +1014,7 @@ async function handleQuickTrade(request, env, url, claims) {
 }
 
 async function handleWalletUser(request, env, url, claims) {
+  if (url.pathname.replace(/\/+$/, "") === "/wallet/demo/quick-trades") return handleDemoQuickTrade(request, env, url, claims);
   if (url.pathname.replace(/\/+$/, "") === "/wallet/quick-trades") return handleQuickTrade(request, env, url, claims);
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/orders" && request.method === "POST") {
@@ -2171,6 +2326,34 @@ async function handleAdmin(request, env, url, admin) {
     });
     return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
   }
+  if (path === "/admin/demo-trade-controls" && request.method === "POST") {
+    const body = await readBody(request);
+    const mode = String(body.mode || "");
+    if (!["market","win","lose"].includes(mode)) {
+      const error = new Error("Choose Market-Based, Set Win or Set Lose for Demo Trading.");
+      error.status = 400;
+      throw error;
+    }
+    const current = await getDocument(env, "platformSettings", "demoTradeControls");
+    const now = new Date().toISOString();
+    const startingBalanceUsdt = Number(body.startingBalanceUsdt);
+    if (!Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
+      const error = new Error("Demo initial funding must be between 0 and 1,000,000,000 USDT.");
+      error.status = 400;
+      throw error;
+    }
+    const record = {
+      mode, enabled: body.enabled === true,
+      startingBalanceUsdt: Math.round((startingBalanceUsdt + Number.EPSILON) * 100) / 100,
+      scope: "demo_only", updatedAt: now, updatedBy: admin.uid
+    };
+    const write = current
+      ? updateFirestoreWrite("platformSettings", "demoTradeControls", record, current._updateTime)
+      : createFirestoreWrite("platformSettings", "demoTradeControls", record);
+    await commitFirestoreWrites(env, [write]);
+    await createAudit(env, admin.uid, "demo_trade_controls.outcome_updated", "demoTradeControls", record);
+    return { success: true, demoControls: record };
+  }
   if (path === "/admin/trade-controls" && request.method === "GET") {
     const [stored, authUsers, userControls] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
@@ -2184,7 +2367,14 @@ async function handleAdmin(request, env, url, admin) {
       const user = authUsers.find(item => item.uid === control.uid) || {};
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
+    const demoControls = await getDocument(env, "platformSettings", "demoTradeControls");
     return { success: true, users, userControls: enrichedControls,
+      demoControls: {
+        mode: ["market","win","lose"].includes(demoControls?.mode) ? demoControls.mode : "market",
+        enabled: demoControls?.enabled === true,
+        startingBalanceUsdt: Number.isFinite(Number(demoControls?.startingBalanceUsdt)) ? Number(demoControls.startingBalanceUsdt) : 0,
+        updatedAt: demoControls?.updatedAt || null, updatedBy: demoControls?.updatedBy || null
+      },
       controls: {
         enabled: stored?.enabled === true,
         quickTradesEnabled: stored?.quickTradesEnabled === true,
@@ -2891,6 +3081,7 @@ async function handleAdmin(request, env, url, admin) {
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(settleDueQuickTrades(env));
+    ctx.waitUntil(settleDueDemoTrades(env));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
