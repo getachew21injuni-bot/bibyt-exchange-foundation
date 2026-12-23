@@ -9,6 +9,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
+import { calculateQuickTradePnl } from "./quick-trade-settlement.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -2359,17 +2360,15 @@ async function handleAdmin(request, env, url, admin) {
         const error = new Error("The USDT reservation or wallet structure needs reconciliation. No settlement was applied.");
         error.status = 409; throw error;
       }
-      const movement = (exitPrice - entry) / entry;
-      const favorable = current.side === "buy" ? movement > 0 : movement < 0;
-      const rawPnl = movement === 0 ? 0 : amount * rate / 100 * (favorable ? 1 : -1);
-      const pnl = Math.round((rawPnl + Number.EPSILON) * 100) / 100;
+      const settlement = calculateQuickTradePnl({ entryPrice: entry, exitPrice, amount, rate, side: current.side });
+      const pnl = settlement.pnl;
       const balanceAfter = Math.round((balance + pnl + Number.EPSILON) * 100) / 100;
       const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
       if (!Number.isFinite(balanceAfter) || balanceAfter < -1e-8) {
         const error = new Error("This result would make the recorded wallet balance negative. Manual reconciliation is required.");
         error.status = 409; throw error;
       }
-      const now = new Date().toISOString(), result = pnl > 0 ? "win" : pnl < 0 ? "loss" : "even";
+      const now = new Date().toISOString(), result = settlement.result;
       const ledgerId = "quick_" + tradeId;
       const reviewReason = action === "correct" ? reason : "Recorded market exit quote approved by administrator.";
       const completed = {
