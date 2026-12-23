@@ -150,6 +150,7 @@ async function loadWalletAccount(root, getUser, getMarkets) {
           ['Wallet balance after settlement', item.balanceAfter == null ? '—' : money(item.balanceAfter) + ' USDT'],
           ['Network', item.network || '—'],
           ['Destination address', item.destinationAddress || '—'],
+          ['Payout transaction ID', item.payoutTxid || item.txid || '—'],
           ['Recipient', item.counterpartyEmail || item.recipientEmail || '—'],
           ['Status', isCredit && item.displayStatus === 'completed' ? 'Received successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully · ' + money(item.amount) + ' ' + String(item.asset || '') : displayStatus]
         ];
