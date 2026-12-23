@@ -659,12 +659,28 @@ async function settleDueQuickTrades(env) {
         lossPercent: trade.lossPercent ?? 50, simulationOnly: true,
         createdAt: completedAt, completedAt
       };
+      const activityId = "sim_quick_activity_" + item.id;
+      const notificationId = "sim_quick_notice_" + item.id;
+      const resultLabel = settlement.result === "win" ? "profit" : settlement.result === "loss" ? "loss" : "break-even result";
+      const resultAmount = Math.abs(pnl).toFixed(2) + " USDT";
       await commitFirestoreWrites(env, [
         updateFirestoreWrite("simulationWallets", wallet.id, {
           balance: balanceAfter, reserved: reservedAfter, updatedAt: completedAt
         }, wallet._updateTime),
         updateFirestoreWrite("simulationActiveTrades", item.id, completed, trade._updateTime),
-        createFirestoreWrite("simulationTradeLedger", ledgerId, ledger)
+        createFirestoreWrite("simulationTradeLedger", ledgerId, ledger),
+        createFirestoreWrite("userActivity", activityId, {
+          uid: item.uid, type: "quick_trade_settled",
+          description: "BIBYT Quick Trade " + settlement.result + " · " + (pnl > 0 ? "+" : pnl < 0 ? "−" : "") + resultAmount,
+          details: { tradeId: item.id, market: trade.asset + "/USDT", side: trade.side, result: settlement.result, pnlUSDT: pnl, balanceAfter, balanceType: "trade_balance" },
+          createdAt: completedAt
+        }),
+        createFirestoreWrite("notifications", notificationId, {
+          uid: item.uid, title: "Quick Trade completed",
+          body: "Your " + trade.asset + "/USDT " + trade.side.toUpperCase() + " trade completed with a " + resultLabel + " of " + resultAmount + ". Your BIBYT Trade Balance has been updated.",
+          message: "The result and updated balance are available in Wallet activity.",
+          type: "trade", read: false, relatedId: item.id, createdAt: completedAt
+        })
       ]);
       settled++;
     } catch (error) {
@@ -1120,12 +1136,21 @@ async function handleWalletUser(request, env, url, claims) {
     } };
   }
   if (path === "/wallet/account" && request.method === "GET") {
-    const [profile, wallets, walletRequests, walletLedger] = await Promise.all([
+    const [profile, wallets, walletRequests, walletLedger, tradeWallet, tradeLedger] = await Promise.all([
       getDocument(env, "users", claims.sub),
       queryDocuments(env, "wallets", "uid", claims.sub, 100),
       queryDocuments(env, "walletRequests", "uid", claims.sub, 100),
-      queryDocuments(env, "walletLedger", "uid", claims.sub, 100)
+      queryDocuments(env, "walletLedger", "uid", claims.sub, 100),
+      getDocument(env, "simulationWallets", claims.sub),
+      queryDocuments(env, "simulationTradeLedger", "uid", claims.sub, 100)
     ]);
+    const tradeBalance = tradeWallet?.accountType === "simulation_only" ? {
+      asset: "USDT",
+      balance: Math.max(0, Number(tradeWallet.balance) || 0),
+      reserved: Math.max(0, Number(tradeWallet.reserved) || 0),
+      updatedAt: tradeWallet.updatedAt || null
+    } : { asset: "USDT", balance: 0, reserved: 0, updatedAt: null };
+    tradeBalance.available = Math.max(0, tradeBalance.balance - tradeBalance.reserved);
     return {
       success: true,
       user: {
@@ -1135,8 +1160,10 @@ async function handleWalletUser(request, env, url, claims) {
         displayName: claims.name || profile?.displayName || null
       },
       wallets,
+      tradeBalance,
       requests: walletRequests.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
-      transactions: walletLedger.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      transactions: walletLedger.sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
+      tradeTransactions: tradeLedger.sort((a,b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || "")))
     };
   }
   if (path === "/wallet/conversion-quote" && request.method === "GET") {
@@ -2289,13 +2316,14 @@ async function handleAdmin(request, env, url, admin) {
   const userDetailMatch=path.match(/^\/admin\/users\/([^/]+)$/);
   if(userDetailMatch&&request.method==="GET"){
     const uid=decodeURIComponent(userDetailMatch[1]);
-    const [authUsers,profiles,wallets,walletRequests,trades,kycRows,supportThreads,walletLedger,walletConversions,walletTransfers,notifications,userActivity,tradeLedger]=await Promise.all([
+    const [authUsers,profiles,wallets,walletRequests,trades,kycRows,supportThreads,walletLedger,walletConversions,walletTransfers,notifications,userActivity,tradeLedger,tradeWallets,tradeBalanceLedger]=await Promise.all([
       listAuthUsers(env),listDocuments(env,"users",1000),listDocuments(env,"wallets",1000),
       listDocuments(env,"walletRequests",1000),listDocuments(env,"trades",1000),
       listFirestoreKyc(env),listDocuments(env,"supportThreads",1000),
       listDocuments(env,"walletLedger",1000),listDocuments(env,"walletConversions",1000),
       listDocuments(env,"walletTransfers",1000),listDocuments(env,"notifications",1000),
-      listDocuments(env,"userActivity",1000),listDocuments(env,"tradeLedger",1000)
+      listDocuments(env,"userActivity",1000),listDocuments(env,"tradeLedger",1000),
+      listDocuments(env,"simulationWallets",1000),listDocuments(env,"simulationTradeLedger",1000)
     ]);
     const kycRequests=kycRows.filter(x=>x.uid===uid).map(x=>({id:x.id,uid:x.uid,status:x.status,createdAt:x.submittedAt,reviewedAt:x.reviewedAt}));
     const account=authUsers.find(x=>x.uid===uid);
@@ -2307,6 +2335,8 @@ async function handleAdmin(request, env, url, admin) {
     return {success:true,user:{...profile,...account,accountStatus:account.disabled?"suspended":(profile.accountStatus||"active")},
       wallets:wallets.filter(x=>x.uid===uid),walletRequests:byNewest(walletRequests),
       walletLedger:byNewest(walletLedger),walletConversions:byNewest(walletConversions),
+      tradeBalance:tradeWallets.find(x=>x.uid===uid)||null,
+      tradeBalanceLedger:byNewest(tradeBalanceLedger),
       walletTransfers:customerTransfers,trades:byNewest(trades),tradeLedger:byNewest(tradeLedger),
       notifications:byNewest(notifications),userActivity:byNewest(userActivity),
       kycRequests:kycRequests.filter(x=>x.uid===uid),
