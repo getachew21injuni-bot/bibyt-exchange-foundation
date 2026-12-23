@@ -12,13 +12,16 @@ const MARKET_PATTERN = /^([A-Z0-9]{2,15})\/USDT$/;
 
 /**
  * Missing global settings must never silently authorize customer trading.
- * A missing per-user record inherits global permission; an existing record
- * must explicitly opt the customer in.
+ * A missing per-user permission inherits the global setting. An explicit
+ * per-user false remains a hard deny; legacy records without this field do
+ * not accidentally lock an account that the Admin UI shows as enabled.
  */
 export function isTradingEnabledByAdmin({ controls, userControls = null, quickTrade = false } = {}) {
   if (!controls || controls.enabled !== true) return false;
   if (quickTrade && controls.quickTradesEnabled !== true) return false;
-  if (userControls && userControls.tradingEnabled !== true) return false;
+  if (userControls && userControls.tradingEnabled === false) return false;
+  if (userControls && userControls.tradingEnabled !== undefined &&
+      userControls.tradingEnabled !== null && userControls.tradingEnabled !== true) return false;
   return true;
 }
 
