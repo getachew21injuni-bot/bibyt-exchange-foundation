@@ -275,7 +275,9 @@ async function startQuickTrade() {
  if(button){button.disabled=true;button.textContent="Starting trade…";}
  try {
   const endpoint=state.tradeAccountMode==="demo"?"/wallet/demo/quick-trades":"/wallet/quick-trades";
-  const result=await quickTradeApi(endpoint,{method:"POST",body:JSON.stringify({asset:p.base,side:p.side,amount:p.amount,requestId:p.requestId})});
+  const payload={asset:p.base,side:p.side,amount:p.amount,requestId:p.requestId};
+  if(state.tradeAccountMode==="demo")payload.expectedOutcomeMode=state.demoOutcomeMode;
+  const result=await quickTradeApi(endpoint,{method:"POST",body:JSON.stringify(payload)});
   state.pendingTrade=null;
   if(result.alreadyProcessed){await loadQuickTrades(true);showToast("This trade request was already received. Your latest trade status has been refreshed.");return;}
   state.activeTrade=result.trade;state.tradeAvailableUSDT=result.availableUSDT;state.tradeResult=null;state.tradeStage="active";render();updateTradeCountdown();
