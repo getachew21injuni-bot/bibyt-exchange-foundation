@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   calculateVirtualQuickTradePnl,
-  resolveVirtualQuickTradeOutcome
+  resolveVirtualQuickTradeOutcome,
+  calculateTradeBalanceSettlement
 } from "../quick-trade-settlement.js";
 
 test("global forced outcome overrides an individual outcome", () => {
@@ -60,4 +61,28 @@ test("virtual outcome calculation rejects invalid input", () => {
   assert.throws(() => calculateVirtualQuickTradePnl({
     entryPrice: 100, exitPrice: 101, amount: 100, side: "buy", outcomeMode: "win", winPercent: 101
   }), error => error.status === 400);
+});
+
+test("trade balance credits profit and releases only the completed reservation", () => {
+  assert.deepEqual(calculateTradeBalanceSettlement({
+    balance: 10000, reserved: 1500, amount: 500, pnl: 75
+  }), { balanceAfter: 10075, reservedAfter: 1000, availableAfter: 9075 });
+});
+
+test("trade balance debits loss and preserves other active reservations", () => {
+  assert.deepEqual(calculateTradeBalanceSettlement({
+    balance: 10000, reserved: 1500, amount: 500, pnl: -250
+  }), { balanceAfter: 9750, reservedAfter: 1000, availableAfter: 8750 });
+});
+
+test("trade balance rejects settlement that would underfund remaining reservations", () => {
+  assert.throws(() => calculateTradeBalanceSettlement({
+    balance: 1000, reserved: 1000, amount: 500, pnl: -600
+  }), error => error.status === 409);
+});
+
+test("trade balance rejects a settlement without its matching reservation", () => {
+  assert.throws(() => calculateTradeBalanceSettlement({
+    balance: 1000, reserved: 100, amount: 500, pnl: 50
+  }), error => error.status === 409);
 });
