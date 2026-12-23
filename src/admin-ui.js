@@ -110,6 +110,24 @@ function tradeControlsMarkup(data = {}) {
         <div class="admin-trade-status-item"><span>Settlement record</span><strong class="is-ready">Wallet ledger</strong></div>
       </div>
     </section>
+    <section class="admin-notification-composer" style="margin:0 0 18px">
+      <h3>Live Trade Monitoring</h3>
+      <p>Read-only view of real customer timed trades and settlement records. This panel cannot alter a trade result.</p>
+      <div class="admin-trade-status-grid">
+        <div class="admin-trade-status-item"><span>Active timed trades</span><strong>${Number(data.monitoring?.activeTrades || 0)}</strong></div>
+        <div class="admin-trade-status-item"><span>Pending review</span><strong>${Number(data.monitoring?.pendingReviewTrades || 0)}</strong></div>
+        <div class="admin-trade-status-item"><span>Settlement rule</span><strong class="is-ready">Verified market price</strong></div>
+      </div>
+      <h4>Current duration and payout schedule</h4>
+      <p class="wallet-helper">These are the active server-side terms. Changing the schedule requires a separately validated engine update; existing accepted trades keep their original terms.</p>
+      <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Stake range</th><th>Duration</th><th>Published rate</th></tr></thead><tbody>
+        ${(data.durationPayoutTiers || []).map(tier => `<tr><td>${esc(tier.label)}</td><td>${fmt(tier.seconds)} sec</td><td>${fmt(tier.rate)}%</td></tr>`).join('') || '<tr><td colspan="3">Schedule unavailable.</td></tr>'}
+      </tbody></table></div>
+      <h4>Recent market settlements</h4>
+      <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Market</th><th>Side</th><th>Result</th><th>Exit price</th><th>P/L (USDT)</th><th>Completed</th></tr></thead><tbody>
+        ${(data.monitoring?.recentSettlements || []).map(item => `<tr><td>${esc(item.market || '—')}</td><td>${esc(String(item.side || '—').toUpperCase())}</td><td>${esc(String(item.result || '—').toUpperCase())}</td><td>${fmt(item.exitPrice)}</td><td>${fmt(item.pnlUSDT)}</td><td>${date(item.completedAt)}</td></tr>`).join('') || '<tr><td colspan="6">No completed timed-trade settlements found.</td></tr>'}
+      </tbody></table></div>
+    </section>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
       <div class="admin-trade-status-item"><span>Customer order matching</span><strong class="${controls.matchingEnabled ? 'is-ready' : ''}">${controls.matchingEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
