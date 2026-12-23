@@ -618,111 +618,138 @@ async function quickTradeQuote(asset) {
 }
 async function settleDueQuickTrades(env) {
   const active = await queryDocuments(env, "activeTrades", "status", "active", 100);
-  let queued = 0;
+  let settled = 0, failed = 0;
+
   for (const item of active) {
     if (!item.uid || Date.parse(item.expiresAt || "") > Date.now()) continue;
     try {
       const trade = await getDocument(env, "activeTrades", item.id);
-      if (!trade || trade.status !== "active" || Date.parse(trade.expiresAt || "") > Date.now()) continue;
-      const exitPrice = await quickTradeQuote(trade.asset);
-      if (!(Number(trade.entryPrice) > 0 && Number(exitPrice) > 0 && Number(trade.amount) > 0)) {
-        throw new Error("A valid entry price, exit quote and trade amount are required for review.");
+      if (!trade || trade.status !== "active" || trade.uid !== item.uid ||
+          Date.parse(trade.expiresAt || "") > Date.now()) continue;
+
+      const wallets = (await queryDocuments(env, "wallets", "uid", trade.uid, 100))
+        .filter(wallet => String(wallet.asset || wallet.coin || "").toUpperCase() === "USDT");
+      if (wallets.length !== 1) {
+        throw new Error("Exactly one canonical USDT wallet is required to settle this trade.");
       }
-      const now = new Date().toISOString();
+      const wallet = wallets[0];
+      if (wallet.available !== undefined || wallet.total !== undefined) {
+        throw new Error("The USDT wallet contains legacy balance fields and requires reconciliation.");
+      }
+
+      const amount = Number(trade.amount);
+      const balance = Number(wallet.balance || 0);
+      const reserved = Number(wallet.reserved || 0);
+      if (!(amount > 0) || ![amount, balance, reserved].every(Number.isFinite) ||
+          balance < 0 || reserved + 1e-8 < amount) {
+        throw new Error("The trade reservation does not match the canonical USDT wallet.");
+      }
+
+      const exitPrice = await quickTradeQuote(trade.asset);
+      const settlement = calculateQuickTradePnl({
+        entryPrice: trade.entryPrice,
+        exitPrice,
+        amount,
+        rate: trade.rate,
+        side: trade.side
+      });
+      // A timed trade cannot lose more than its reserved stake.
+      const pnl = Math.max(-amount, settlement.pnl);
+      const balanceAfter = Math.round((balance + pnl + Number.EPSILON) * 100) / 100;
+      const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
+      if (!Number.isFinite(balanceAfter) || balanceAfter < reservedAfter - 1e-8) {
+        throw new Error("Settlement would make the remaining reserved wallet funds unavailable.");
+      }
+
+      const completedAt = new Date().toISOString();
+      const result = pnl > 0 ? "win" : pnl < 0 ? "loss" : "even";
+      const ledgerId = "quick_" + item.id;
+      const completed = {
+        status: "completed",
+        result,
+        exitPrice,
+        pnlUSDT: pnl,
+        balanceBefore: balance,
+        balanceAfter,
+        reservedReleased: amount,
+        settlementSource: "server_market_quote",
+        completedAt,
+        updatedAt: completedAt
+      };
+      const ledger = {
+        uid: trade.uid,
+        walletId: wallet.id,
+        tradeId: item.id,
+        type: "quick_trade_" + result,
+        asset: "USDT",
+        amount: Math.abs(pnl),
+        signedAmount: pnl,
+        pnlUSDT: pnl,
+        investmentAmount: amount,
+        balanceBefore: balance,
+        balanceAfter,
+        reservedBefore: reserved,
+        reservedAfter,
+        reservedReleased: amount,
+        status: "completed",
+        market: trade.asset + "/USDT",
+        side: trade.side,
+        entryPrice: Number(trade.entryPrice),
+        exitPrice,
+        rate: trade.rate,
+        durationSeconds: trade.durationSeconds,
+        settlementSource: "server_market_quote",
+        createdAt: completedAt,
+        completedAt
+      };
+      const resultText = result === "win" ? "profit" : result === "loss" ? "loss" : "break-even result";
+      const resultAmount = Math.abs(pnl).toFixed(2) + " USDT";
+
       await commitFirestoreWrites(env, [
-        updateFirestoreWrite("activeTrades", item.id, {
-          status: "pending_review",
-          exitPrice,
-          reviewQueuedAt: now,
-          reviewStatus: "awaiting_admin",
-          settlementSource: "recorded-market-quote",
-          updatedAt: now
-        }, trade._updateTime)
+        updateFirestoreWrite("wallets", wallet.id, {
+          balance: balanceAfter,
+          reserved: reservedAfter,
+          updatedAt: completedAt
+        }, wallet._updateTime),
+        updateFirestoreWrite("activeTrades", item.id, completed, trade._updateTime),
+        createFirestoreWrite("walletLedger", ledgerId, ledger),
+        createFirestoreWrite("tradeLedger", ledgerId, ledger),
+        createFirestoreWrite("userActivity", ledgerId + "_activity", {
+          uid: trade.uid,
+          type: "quick_trade_" + result,
+          description: "BIBYT timed trade settled from the recorded market result",
+          details: {
+            tradeId: item.id,
+            market: trade.asset + "/USDT",
+            side: trade.side,
+            result,
+            pnlUSDT: pnl,
+            balanceBefore: balance,
+            balanceAfter
+          },
+          createdAt: completedAt
+        }),
+        createFirestoreWrite("notifications", ledgerId + "_notice", {
+          uid: trade.uid,
+          title: result === "win" ? "Trade profit settled" : result === "loss" ? "Trade loss settled" : "Trade settled",
+          body: "Your " + trade.asset + "/USDT " + trade.side.toUpperCase() +
+            " trade completed with a " + resultText + " of " + resultAmount + ".",
+          message: "Your updated wallet balance and trade record are available in Wallet activity.",
+          type: "trade",
+          read: false,
+          relatedId: item.id,
+          createdAt: completedAt
+        })
       ]);
-      queued++;
+      settled++;
     } catch (error) {
-      console.error("BIBYT timed trade review queue failed", item.id, error?.message || error);
+      failed++;
+      console.error("BIBYT timed trade settlement failed", item.id, error?.message || error);
     }
   }
-  return { scanned: active.length, queued };
+  return { scanned: active.length, settled, failed };
 }
-async function handleVirtualQuickTrade(request, env, url, claims) {
-  const ensureWallet = async () => {
-    let wallet = await getDocument(env, "simulationWallets", claims.sub);
-    if (!wallet) {
-      const now = new Date().toISOString();
-      try { await commitFirestoreWrites(env, [createFirestoreWrite("simulationWallets", claims.sub, {
-        uid:claims.sub, asset:"VIRTUAL_USDT", balance:10000, reserved:0, createdAt:now, updatedAt:now, accountType:"simulation_only"
-      })]); } catch (_) {}
-      wallet = await getDocument(env, "simulationWallets", claims.sub);
-    }
-    if (!wallet || wallet.accountType !== "simulation_only") { const error = new Error("Your practice balance is being initialized. Refresh and try again."); error.status = 409; throw error; }
-    return wallet;
-  };
-  const settleDue = async () => {
-    const active = await queryDocuments(env,"simulationActiveTrades","status","active",100);
-    for (const item of active) {
-      if (item.uid !== claims.sub || Date.parse(item.expiresAt || "") > Date.now()) continue;
-      try {
-        const trade = await getDocument(env,"simulationActiveTrades",item.id);
-        if (!trade || trade.status !== "active" || trade.uid !== claims.sub || Date.parse(trade.expiresAt || "") > Date.now()) continue;
-        const wallet = await getDocument(env,"simulationWallets",claims.sub);
-        if (!wallet || wallet.accountType !== "simulation_only") throw new Error("Practice wallet is unavailable.");
-        const amount=Number(trade.amount), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
-        if (!(amount>0) || reserved+1e-8<amount) throw new Error("Practice reservation does not match the practice balance.");
-        const exit=await quickTradeQuote(trade.asset), entry=Number(trade.entryPrice);
-        if (!(entry>0&&exit>0)) throw new Error("A valid market quote is required.");
-        const movement=(exit-entry)/entry, favorable=trade.side==="buy"?movement>0:movement<0;
-        const mode=["market","win","lose"].includes(trade.outcomeMode)?trade.outcomeMode:"market";
-        const rawPnl=mode==="win"?amount*Number(trade.rate)/100:mode==="lose"?-amount:movement===0?0:amount*Number(trade.rate)/100*(favorable?1:-1);
-        const pnl=Math.round((rawPnl+Number.EPSILON)*100)/100;
-        const balanceAfter=Math.round((balance+pnl+Number.EPSILON)*100)/100;
-        const reservedAfter=Math.max(0,Math.round((reserved-amount+Number.EPSILON)*100)/100);
-        if(balanceAfter < -1e-8 || reservedAfter > balanceAfter+1e-8) throw new Error("Practice balance cannot cover this settlement.");
-        const completedAt=new Date().toISOString(), result=pnl>0?"win":pnl<0?"loss":"even", ledgerId="sim_quick_"+item.id;
-        const completed={status:"completed",result,exitPrice:exit,pnlUSDT:pnl,signedAmount:pnl,balanceAfter,outcomeMode:mode,completedAt,updatedAt:completedAt};
-        const ledger={uid:claims.sub,tradeId:item.id,type:"quick_trade_"+result,asset:"VIRTUAL_USDT",amount:Math.abs(pnl),signedAmount:pnl,pnlUSDT:pnl,
-          investmentAmount:amount,balanceAfter,status:"completed",market:trade.asset+"/USDT",side:trade.side,entryPrice:entry,exitPrice:exit,
-          rate:trade.rate,durationSeconds:trade.durationSeconds,outcomeMode:mode,simulationOnly:true,createdAt:completedAt,completedAt};
-        await commitFirestoreWrites(env,[
-          updateFirestoreWrite("simulationWallets",wallet.id,{balance:balanceAfter,reserved:reservedAfter,updatedAt:completedAt},wallet._updateTime),
-          updateFirestoreWrite("simulationActiveTrades",item.id,completed,trade._updateTime),
-          createFirestoreWrite("simulationTradeLedger",ledgerId,ledger)
-        ]);
-      } catch(error) { console.error("BIBYT simulation trade settlement failed",item.id,error?.message||error); }
-    }
-  };
-  if(request.method==="POST"){
-    const body=await readBody(request), asset=String(body.asset||"").toUpperCase(), side=String(body.side||"").toLowerCase();
-    const amount=Math.round((Number(body.amount)+Number.EPSILON)*100)/100, tier=QUICK_TRADE_TIERS.find(t=>amount>=t.min&&amount<t.max);
-    if(!QUICK_TRADE_ASSETS.has(asset)||!["buy","sell"].includes(side)||!Number.isFinite(amount)||!tier){const error=new Error("Choose a supported market, Buy or Sell, and an amount that matches a plan.");error.status=400;throw error;}
-    const [controls,userControls]=await Promise.all([getDocument(env,"platformSettings","tradeControls"),getDocument(env,"userTradeControls",claims.sub)]);
-    const allowed=Array.isArray(controls?.allowedAssets)?controls.allowedAssets:[...QUICK_TRADE_ASSETS];
-    if(!isTradingEnabledByAdmin({controls,userControls,quickTrade:true})||!allowed.includes(asset)){const error=new Error("Trading is currently unavailable for this account or market.");error.status=403;throw error;}
-    const minOrder=userControls?.minOrderUsdt??controls?.minOrderUsdt??1, maxOrder=userControls?.maxOrderUsdt??controls?.maxOrderUsdt??100000000;
-    if(amount<minOrder||amount>maxOrder){const error=new Error("Trade amount is outside the current account trading limits.");error.status=400;throw error;}
-    const wallet=await ensureWallet(), balance=Number(wallet.balance||0), reserved=Number(wallet.reserved||0);
-    if(!Number.isFinite(balance)||balance-reserved+1e-8<amount){const error=new Error("Your available balance is not enough for this trade.");error.status=409;throw error;}
-    const globalMode=["market","win","lose"].includes(controls?.simulationOutcomeMode)?controls.simulationOutcomeMode:"market";
-    const userMode=["market","win","lose"].includes(userControls?.simulationOutcomeMode)?userControls.simulationOutcomeMode:"inherit";
-    const outcomeMode=userMode==="inherit"?globalMode:userMode, entryPrice=await quickTradeQuote(asset);
-    const id="simqt_"+crypto.randomUUID().replace(/-/g,""), now=new Date(), startedAt=now.toISOString(), expiresAt=new Date(now.getTime()+tier.seconds*1000).toISOString();
-    const updatedWallet={balance,reserved:Math.round((reserved+amount+Number.EPSILON)*100)/100,updatedAt:startedAt};
-    const trade={uid:claims.sub,asset,market:asset+"/USDT",side,amount,rate:tier.rate,planLabel:tier.label,durationSeconds:tier.seconds,
-      entryPrice,outcomeMode,status:"active",startedAt,expiresAt,createdAt:startedAt,updatedAt:startedAt,simulationOnly:true};
-    await commitFirestoreWrites(env,[updateFirestoreWrite("simulationWallets",wallet.id,updatedWallet,wallet._updateTime),createFirestoreWrite("simulationActiveTrades",id,trade)]);
-    return {success:true,trade:{id,...trade},availableUSDT:Math.round((balance-updatedWallet.reserved+Number.EPSILON)*100)/100,virtualBalance:true,outcomeMode};
-  }
-  if(request.method==="GET"){
-    await settleDue();
-    const wallet=await ensureWallet();
-    const [active,recent]=await Promise.all([queryDocuments(env,"simulationActiveTrades","uid",claims.sub,100),queryDocuments(env,"simulationTradeLedger","uid",claims.sub,100)]);
-    return {success:true,availableUSDT:Math.max(0,Number(wallet.balance||0)-Number(wallet.reserved||0)),virtualBalance:true,
-      activeTrades:active.filter(t=>t.status==="active").sort((a,b)=>String(a.expiresAt).localeCompare(String(b.expiresAt))),
-      recentTrades:recent.filter(t=>String(t.type||"").startsWith("quick_trade_")&&t.status==="completed").sort((a,b)=>String(b.completedAt||"").localeCompare(String(a.completedAt||""))).slice(0,30)};
-  }
-  const error=new Error("Practice trade endpoint not found.");error.status=404;throw error;
-}
+
 async function handleQuickTrade(request, env, url, claims) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/wallet/quick-trades" && request.method === "POST") {
