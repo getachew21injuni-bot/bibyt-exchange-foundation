@@ -649,9 +649,9 @@ async function settleDueQuickTrades(env) {
         throw new Error("The trade reservation does not match the canonical USDT wallet.");
       }
 
-      const exitPrice = trade.status === "pending_review" && Number(trade.exitPrice) > 0
-        ? Number(trade.exitPrice)
-        : await quickTradeQuote(trade.asset);
+      // Real-money outcomes always use a fresh server-verified market quote.
+      // A stored review price is never accepted as an admin-selected outcome.
+      const exitPrice = await quickTradeQuote(trade.asset);
       const settlement = calculateQuickTradePnl({
         entryPrice: trade.entryPrice,
         exitPrice,
