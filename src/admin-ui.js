@@ -118,11 +118,14 @@ function tradeControlsMarkup(data = {}) {
         <div class="admin-trade-status-item"><span>Pending review</span><strong>${Number(data.monitoring?.pendingReviewTrades || 0)}</strong></div>
         <div class="admin-trade-status-item"><span>Settlement rule</span><strong class="is-ready">Verified market price</strong></div>
       </div>
-      <h4>Current duration and payout schedule</h4>
-      <p class="wallet-helper">These are the active server-side terms. Changing the schedule requires a separately validated engine update; existing accepted trades keep their original terms.</p>
-      <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Stake range</th><th>Duration</th><th>Published rate</th></tr></thead><tbody>
-        ${(data.durationPayoutTiers || []).map(tier => `<tr><td>${esc(tier.label)}</td><td>${fmt(tier.seconds)} sec</td><td>${fmt(tier.rate)}%</td></tr>`).join('') || '<tr><td colspan="3">Schedule unavailable.</td></tr>'}
-      </tbody></table></div>
+      <h4>Duration and payout schedule</h4>
+      <p class="wallet-helper">Change the disclosed rate and duration for each stake tier. Stake ranges stay fixed. New settings apply only to newly accepted trades; existing trades retain their recorded terms.</p>
+      <form data-trade-payout-schedule>
+        <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Stake range</th><th>Payout rate (%)</th><th>Duration (seconds)</th></tr></thead><tbody>
+          ${(data.durationPayoutTiers || []).map((tier,index) => `<tr><td>${esc(tier.label)}</td><td><input aria-label="Payout rate for ${esc(tier.label)}" name="rate_${index}" type="number" min="1" max="100" step="0.01" value="${esc(tier.rate)}" required></td><td><input aria-label="Duration for ${esc(tier.label)}" name="seconds_${index}" type="number" min="10" max="3600" step="1" value="${esc(tier.seconds)}" required></td></tr>`).join('') || '<tr><td colspan="3">Schedule unavailable.</td></tr>'}
+        </tbody></table></div>
+        <button class="admin-action-button" type="submit">Save duration and payout schedule</button>
+      </form>
       <h4>Recent market settlements</h4>
       <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Market</th><th>Side</th><th>Result</th><th>Exit price</th><th>P/L (USDT)</th><th>Completed</th></tr></thead><tbody>
         ${(data.monitoring?.recentSettlements || []).map(item => `<tr><td>${esc(item.market || '—')}</td><td>${esc(String(item.side || '—').toUpperCase())}</td><td>${esc(String(item.result || '—').toUpperCase())}</td><td>${fmt(item.exitPrice)}</td><td>${fmt(item.pnlUSDT)}</td><td>${date(item.completedAt)}</td></tr>`).join('') || '<tr><td colspan="6">No completed timed-trade settlements found.</td></tr>'}
@@ -686,6 +689,33 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
+      if (button) button.disabled = false;
+    }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-trade-payout-schedule]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const durationPayoutTiers = Array.from({length:6}, (_,index) => ({
+      rate: String(data.get('rate_' + index) || ''),
+      seconds: String(data.get('seconds_' + index) || '')
+    }));
+    if (!window.confirm('Save the duration and payout terms for new BIBYT trades? Existing accepted trades keep their original terms.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/trade-controls/payout-schedule', {
+        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({durationPayoutTiers}), cache:'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save the payout schedule');
+      notify('BIBYT duration and payout schedule saved. New terms apply to future trades only.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Could not save the payout schedule.');
       if (button) button.disabled = false;
     }
   });
