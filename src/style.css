@@ -1899,3 +1899,49 @@ html,body{background:#0b0e11;color:#eaecef}
   .top-actions .account-dashboard-button { padding:0 8px; font-size:11px; }
   .topbar { gap:5px; }
 }
+
+
+/* Mobile header: keep brand, account actions and primary navigation in separate rows. */
+@media (max-width:700px) {
+  .app-shell { padding-left:14px; padding-right:14px; }
+  .topbar {
+    height:auto;
+    min-height:0;
+    padding:12px 0 10px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"brand actions" "nav nav";
+    align-items:center;
+    column-gap:10px;
+    row-gap:10px;
+  }
+  .topbar > .brand { grid-area:brand; min-width:0; font-size:19px; }
+  .topbar > .top-actions { grid-area:actions; min-width:0; justify-self:end; gap:6px; }
+  .topbar > .main-nav {
+    grid-area:nav;
+    display:flex!important;
+    width:100%;
+    min-width:0;
+    margin:0;
+    padding:2px 0 0;
+    gap:4px;
+    justify-content:space-between;
+    overflow-x:auto;
+    scrollbar-width:none;
+  }
+  .topbar > .main-nav::-webkit-scrollbar { display:none; }
+  .topbar > .main-nav .nav-link {
+    flex:0 0 auto;
+    padding:9px 10px;
+    font-size:12px;
+    white-space:nowrap;
+  }
+  .topbar > .main-nav .nav-logout-link { display:none!important; }
+  .top-actions .bibyt-header-identity { flex:0 0 auto; }
+  .top-actions .icon-button { flex:0 0 36px; }
+}
+@media (max-width:390px) {
+  .topbar > .brand { font-size:17px; gap:7px; }
+  .topbar > .main-nav .nav-link { padding:8px 7px; font-size:11px; }
+  .topbar > .top-actions { gap:4px; }
+}
