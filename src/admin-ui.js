@@ -102,14 +102,28 @@ function tradeControlsMarkup(data = {}) {
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade Controls</h3><p>Manage Quick Trade access, order limits and customer account permissions.</p></div><span class="admin-trade-mode is-ready">PANEL READY</span></div>
     <section class="admin-notification-composer" style="margin:0 0 18px">
-      <h3>Quick Trade outcome controls</h3>
-      <p>Quick Trade results are settled from recorded market prices and the published trade rules. Administrator settings cannot force a real-money customer trade to win or lose.</p>
+      <h3>Normal Trading — Market-Based Settlement</h3>
+      <p>Normal customer trades always settle from verified market prices. Admin outcome overrides do not apply to real-money trades.</p>
       <div class="admin-trade-status-grid">
         <div class="admin-trade-status-item"><span>Settlement mode</span><strong class="is-ready">Market-Based</strong></div>
         <div class="admin-trade-status-item"><span>Customer funds</span><strong class="is-ready">Normal USDT wallet</strong></div>
         <div class="admin-trade-status-item"><span>Settlement record</span><strong class="is-ready">Wallet ledger</strong></div>
       </div>
-      <p id="globalTradeOutcomeStatus" class="wallet-helper" role="status" aria-live="polite">Market-Based settlement is active for all customers.</p>
+    </section>
+    <section class="admin-notification-composer" style="margin:0 0 18px">
+      <h3>Demo Trade Outcome Controls</h3>
+      <p><strong>Demo only.</strong> These settings are stored separately from Normal Trading. They must never change customer real-money balances or real-money trade results.</p>
+      <form data-demo-outcome-controls>
+        <label>Demo trade outcome mode
+          <select name="mode">
+            <option value="market" ${(data.demoControls?.mode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
+            <option value="win" ${data.demoControls?.mode === 'win' ? 'selected' : ''}>Set Win</option>
+            <option value="lose" ${data.demoControls?.mode === 'lose' ? 'selected' : ''}>Set Lose</option>
+          </select>
+        </label>
+        <button class="admin-action-button" type="submit">Save Demo Outcome Setting</button>
+        <p class="wallet-helper" role="status" aria-live="polite">Current Demo setting: ${esc(data.demoControls?.mode || 'market').toUpperCase()}. This does not affect Normal Trading.</p>
+      </form>
     </section>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
@@ -640,6 +654,30 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     } catch (error) {
       notify(error.message || 'Could not save customer controls.');
       button.disabled = false;
+    }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-demo-outcome-controls]');
+    if (!form) return;
+    event.preventDefault();
+    const mode = String(new FormData(form).get('mode') || 'market');
+    if (!['market','win','lose'].includes(mode)) return;
+    if (!window.confirm('Save this setting for DEMO trades only? Normal Trading will remain market-based.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/demo-trade-controls', {
+        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({mode}), cache:'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save Demo outcome setting');
+      notify('Demo Trade outcome setting saved. Normal Trading is unchanged.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Could not save Demo outcome setting.');
+      if (button) button.disabled = false;
     }
   });
   panel?.addEventListener('submit', async event => {
