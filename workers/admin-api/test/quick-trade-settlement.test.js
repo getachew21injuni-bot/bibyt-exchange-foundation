@@ -34,3 +34,9 @@ test("invalid quotes, amount, rate and side are rejected", () => {
     { entryPrice: 1, exitPrice: 2, amount: 10, rate: 12, side: "hold" }
   ]) assert.throws(() => calculateQuickTradePnl(input), error => error.status === 400);
 });
+
+test("loss cannot exceed the reserved stake", () => {
+  const result = calculateQuickTradePnl({ entryPrice: 100, exitPrice: 1, amount: 100, rate: 150, side: "buy" });
+  assert.equal(result.pnl, -100);
+  assert.equal(result.result, "loss");
+});

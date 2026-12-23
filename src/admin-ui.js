@@ -94,24 +94,10 @@ function tradeControlsMarkup(data = {}) {
   const saved = new Map((data.userControls || []).map(item => [item.uid, item]));
   const selectedUid = users[0]?.uid || '';
   const selected = saved.get(selectedUid) || {};
-  const reviews = Array.isArray(data.pendingReviews) ? data.pendingReviews : [];
-  const reviewMarkup = reviews.length ? reviews.map(item => `
-    <form class="admin-trade-review-card" data-trade-review data-trade-id="${esc(item.id)}">
-      <div class="admin-trade-review-heading"><strong>${esc(item.market || (item.asset + '/USDT'))} · ${esc(String(item.side || '').toUpperCase())}</strong><span>Pending review</span></div>
-      <div class="admin-trade-review-details">
-        <span>Customer UID: ${esc(item.uid)}</span><span>Investment: ${fmt(item.amount)} USDT</span>
-        <span>Entry: ${fmt(item.entryPrice)}</span><span>Recorded exit: ${fmt(item.exitPrice)}</span>
-        <span>Rate: ${fmt(item.rate)}%</span><span>Expired: ${date(item.expiresAt)}</span>
-      </div>
-      <label>Review action<select name="action"><option value="approve">Approve recorded market result</option><option value="correct">Correct recorded exit price</option></select></label>
-      <label>Exit price (used only for correction)<input name="exitPrice" type="number" min="0.00000001" step="any" value="${esc(item.exitPrice)}"></label>
-      <label>Reason (required for correction)<textarea name="reason" rows="2" maxlength="500" placeholder="Explain the objective quote correction, if needed"></textarea></label>
-      <button class="admin-action-button" type="submit">Review and settle trade</button>
-    </form>`).join('') : '<p class="wallet-helper">No timed trades are waiting for settlement review.</p>';
   const options = users.map(user => {
     const item = saved.get(user.uid) || {};
     const label = (user.displayName || user.email || user.uid) + (user.email && user.displayName ? ' — ' + user.email : '');
-    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '" data-outcome="' + esc(item.simulationOutcomeMode || 'inherit') + '">' + esc(label) + '</option>';
+    return '<option value="' + esc(user.uid) + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
     <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade permissions and execution controls</h3><p>Manage Quick Trade access, customer order matching and account limits.</p></div><span class="admin-trade-mode is-ready">SERVER CONTROLS</span></div>
@@ -124,11 +110,6 @@ function tradeControlsMarkup(data = {}) {
       <h4>Global trading controls</h4>
       <label><input type="checkbox" name="enabled" ${controls.enabled === true ? 'checked' : ''}> Trading enabled for eligible accounts</label>
       <label><input type="checkbox" name="quickTradesEnabled" ${controls.quickTradesEnabled === true ? 'checked' : ''}> Quick Trade enabled</label>
-      <label>Practice Quick Trade outcome controls<select name="simulationOutcomeMode">
-        <option value="market" ${(controls.simulationOutcomeMode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${controls.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${controls.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
-      </select><small>Applies only to the separate practice balance. It never changes customer wallet funds or customer order settlement.</small></label>
       <div class="admin-trade-limit-grid">
         <label>Default minimum order (USDT)<input name="minOrderUsdt" type="number" min="1" max="10000000" step="0.01" value="${esc(controls.minOrderUsdt ?? 100)}" required></label>
         <label>Default maximum order (USDT)<input name="maxOrderUsdt" type="number" min="1" max="100000000" step="0.01" value="${esc(controls.maxOrderUsdt ?? 100000)}" required></label>
@@ -140,21 +121,14 @@ function tradeControlsMarkup(data = {}) {
       <h4>Registered user trade controls</h4>
       <label>Select registered user<select name="uid" required>${options}</select></label>
       <label><input type="checkbox" name="tradingEnabled" ${selected.tradingEnabled === false ? '' : 'checked'}> Trading enabled for this account</label>
-      <label>User practice trade outcome<select name="simulationOutcomeMode">
-        <option value="inherit" ${!selected.simulationOutcomeMode || selected.simulationOutcomeMode === 'inherit' ? 'selected' : ''}>Inherit global</option>
-        <option value="market" ${selected.simulationOutcomeMode === 'market' ? 'selected' : ''}>Market-Based</option>
-        <option value="win" ${selected.simulationOutcomeMode === 'win' ? 'selected' : ''}>Force Win</option>
-        <option value="lose" ${selected.simulationOutcomeMode === 'lose' ? 'selected' : ''}>Force Lose</option>
-      </select></label>
       <div class="admin-trade-limit-grid">
         <label>Minimum order override (USDT)<input name="minOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.minOrderUsdt ?? '')}"></label>
         <label>Maximum order override (USDT)<input name="maxOrderUsdt" type="number" min="1" step="0.01" placeholder="Use global default" value="${esc(selected.maxOrderUsdt ?? '')}"></label>
       </div>
-      <small>Leave either limit empty to inherit the global setting. Trading permissions are checked by the Worker for every customer order and practice trade request.</small>
+      <small>Leave either limit empty to inherit the global setting. The Worker enforces permissions and limits for every customer trade request.</small>
       <button class="admin-action-button" type="submit">Save user trade controls</button>
     </form>
-    <p class="admin-safe-note"><strong>Practice outcome controls only</strong><span>Force Win and Force Lose apply only to the separate practice balance. Real customer USDT timed trades use the recorded market result and require administrator settlement review.</span></p>
-    <section class="admin-trade-review-section"><div class="admin-trade-controls-heading"><div><span class="eyebrow">REAL USDT SETTLEMENT</span><h3>Pending settlement review</h3><p>Expired timed trades remain reserved until an administrator approves the recorded market quote or documents an objective quote correction.</p></div><strong>${reviews.length} pending</strong></div><div class="admin-trade-review-list">${reviewMarkup}</div></section>
+    <p class="admin-safe-note"><strong>Server-settled trades</strong><span>Every timed trade result is calculated from recorded market prices and written to the customer's wallet ledger. Administrator settings cannot force an individual customer's result.</span></p>
   </section>`;
 }
 function rowsMarkup(section, items = []) {
@@ -164,7 +138,7 @@ function rowsMarkup(section, items = []) {
     if (section === 'login-history') return `<tr><td><strong>${esc(item.displayName || 'Customer')}</strong><small>${esc(item.uid)}</small></td><td>${esc(item.email || '—')}</td><td>${date(item.lastLoginAt)}</td><td>${item.disabled ? 'Suspended' : 'Active'}</td><td>${item.emailVerified ? 'Verified' : 'Unverified'}</td></tr>`;
     if (section === 'activity') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.eventType || item.type || 'Activity')}</td><td><small>${esc(item.uid || '—')}</small></td><td>${esc(item.summary || item.description || 'Recorded event')}</td></tr>`;
     if (section === 'notifications') return `<tr><td>${date(item.createdAt)}</td><td>${esc(item.title || 'Notification')}</td><td><small>${esc(item.uid)}</small></td><td>${esc(item.body || item.message || '')}</td><td>${item.read ? 'Read' : 'Unread'}</td></tr>`;
-    if (section === 'deposits' || section === 'withdrawals') return `<tr><td><strong>${esc(item.displayName || item.email || 'Customer')}</strong><small>${esc(item.email || item.uid || '')}</small><small>${esc(item.uid || '')}</small></td><td><strong>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</strong><small>${esc(item.network || '')}</small></td><td>${item.type === 'deposit' ? `<small>TXID: ${esc(item.txid || '—')}</small><small>To: ${esc(item.depositAddress || '—')}</small><small>Chain: ${esc(item.chainStatus || '—')} · ${fmt(item.confirmations)} / ${fmt(item.requiredConfirmations)} confirmations</small>${item.receiptImage ? `<details><summary>View receipt</summary><img src="${esc(item.receiptImage)}" alt="Customer payment receipt" loading="lazy" style="display:block;max-width:220px;max-height:220px;margin-top:8px;border-radius:8px"></details>` : '<small>No receipt attached</small>'}` : `<small>Destination: ${esc(item.destinationAddress || '—')}</small>`}</td><td>${date(item.createdAt)}</td><td><strong>${item.status === 'pending' ? 'PENDING' : esc(String(item.status || '—').replaceAll('_',' ').toUpperCase())}</strong>${item.type === 'withdrawal' && item.status === 'completed' ? '<small>Internal wallet ledger updated · no external payout sent</small>' : ''}${item.adminNote ? `<small>Note: ${esc(item.adminNote)}</small>` : ''}</td><td>${item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button>${item.type === 'withdrawal' ? `<button class="admin-action-button" data-admin-action="wallet-approve-withdrawal" data-id="${esc(item.id)}">Approve & complete</button>` : `<button class="admin-action-button" data-admin-action="wallet-approve-deposit" data-id="${esc(item.id)}">Verify & credit</button>`}` : '—'}</td></tr>`;
+    if (section === 'deposits' || section === 'withdrawals') return `<tr><td><strong>${esc(item.displayName || item.email || 'Customer')}</strong><small>${esc(item.email || item.uid || '')}</small><small>${esc(item.uid || '')}</small></td><td><strong>${fmt(item.amount)} ${esc(item.asset || 'USDT')}</strong><small>${esc(item.network || '')}</small></td><td>${item.type === 'deposit' ? `<small>TXID: ${esc(item.txid || '—')}</small><small>To: ${esc(item.depositAddress || '—')}</small><small>Chain: ${esc(item.chainStatus || '—')} · ${fmt(item.confirmations)} / ${fmt(item.requiredConfirmations)} confirmations</small>${item.receiptImage ? `<details><summary>View receipt</summary><img src="${esc(item.receiptImage)}" alt="Customer payment receipt" loading="lazy" style="display:block;max-width:220px;max-height:220px;margin-top:8px;border-radius:8px"></details>` : '<small>No receipt attached</small>'}` : `<small>Destination: ${esc(item.destinationAddress || '—')}</small>`}</td><td>${date(item.createdAt)}</td><td><strong>${item.status === 'pending' ? 'PENDING' : esc(String(item.status || '—').replaceAll('_',' ').toUpperCase())}</strong>${item.type === 'withdrawal' && item.status === 'approved' ? '<small>Funds remain reserved while payout is arranged.</small>' : item.type === 'withdrawal' && item.status === 'completed' ? (item.payoutTxid ? '<small>Payout reference: ' + esc(item.payoutTxid) + '</small>' : '<small>Legacy ledger-only completion; no external payout reference.</small>') : ''}${item.adminNote ? `<small>Note: ${esc(item.adminNote)}</small>` : ''}</td><td>${item.type === 'withdrawal' && ['pending','approved'].includes(item.status) ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="wallet-approve-withdrawal" data-id="${esc(item.id)}">Approve request</button>` : `<button class="admin-action-button" data-admin-action="wallet-complete-withdrawal" data-id="${esc(item.id)}">Confirm payout sent</button>`}` : item.type === 'deposit' && item.status === 'pending' ? `<button class="admin-action-button danger" data-admin-action="wallet-reject" data-id="${esc(item.id)}">Reject</button><button class="admin-action-button" data-admin-action="wallet-approve-deposit" data-id="${esc(item.id)}">Verify & credit</button>` : '—'}</td></tr>`;
     if (section === 'transfers') return `<tr><td>${date(item.createdAt)}</td><td><small>${esc(item.senderEmail || item.senderUid || '—')}</small><small>${esc(item.senderUid || '')}</small></td><td><small>${esc(item.recipientEmail || item.recipientUid || '—')}</small><small>${esc(item.recipientUid || '')}</small></td><td>${fmt(item.amount)} ${esc(item.asset || '')}</td><td>${esc(item.status || 'completed')}<small>Internal ledger transfer · no blockchain transaction</small></td><td><code>${esc(item.id || '—')}</code></td></tr>`;
     if (section === 'kyc') return `<tr><td><strong>${esc(item.legalName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small><small>${esc(item.country || '')} · ${esc(item.documentType || '')}</small></td><td>${esc(item.status)}</td><td><button class="admin-action-button" data-admin-action="kyc-open" data-id="${esc(item.id)}" data-name="${esc(item.legalName || 'Customer')}" data-email="${esc(item.email || '')}" data-country="${esc(item.country || '')}" data-document-type="${esc(item.documentType || '')}" data-submitted="${esc(item.createdAt || '')}" data-hasback="${item.hasBackDocument ? 'true' : 'false'}">Review documents</button></td><td>${date(item.createdAt)}</td><td>${item.status === 'pending' ? `<button class="admin-action-button" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="approved">Approve</button><button class="admin-action-button danger" data-admin-action="kyc-review" data-id="${esc(item.id)}" data-status="rejected">Reject</button>` : '—'}</td></tr>`;
     if (section === 'support') return `<tr><td><strong>${esc(item.subject || 'Support request')}</strong><small>${esc(item.lastMessage || '')}</small></td><td><strong>${esc(item.customerName || 'Customer')}</strong><small>${esc(item.email || item.uid)}</small></td><td>${esc(item.status)} ${item.unreadByAdmin ? '<span class="admin-unread-tag">NEW</span>' : ''} </td><td><button class="admin-action-button" data-admin-action="support-open" data-id="${esc(item.id)}">Open conversation</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="pending">Pending</button><button class="admin-action-button" data-admin-action="support-status" data-id="${esc(item.id)}" data-status="closed">Close</button></td></tr>`;
@@ -273,7 +247,7 @@ function userDetailMarkup(data) {
   return `<section class="admin-user-detail"><button class="admin-action-button" data-admin-action="users-back">Back to users</button><h3>${esc(u.displayName||u.email||'Customer')}</h3><p>${esc(u.email||'')} · ${esc(u.uid||u.id)}</p><p>Status: <strong>${esc(u.accountStatus||'active')}</strong> · Email: ${u.emailVerified?'Verified':'Unverified'} · Last sign-in: ${date(u.lastLoginAt)}</p><p>Phone: ${esc(u.phone||u.phoneNumber||'—')} · Registered: ${date(u.createdAt)}</p><h4>Recorded wallet holdings</h4><p>Recorded USDT balance: <strong>${fmt(usdtBalance)} USDT</strong> · ${holdings.length} wallet record(s). Other assets remain shown in their own units.</p><div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Asset</th><th>Balance</th><th>Reserved</th><th>Updated</th></tr></thead><tbody>${wallet||'<tr><td colspan="4">No wallet records are stored for this account.</td></tr>'}</tbody></table></div>
   ${section('Deposit and withdrawal requests',requests,['Type','Amount','Network / destination','Status','Submitted'],x=>`<tr><td>${esc(x.type||'—')}</td><td>${fmt(x.amount)} ${esc(x.asset||'')}</td><td>${esc(x.network||x.destinationAddress||'—')}<small>${esc(x.txid||'')}</small></td><td>${esc(x.status||'—')}</td><td>${date(x.createdAt)}</td></tr>`)}
   ${section('Wallet ledger',walletLedger,['Entry','Amount','Balance after','Reference','Date'],x=>`<tr><td>${esc(x.type||'—')} · ${esc(x.asset||'')}</td><td>${fmt(x.signedAmount??x.amount)} ${esc(x.asset||'')}</td><td>${fmt(x.balanceAfter)}</td><td>${esc(x.reason||x.txid||x.requestId||x.conversionId||x.transferId||'—')}</td><td>${date(x.createdAt)}</td></tr>`)}
-  ${section('Conversions',conversions,['From','To','Rate','Status','Date'],x=>`<tr><td>${fmt(x.fromAmount)} ${esc(x.fromAsset||'')}</td><td>${fmt(x.toAmount)} ${esc(x.toAsset||'')}</td><td>${fmt(x.rate)}</td><td>${esc(x.status||'—')}${x.settlementType==='internal_ledger'?' · internal wallet ledger':x.simulationOnly?' · legacy internal record':''}</td><td>${date(x.createdAt)}</td></tr>`)}
+  ${section('Conversions',conversions,['From','To','Rate','Status','Date'],x=>`<tr><td>${fmt(x.fromAmount)} ${esc(x.fromAsset||'')}</td><td>${fmt(x.toAmount)} ${esc(x.toAsset||'')}</td><td>${fmt(x.rate)}</td><td>${esc(x.status||'—')}${x.settlementType==='internal_ledger'?' · internal wallet ledger':''}</td><td>${date(x.createdAt)}</td></tr>`)}
   ${section('Internal transfers',transfers,['Direction','Counterparty','Amount','Status','Date'],x=>{const sent=x.senderUid===u.uid;return `<tr><td>${sent?'Sent':'Received'}</td><td>${esc(sent?(x.recipientEmail||x.recipientUid):(x.senderEmail||x.senderUid))}</td><td>${fmt(x.amount)} ${esc(x.asset||'')}</td><td>${esc(x.status||'—')}</td><td>${date(x.createdAt)}</td></tr>`;})}
   ${section('Trade activity',trades,['Market','Side','Amount','Status','Date'],x=>`<tr><td>${esc(x.asset||'—')}</td><td>${esc(x.side||'—')}</td><td>${fmt(x.amount)} USDT</td><td>${esc(x.status||'—')}</td><td>${date(x.createdAt)}</td></tr>`)}
   ${section('Trade ledger',tradeLedger,['Entry','Asset','Amount','Status','Date'],x=>`<tr><td>${esc(x.type||x.tradeId||'Trade')}</td><td>${esc(x.asset||'—')}</td><td>${fmt(x.amount??x.signedAmount)}</td><td>${esc(x.status||'—')}</td><td>${date(x.createdAt)}</td></tr>`)}
@@ -624,8 +598,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (checkbox) checkbox.checked = option?.dataset.enabled !== 'false';
     if (min) min.value = option?.dataset.min || '';
     if (max) max.value = option?.dataset.max || '';
-    const outcome = form?.querySelector('select[name="simulationOutcomeMode"]');
-    if (outcome) outcome.value = option?.dataset.outcome || 'inherit';
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
@@ -638,7 +610,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       tradingEnabled: data.get('tradingEnabled') === 'on',
       minOrderUsdt: String(data.get('minOrderUsdt') || '').trim() || null,
       maxOrderUsdt: String(data.get('maxOrderUsdt') || '').trim() || null,
-      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'inherit')
     };
     if (!window.confirm('Save this BIBYT customer trading permission?')) return;
     const button = form.querySelector('button[type="submit"]');
@@ -669,9 +640,8 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       minOrderUsdt: String(data.get('minOrderUsdt') || ''),
       maxOrderUsdt: String(data.get('maxOrderUsdt') || ''),
       allowedAssets: String(data.get('allowedAssets') || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
-      simulationOutcomeMode: String(data.get('simulationOutcomeMode') || 'market')
     };
-    if (!window.confirm('Save BIBYT trade access, market limits and Quick Trade outcome controls? Force Win/Lose never changes customer funds.')) return;
+    if (!window.confirm('Save BIBYT trade access, market limits and allowed markets? Trade outcomes follow recorded market prices.')) return;
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
@@ -686,31 +656,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
-      if (button) button.disabled = false;
-    }
-  });
-  panel?.addEventListener('submit', async event => {
-    const form = event.target.closest('[data-trade-review]');
-    if (!form) return;
-    event.preventDefault();
-    const data = new FormData(form);
-    const action = String(data.get('action') || 'approve');
-    const payload = { action, exitPrice: String(data.get('exitPrice') || ''), reason: String(data.get('reason') || '').trim() };
-    if (action === 'correct' && payload.reason.length < 8) { notify('A correction requires a reason of at least 8 characters.'); return; }
-    const button = form.querySelector('button[type="submit"]');
-    if (button) button.disabled = true;
-    try {
-      const token = await getToken();
-      const response = await fetch(API + '/admin/trade-settlements/' + encodeURIComponent(form.dataset.tradeId) + '/review', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload), cache: 'no-store'
-      });
-      const result = await response.json();
-      if (!response.ok || result.success !== true) throw new Error(result.error || 'Trade settlement review failed');
-      notify('Trade settlement completed. Wallet balance: ' + result.balanceAfter + ' USDT.');
-      await load();
-    } catch (error) {
-      notify(error.message || 'Trade settlement review failed.');
       if (button) button.disabled = false;
     }
   });
@@ -966,7 +911,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (action === 'support-status') {
       // Status updates do not need a confirmation dialog.
     }
-    const confirmText = action === 'wallet-approve-withdrawal' ? 'Approve and complete this withdrawal in the BIBYT wallet ledger? The reserved amount will be deducted. This does not send an external blockchain transfer.' : action === 'wallet-approve-deposit' ? 'Only continue after independently matching this transaction to this customer. Blockchain confirmation proves payment to the shared BIBYT address, not who sent it. You will be asked to record your evidence.' : action === 'user-status'
+    const confirmText = action === 'wallet-approve-withdrawal' ? 'Approve this withdrawal request? Funds stay reserved until an external payout is sent and its transaction ID is recorded.' : action === 'wallet-complete-withdrawal' ? 'Confirm that you have already sent the external payout. You must enter its network transaction ID to complete the wallet ledger entry.' : action === 'wallet-approve-deposit' ? 'Only continue after independently matching this transaction to this customer. Blockchain confirmation proves payment to the shared BIBYT address, not who sent it. You will be asked to record your evidence.' : action === 'user-status'
       ? `Confirm ${button.dataset.status} for this user?`
       : action === 'wallet-reject' ? 'Reject this wallet request? No balance will be changed.'
       : action === 'kyc-review' ? `Confirm KYC ${button.dataset.status}?`
@@ -978,7 +923,14 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       let endpoint, body;
       if (action === 'user-status') { endpoint = `/admin/users/${encodeURIComponent(button.dataset.uid)}/status`; body = { status: button.dataset.status }; }
       else if (action === 'wallet-reject') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'rejected' }; }
-      else if (action === 'wallet-approve-withdrawal') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'approved', adminNote: 'Approved by BIBYT administration and completed in the internal wallet ledger. No external blockchain transfer was sent.' }; }
+      else if (action === 'wallet-approve-withdrawal') { endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`; body = { status: 'approved', adminNote: 'Approved by BIBYT administration. Funds remain reserved until payout confirmation.' }; }
+      else if (action === 'wallet-complete-withdrawal') {
+        const payoutTxid = window.prompt('Enter the transaction ID for the external payout you have already sent:');
+        if (payoutTxid === null) { button.disabled = false; return; }
+        if (!/^[A-Za-z0-9:_-]{20,180}$/.test(payoutTxid.trim())) { notify('Enter a valid network transaction ID.'); button.disabled = false; return; }
+        endpoint = `/admin/wallet-requests/${encodeURIComponent(button.dataset.id)}/review`;
+        body = { status: 'completed', payoutTxid: payoutTxid.trim(), adminNote: 'Administrator confirms external payout was sent; transaction reference recorded.' };
+      }
       else if (action === 'wallet-approve-deposit') {
         const evidenceNote = window.prompt('Record how you independently confirmed this shared-address payment belongs to the customer (minimum 8 characters). Do not approve based on the transaction ID alone:', '');
         if (evidenceNote === null) { button.disabled = false; return; }

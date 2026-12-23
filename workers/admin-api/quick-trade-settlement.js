@@ -10,6 +10,6 @@ export function calculateQuickTradePnl({ entryPrice, exitPrice, amount, rate, si
   const movement = (exit - entry) / entry;
   const favorable = String(side).toLowerCase() === "buy" ? movement > 0 : movement < 0;
   const rawPnl = movement === 0 ? 0 : investment * payoutRate / 100 * (favorable ? 1 : -1);
-  const pnl = Math.round((rawPnl + Number.EPSILON) * 100) / 100;
+  const pnl = Math.max(-investment, Math.round((rawPnl + Number.EPSILON) * 100) / 100);
   return { movement, pnl, result: pnl > 0 ? "win" : pnl < 0 ? "loss" : "even" };
 }

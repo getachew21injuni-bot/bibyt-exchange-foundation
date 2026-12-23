@@ -10,6 +10,7 @@ routes = [
 [vars]
 ENABLE_CUSTOMER_ORDER_PLACEMENT = "true"
 ENABLE_CUSTOMER_ORDER_MATCHING = "true"
+ENABLE_VERIFIED_DEPOSIT_CREDITS = "true"
 
 [[r2_buckets]]
 binding = "KYC_DOCUMENTS"
