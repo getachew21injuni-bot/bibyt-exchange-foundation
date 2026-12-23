@@ -9,7 +9,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
-import { calculateQuickTradePnl, calculateVirtualQuickTradePnl, resolveVirtualQuickTradeOutcome } from "./quick-trade-settlement.js";
+import { calculateQuickTradePnl, calculateVirtualQuickTradePnl, resolveVirtualQuickTradeOutcome, calculateTradeBalanceSettlement } from "./quick-trade-settlement.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -639,9 +639,8 @@ async function settleDueQuickTrades(env) {
         outcomeMode: trade.outcomeMode, winPercent: trade.winPercent, lossPercent: trade.lossPercent
       });
       const pnl = settlement.pnl;
-      const balanceAfter = Math.round((Math.max(0, balance + pnl) + Number.EPSILON) * 100) / 100;
-      const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
-      if (!Number.isFinite(balanceAfter)) throw new Error("BIBYT Trade Balance settlement is invalid.");
+      const balanceSettlement = calculateTradeBalanceSettlement({ balance, reserved, amount, pnl });
+      const { balanceAfter, reservedAfter } = balanceSettlement;
       const completedAt = new Date().toISOString();
       const ledgerId = "sim_quick_" + item.id;
       const completed = {
