@@ -767,6 +767,25 @@ async function handleQuickTrade(request, env, url, claims) {
     if (!QUICK_TRADE_ASSETS.has(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount) || !tier) {
       const error = new Error("Choose a supported market, Buy or Sell, and an amount that matches a plan."); error.status = 400; throw error;
     }
+    const requestId = String(body.requestId || "").trim();
+    if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) {
+      const error = new Error("A valid trade request reference is required. Refresh the confirmation and try again."); error.status = 400; throw error;
+    }
+    const id = "qt_" + requestId;
+    const priorTrade = await getDocument(env, "activeTrades", id);
+    if (priorTrade) {
+      const sameRequest = priorTrade.uid === claims.sub && priorTrade.asset === asset &&
+        priorTrade.side === side && Number(priorTrade.amount) === amount;
+      if (!sameRequest) {
+        const error = new Error("This trade request reference was already used for a different order."); error.status = 409; throw error;
+      }
+      const priorWallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
+        .filter(wallet => String(wallet.asset || wallet.coin || "").toUpperCase() === "USDT");
+      const availableUSDT = priorWallets.length === 1
+        ? Math.max(0, Number(priorWallets[0].balance || 0) - Number(priorWallets[0].reserved || 0))
+        : null;
+      return { success: true, trade: { id, ...priorTrade }, availableUSDT, alreadyProcessed: true };
+    }
     const [controls, userControls] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
@@ -786,7 +805,6 @@ async function handleQuickTrade(request, env, url, claims) {
     const wallet = wallets[0], balance = Number(wallet.balance || 0), reserved = Number(wallet.reserved || 0);
     if (!Number.isFinite(balance) || balance - reserved + 1e-8 < amount) { const error = new Error("Your available USDT balance is not enough for this trade."); error.status = 409; throw error; }
     const entryPrice = await quickTradeQuote(asset);
-    const id = "qt_" + crypto.randomUUID().replace(/-/g, "");
     const now = new Date(), startedAt = now.toISOString(), expiresAt = new Date(now.getTime() + tier.seconds * 1000).toISOString();
     const walletUpdate = { balance, reserved: Math.round((reserved + amount + Number.EPSILON) * 100) / 100, updatedAt: startedAt };
     const trade = {
@@ -799,12 +817,26 @@ async function handleQuickTrade(request, env, url, claims) {
       signedAmount: 0, balanceAfter: balance, reservedAfter: walletUpdate.reserved,
       status: "reserved", tradeId: id, description: "USDT reserved for timed BIBYT trade", createdAt: startedAt
     };
-    await commitFirestoreWrites(env, [
-      updateFirestoreWrite("wallets", wallet.id, walletUpdate, wallet._updateTime),
-      createFirestoreWrite("activeTrades", id, trade),
-      createFirestoreWrite("walletLedger", id + "_reserve", reservationLedger),
-      createFirestoreWrite("tradeLedger", id + "_reserve", reservationLedger)
-    ]);
+    try {
+      await commitFirestoreWrites(env, [
+        updateFirestoreWrite("wallets", wallet.id, walletUpdate, wallet._updateTime),
+        createFirestoreWrite("activeTrades", id, trade),
+        createFirestoreWrite("walletLedger", id + "_reserve", reservationLedger),
+        createFirestoreWrite("tradeLedger", id + "_reserve", reservationLedger)
+      ]);
+    } catch (error) {
+      const committedTrade = await getDocument(env, "activeTrades", id).catch(() => null);
+      if (committedTrade && committedTrade.uid === claims.sub && committedTrade.asset === asset &&
+          committedTrade.side === side && Number(committedTrade.amount) === amount) {
+        const refreshedWallets = (await queryDocuments(env, "wallets", "uid", claims.sub, 100))
+          .filter(item => String(item.asset || item.coin || "").toUpperCase() === "USDT");
+        const refreshedAvailable = refreshedWallets.length === 1
+          ? Math.max(0, Number(refreshedWallets[0].balance || 0) - Number(refreshedWallets[0].reserved || 0))
+          : null;
+        return { success: true, trade: { id, ...committedTrade }, availableUSDT: refreshedAvailable, alreadyProcessed: true };
+      }
+      throw error;
+    }
     return { success: true, trade: { id, ...trade }, availableUSDT: Math.round((balance - walletUpdate.reserved + Number.EPSILON) * 100) / 100 };
   }
   if (path === "/wallet/quick-trades" && request.method === "GET") {
