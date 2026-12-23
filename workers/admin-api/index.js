@@ -9,7 +9,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
-import { calculateQuickTradePnl } from "./quick-trade-settlement.js";
+import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -773,15 +773,10 @@ async function settleDueDemoTrades(env) {
       }
       const exitPrice = await quickTradeQuote(trade.asset);
       const mode = ["market","win","lose"].includes(trade.outcomeMode) ? trade.outcomeMode : "market";
-      let settlement;
-      if (mode === "market") settlement = calculateQuickTradePnl({
-        entryPrice: trade.entryPrice, exitPrice, amount, rate: trade.rate, side: trade.side
+      const settlement = calculateDemoQuickTradePnl({
+        entryPrice: trade.entryPrice, exitPrice, amount, rate: trade.rate,
+        side: trade.side, outcomeMode: mode
       });
-      else {
-        const raw = Math.round((amount * Number(trade.rate) / 100 + Number.EPSILON) * 100) / 100;
-        const pnl = mode === "win" ? raw : -Math.min(amount, raw);
-        settlement = { pnl, result: pnl > 0 ? "win" : pnl < 0 ? "loss" : "even" };
-      }
       const balanceAfter = Math.round((balance + settlement.pnl + Number.EPSILON) * 100) / 100;
       const reservedAfter = Math.max(0, Math.round((reserved - amount + Number.EPSILON) * 100) / 100);
       if (!Number.isFinite(balanceAfter) || balanceAfter < 0) throw new Error("Demo settlement balance is invalid.");
