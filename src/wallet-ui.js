@@ -139,7 +139,7 @@ async function loadWalletAccount(root, getUser, getMarkets) {
         const displayType = isQuickTrade ? 'Quick Trade · ' + tradeResult : isCredit ? 'Received' : isDeposit ? 'Deposit' : isWithdrawal ? 'Withdrawal' : item.type || 'Wallet';
         const displayStatus = isQuickTrade
           ? tradeResult === 'WIN' ? 'WON · +' + money(Math.abs(pnl)) + ' USDT' : tradeResult === 'LOSS' ? 'LOST · −' + money(Math.abs(pnl)) + ' USDT' : 'EVEN · 0.00 USDT'
-          : isCredit && item.displayStatus === 'completed' ? 'Received successfully' : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully' : isWithdrawal && item.displayStatus === 'completed' ? 'Successful' : String(item.displayStatus || 'completed').replace(/_/g, ' ');
+          : isCredit && item.displayStatus === 'completed' ? 'Received successfully' : isDeposit && item.displayStatus === 'completed' ? 'Deposited successfully' : isWithdrawal && item.displayStatus === 'completed' ? (item.payoutTxid ? 'Payout recorded · ' + item.payoutTxid : 'Legacy ledger-only record · no payout reference') : String(item.displayStatus || 'completed').replace(/_/g, ' ');
         const details = [
           ['Market', item.market || '—'],
           ['Direction', item.side || '—'],
