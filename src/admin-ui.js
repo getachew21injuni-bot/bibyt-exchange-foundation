@@ -697,7 +697,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     const action = String(data.get('action') || 'approve');
     const payload = { action, exitPrice: String(data.get('exitPrice') || ''), reason: String(data.get('reason') || '').trim() };
     if (action === 'correct' && payload.reason.length < 8) { notify('A correction requires a reason of at least 8 characters.'); return; }
-    const button = form.querySelector('button[type="submit]');
+    const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
       const token = await getToken();
