@@ -1872,3 +1872,30 @@ html,body{background:#0b0e11;color:#eaecef}
   .account-security-logout{scroll-margin-bottom:calc(90px + env(safe-area-inset-bottom))}
   .account-security-logout [data-action="logout"]{min-width:150px;min-height:44px}
 }
+
+
+/* BIBYT mobile account button and safe bottom navigation spacing */
+@media (max-width:700px) {
+  .topbar { min-width:0; gap:7px; }
+  .top-actions { min-width:0; flex:0 0 auto; gap:6px; }
+  .top-actions .account-dashboard-button {
+    display:inline-flex!important;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    width:auto;
+    min-width:0;
+    height:36px;
+    padding:0 10px;
+    white-space:nowrap;
+    font-size:12px;
+  }
+  .top-actions .account-dashboard-button span { display:inline; padding:0; }
+  .main-nav .nav-logout-link { display:none!important; }
+  .account-security-logout { margin-bottom:calc(24px + env(safe-area-inset-bottom)); }
+  .page-section { padding-bottom:calc(60px + env(safe-area-inset-bottom)); }
+}
+@media (max-width:390px) {
+  .top-actions .account-dashboard-button { padding:0 8px; font-size:11px; }
+  .topbar { gap:5px; }
+}
