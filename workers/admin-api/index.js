@@ -2561,36 +2561,109 @@ async function handleAdmin(request, env, url, admin) {
       const current = await getDocument(env, "walletRequests", id);
       if (!current) throw new Error("Wallet request not found");
       if (current.type === "withdrawal") {
-        if (current.status !== "pending") { const e = new Error("Only pending withdrawals can be reviewed."); e.status = 409; throw e; }
-        const wallets = (await queryDocuments(env, "wallets", "uid", current.uid, 100)).filter(item => String(item.asset || item.coin || "").toUpperCase() === String(current.asset || "").toUpperCase());
-        if (wallets.length !== 1) { const e = new Error("Withdrawal wallet record is missing or duplicated. Reconcile it before review."); e.status = 409; throw e; }
-        const wallet = wallets[0], decimals = assetDecimals(current.asset);
-        if (wallet.available !== undefined || wallet.total !== undefined) { const e = new Error("Legacy wallet fields must be reconciled before withdrawal settlement."); e.status = 409; throw e; }
-        const amountUnits = decimalAmountToUnits(String(current.amount), decimals), balanceUnits = decimalAmountToUnits(String(wallet.balance ?? "0"), decimals), reservedUnits = decimalAmountToUnits(String(wallet.reserved ?? "0"), decimals);
-        if (reservedUnits < amountUnits || balanceUnits < amountUnits) { const e = new Error("Reserved amount does not match this withdrawal. Manual reconciliation required."); e.status = 409; throw e; }
-        const now = new Date().toISOString();
-        if (body.status === "rejected") {
-          const nextReserved = reservedUnits - amountUnits;
-          const writes = [
-            updateFirestoreWrite("walletRequests", id, { status: "rejected", reserved: false, reviewedAt: now, reviewedBy: admin.uid, updatedAt: now, adminNote: String(body.adminNote || "").slice(0,500) }, current._updateTime),
-            updateFirestoreWrite("wallets", wallet.id, { uid: current.uid, asset: String(current.asset).toUpperCase(), balance: Number(balanceUnits)/(10**decimals), reserved: Number(nextReserved)/(10**decimals), updatedAt: now }, wallet._updateTime),
-            createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), { actorUid: admin.uid, action: "wallet_request.withdrawal_rejected", targetId: id, details: { uid: current.uid, asset: current.asset, amount: current.amount, reason: String(body.adminNote || "").slice(0,500) }, createdAt: now }),
-            createFirestoreWrite("userActivity", crypto.randomUUID(), { uid: current.uid, type: "withdrawal_rejected", description: "Your withdrawal request was rejected and reserved funds were released", details: { requestId: id, asset: current.asset, amount: current.amount }, createdAt: now }),
-            createFirestoreWrite("notifications", crypto.randomUUID(), { uid: current.uid, title: "Withdrawal rejected", body: "Your withdrawal request was rejected. Reserved funds have been returned to your available balance.", message: "Your withdrawal was rejected and funds released.", type: "wallet", read: false, relatedId: id, createdAt: now })
-          ];
-          await commitFirestoreWrites(env, writes);
-          return { success: true, id, status: "rejected", fundsReleased: true };
-        }
-        if (body.status !== "approved") { const e = new Error("Choose approve or reject for this withdrawal."); e.status = 400; throw e; }
-        const nextBalance = balanceUnits - amountUnits, nextReserved = reservedUnits - amountUnits;
-        const balanceAfter = Number(nextBalance) / (10 ** decimals), amount = Number(amountUnits) / (10 ** decimals);
-        const ledgerId = "wd_" + id;
-        const note = String(body.adminNote || "Approved by BIBYT administration and completed in the internal wallet ledger. No external blockchain transfer was sent.").slice(0,500);
+      if (current.status === "completed") {
+        const completedLedger = await getDocument(env, "walletLedger", "wd_" + id);
+        if (completedLedger) return { success: true, id, status: "completed", payoutTxid: completedLedger.payoutTxid, alreadyProcessed: true };
+        const inconsistent = new Error("Completed withdrawal is missing its wallet ledger record. Manual reconciliation is required.");
+        inconsistent.status = 409; throw inconsistent;
+      }
+      if (!["pending", "approved"].includes(current.status)) {
+        const e = new Error("Only pending or approved withdrawals can be reviewed.");
+        e.status = 409; throw e;
+      }
+      const wallets = (await queryDocuments(env, "wallets", "uid", current.uid, 100))
+        .filter(item => String(item.asset || item.coin || "").toUpperCase() === String(current.asset || "").toUpperCase());
+      if (wallets.length !== 1) { const e = new Error("Withdrawal wallet record is missing or duplicated. Reconcile it before review."); e.status = 409; throw e; }
+      const wallet = wallets[0], decimals = assetDecimals(current.asset);
+      if (wallet.available !== undefined || wallet.total !== undefined) { const e = new Error("Legacy wallet fields must be reconciled before withdrawal settlement."); e.status = 409; throw e; }
+      const amountUnits = decimalAmountToUnits(String(current.amount), decimals);
+      const balanceUnits = decimalAmountToUnits(String(wallet.balance ?? "0"), decimals);
+      const reservedUnits = decimalAmountToUnits(String(wallet.reserved ?? "0"), decimals);
+      if (reservedUnits < amountUnits || balanceUnits < amountUnits) { const e = new Error("Reserved amount does not match this withdrawal. Manual reconciliation required."); e.status = 409; throw e; }
+      const now = new Date().toISOString();
+
+      if (body.status === "rejected") {
+        const nextReserved = reservedUnits - amountUnits;
         const writes = [
           updateFirestoreWrite("walletRequests", id, {
-            status: "completed", reserved: false, reviewedAt: now, completedAt: now,
-            reviewedBy: admin.uid, balanceAfter, updatedAt: now, adminNote: note,
-            settlementType: "internal_ledger"
+            status: "rejected", reserved: false, reviewedAt: now, reviewedBy: admin.uid,
+            updatedAt: now, adminNote: String(body.adminNote || "").slice(0,500)
+          }, current._updateTime),
+          updateFirestoreWrite("wallets", wallet.id, {
+            uid: current.uid, asset: String(current.asset).toUpperCase(),
+            balance: Number(balanceUnits)/(10**decimals), reserved: Number(nextReserved)/(10**decimals), updatedAt: now
+          }, wallet._updateTime),
+          createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+            actorUid: admin.uid, action: "wallet_request.withdrawal_rejected", targetId: id,
+            details: { uid: current.uid, asset: current.asset, amount: current.amount, reason: String(body.adminNote || "").slice(0,500) }, createdAt: now
+          }),
+          createFirestoreWrite("userActivity", crypto.randomUUID(), {
+            uid: current.uid, type: "withdrawal_rejected",
+            description: "Your withdrawal request was rejected and reserved funds were released",
+            details: { requestId: id, asset: current.asset, amount: current.amount }, createdAt: now
+          }),
+          createFirestoreWrite("notifications", crypto.randomUUID(), {
+            uid: current.uid, title: "Withdrawal rejected",
+            body: "Your withdrawal request was rejected. Reserved funds have been returned to your available balance.",
+            message: "Your withdrawal was rejected and funds released.", type: "wallet",
+            read: false, relatedId: id, createdAt: now
+          })
+        ];
+        await commitFirestoreWrites(env, writes);
+        return { success: true, id, status: "rejected", fundsReleased: true };
+      }
+
+      if (body.status === "approved") {
+        if (current.status === "approved") return { success: true, id, status: "approved", fundsReserved: true, alreadyProcessed: true };
+        if (current.status !== "pending") { const e = new Error("Only pending withdrawals can be approved."); e.status = 409; throw e; }
+        const note = String(body.adminNote || "Withdrawal approved; funds remain reserved until the external payout is sent and its transaction reference is recorded.").slice(0,500);
+        await commitFirestoreWrites(env, [
+          updateFirestoreWrite("walletRequests", id, {
+            status: "approved", reserved: true, reviewedAt: now, reviewedBy: admin.uid,
+            updatedAt: now, adminNote: note
+          }, current._updateTime),
+          createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
+            actorUid: admin.uid, action: "wallet_request.withdrawal_approved", targetId: id,
+            details: { uid: current.uid, asset: current.asset, amount: current.amount, network: current.network, destinationAddress: current.destinationAddress, fundsRemainReserved: true },
+            createdAt: now
+          }),
+          createFirestoreWrite("userActivity", crypto.randomUUID(), {
+            uid: current.uid, type: "withdrawal_approved",
+            description: "Your withdrawal was approved; the amount remains reserved while payout is being arranged",
+            details: { requestId: id, asset: current.asset, amount: current.amount }, createdAt: now
+          }),
+          createFirestoreWrite("notifications", crypto.randomUUID(), {
+            uid: current.uid, title: "Withdrawal approved",
+            body: "Your withdrawal was approved and is awaiting payout. The amount remains reserved.",
+            message: "Your withdrawal is approved and awaiting payout.", type: "wallet",
+            read: false, relatedId: id, createdAt: now
+          })
+        ]);
+        return { success: true, id, status: "approved", fundsReserved: true };
+      }
+
+      if (body.status === "completed") {
+        if (current.status !== "approved") { const e = new Error("Approve the withdrawal before confirming its payout."); e.status = 409; throw e; }
+        const payoutTxid = String(body.payoutTxid || body.txid || "").trim();
+        if (!/^[A-Za-z0-9:_-]{20,180}$/.test(payoutTxid)) {
+          const e = new Error("A valid external network transaction ID is required to record a payout."); e.status = 400; throw e;
+        }
+        const priorPayouts = await queryDocuments(env, "walletLedger", "payoutTxid", payoutTxid, 100);
+        if (priorPayouts.some(entry => entry.requestId !== id)) {
+          const e = new Error("This payout transaction ID is already recorded against another withdrawal."); e.status = 409; throw e;
+        }
+        const nextBalance = balanceUnits - amountUnits;
+        const nextReserved = reservedUnits - amountUnits;
+        const balanceAfter = Number(nextBalance) / (10 ** decimals);
+        const amount = Number(amountUnits) / (10 ** decimals);
+        const note = String(body.adminNote || "Administrator confirms that the external payout was sent. Transaction reference recorded; not independently verified by the Worker.").slice(0,500);
+        const ledgerId = "wd_" + id;
+        const writes = [
+          updateFirestoreWrite("walletRequests", id, {
+            status: "completed", reserved: false, reviewedAt: current.reviewedAt || now,
+            reviewedBy: current.reviewedBy || admin.uid, completedAt: now, completedBy: admin.uid,
+            payoutTxid, payoutVerification: "admin_attested", settlementType: "external_transaction_reference",
+            balanceAfter, updatedAt: now, adminNote: note
           }, current._updateTime),
           updateFirestoreWrite("wallets", wallet.id, {
             uid: current.uid, asset: String(current.asset).toUpperCase(),
@@ -2599,35 +2672,41 @@ async function handleAdmin(request, env, url, admin) {
           createFirestoreWrite("walletLedger", ledgerId, {
             uid: current.uid, walletId: wallet.id, type: "withdrawal",
             asset: String(current.asset).toUpperCase(), amount, signedAmount: -amount,
-            balanceAfter, network: current.network, destinationAddress: current.destinationAddress,
-            requestId: id, status: "completed", settlementType: "internal_ledger",
-            reviewedAt: now, reviewedBy: admin.uid, adminNote: note,
+            balanceBefore: Number(balanceUnits) / (10 ** decimals), balanceAfter,
+            reservedReleased: amount, network: current.network, destinationAddress: current.destinationAddress,
+            requestId: id, payoutTxid, payoutVerification: "admin_attested",
+            status: "completed", settlementType: "external_transaction_reference",
+            reviewedAt: current.reviewedAt || now, reviewedBy: current.reviewedBy || admin.uid,
+            completedAt: now, completedBy: admin.uid, adminNote: note,
             createdAt: now, createdBy: admin.uid
           }),
           createFirestoreWrite("adminAuditLogs", crypto.randomUUID(), {
-            actorUid: admin.uid, action: "wallet_request.withdrawal_completed",
+            actorUid: admin.uid, action: "wallet_request.withdrawal_payout_recorded",
             targetId: id, details: {
-              uid: current.uid, asset: current.asset, amount,
-              network: current.network, destinationAddress: current.destinationAddress,
-              settlementType: "internal_ledger"
+              uid: current.uid, asset: current.asset, amount, network: current.network,
+              destinationAddress: current.destinationAddress, payoutTxid,
+              payoutVerification: "admin_attested"
             }, createdAt: now
           }),
           createFirestoreWrite("userActivity", crypto.randomUUID(), {
             uid: current.uid, type: "withdrawal_completed",
-            description: "Your withdrawal request was approved and completed in the BIBYT wallet ledger",
-            details: { requestId: id, asset: current.asset, amount, network: current.network, destinationAddress: current.destinationAddress, settlementType: "internal_ledger" },
+            description: "Your withdrawal payout was recorded with its external transaction reference",
+            details: { requestId: id, asset: current.asset, amount, network: current.network, payoutTxid },
             createdAt: now
           }),
           createFirestoreWrite("notifications", crypto.randomUUID(), {
-            uid: current.uid, title: "Withdrawal completed",
-            body: "Your withdrawal was completed successfully.",
-            message: "Your withdrawal was completed successfully.", type: "wallet",
+            uid: current.uid, title: "Withdrawal payout recorded",
+            body: "Your withdrawal was marked completed with the submitted network transaction reference.",
+            message: "Your withdrawal payout reference is available in Wallet history.", type: "wallet",
             read: false, relatedId: id, createdAt: now
           })
         ];
         await commitFirestoreWrites(env, writes);
-        return { success: true, id, status: "completed", settlementType: "internal_ledger", balanceAfter };
+        return { success: true, id, status: "completed", payoutTxid, balanceAfter, payoutVerification: "admin_attested" };
       }
+      const invalid = new Error("Choose approve, reject or confirm a sent payout with its transaction ID.");
+      invalid.status = 400; throw invalid;
+    }
       if (body.status === "approved") {
         if (current.status === "approved") {
           const existingLedger = await getDocument(env, "walletLedger", id);
