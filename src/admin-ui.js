@@ -33,7 +33,7 @@ const sections = [
   { id: 'orders', label: 'Orders', icon: '', title: 'Customer Orders', endpoint: '/admin/orders', description: 'Review customer limit orders, remaining quantities and reserved assets.' },
   { id: 'trade-fills', label: 'Trade Fills', icon: '', title: 'Customer Trade Fills', endpoint: '/admin/trade-fills', description: 'Review completed customer-to-customer matches and settlement records.' },
   { id: 'brokerage', label: 'Brokerage', icon: '', title: 'Brokerage', description: 'Brokerage configuration and account mapping will be connected here.' },
-  { id: 'trade-controls', label: 'Trade Controls', icon: '', title: 'Trade Controls', endpoint: '/admin/trade-controls', description: 'Configure customer order limits and workspace access. Worker execution switches remain separate.' },
+  { id: 'trade-controls', label: 'Trade Management', icon: '', title: 'Trade Management', endpoint: '/admin/trade-controls', description: 'Manage real-money trading permissions, market availability, limits and settlement monitoring.' },
   { id: 'assets', label: 'Assets', icon: '', title: 'Asset Configuration', endpoint: '/admin/assets', description: 'Configure supported coins, their networks and availability.' },
   { id: 'wallets', label: 'Wallet Management', icon: '', title: 'Wallet Management', endpoint: '/admin/wallets', description: 'Review balances, make audited adjustments and inspect the wallet ledger.' },
   { id: 'support', label: 'Support', icon: '', title: 'Support Requests', endpoint: '/admin/support-threads', description: 'Manage support requests.' },
@@ -100,7 +100,7 @@ function tradeControlsMarkup(data = {}) {
     return '<option value="' + esc(user.uid) + '" data-email="' + esc(user.email || '') + '" data-enabled="' + (item.tradingEnabled === false ? 'false' : 'true') + '" data-min="' + esc(item.minOrderUsdt ?? '') + '" data-max="' + esc(item.maxOrderUsdt ?? '') + '">' + esc(label) + '</option>';
   }).join('');
   return `<section class="admin-notification-composer admin-trade-controls">
-    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade Controls</h3><p>Manage Quick Trade access, order limits and customer account permissions.</p></div><span class="admin-trade-mode is-ready">PANEL READY</span></div>
+    <div class="admin-trade-controls-heading"><div><span class="eyebrow">BIBYT TRADE ENGINE</span><h3>Trade Management</h3><p>Manage market-based timed trading, customer access, order limits and settlement monitoring.</p></div><span class="admin-trade-mode is-ready">PANEL READY</span></div>
     <section class="admin-notification-composer" style="margin:0 0 18px">
       <h3>Normal Trading — Market-Based Settlement</h3>
       <p>Normal customer trades always settle from verified market prices. Admin outcome overrides do not apply to real-money trades.</p>
@@ -111,25 +111,25 @@ function tradeControlsMarkup(data = {}) {
       </div>
     </section>
     <section class="admin-notification-composer" style="margin:0 0 18px">
-      <h3>Demo Trade Outcome Controls</h3>
-      <p><strong>Demo only.</strong> These settings are stored separately from Normal Trading. They must never change customer real-money balances or real-money trade results.</p>
-      <form data-demo-outcome-controls>
-        <label><input name="enabled" type="checkbox" ${data.demoControls?.enabled === true ? 'checked' : ''}> Enable customer Demo Trading</label>
-        <p class="wallet-helper">Leave disabled until the isolated Demo customer experience is ready. Normal Trading is unaffected.</p>
-        <label>Demo trade outcome mode
-          <select name="mode">
-            <option value="market" ${(data.demoControls?.mode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
-            <option value="win" ${data.demoControls?.mode === 'win' ? 'selected' : ''}>Set Win</option>
-            <option value="lose" ${data.demoControls?.mode === 'lose' ? 'selected' : ''}>Set Lose</option>
-          </select>
-        </label>
-        <label>Demo wallet initial funding (USDT)
-          <input name="startingBalanceUsdt" type="number" min="0" max="1000000000" step="0.01" value="${esc(data.demoControls?.startingBalanceUsdt ?? 0)}" required>
-        </label>
-        <p class="wallet-helper">This amount is only a configurable starting balance for newly created Demo wallets. It is not real USDT and cannot be withdrawn or transferred.</p>
-        <button class="admin-action-button" type="submit">Save Demo Settings</button>
-        <p class="wallet-helper" role="status" aria-live="polite">Current Demo setting: ${esc(data.demoControls?.mode || 'market').toUpperCase()}. This does not affect Normal Trading.</p>
+      <h3>Live Trade Monitoring</h3>
+      <p>Read-only view of real customer timed trades and settlement records. This panel cannot alter a trade result.</p>
+      <div class="admin-trade-status-grid">
+        <div class="admin-trade-status-item"><span>Active timed trades</span><strong>${Number(data.monitoring?.activeTrades || 0)}</strong></div>
+        <div class="admin-trade-status-item"><span>Pending review</span><strong>${Number(data.monitoring?.pendingReviewTrades || 0)}</strong></div>
+        <div class="admin-trade-status-item"><span>Settlement rule</span><strong class="is-ready">Verified market price</strong></div>
+      </div>
+      <h4>Duration and payout schedule</h4>
+      <p class="wallet-helper">Change the disclosed rate and duration for each stake tier. Stake ranges stay fixed. New settings apply only to newly accepted trades; existing trades retain their recorded terms.</p>
+      <form data-trade-payout-schedule>
+        <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Stake range</th><th>Payout rate (%)</th><th>Duration (seconds)</th></tr></thead><tbody>
+          ${(data.durationPayoutTiers || []).map((tier,index) => `<tr><td>${esc(tier.label)}</td><td><input aria-label="Payout rate for ${esc(tier.label)}" name="rate_${index}" type="number" min="1" max="100" step="0.01" value="${esc(tier.rate)}" required></td><td><input aria-label="Duration for ${esc(tier.label)}" name="seconds_${index}" type="number" min="10" max="3600" step="1" value="${esc(tier.seconds)}" required></td></tr>`).join('') || '<tr><td colspan="3">Schedule unavailable.</td></tr>'}
+        </tbody></table></div>
+        <button class="admin-action-button" type="submit">Save duration and payout schedule</button>
       </form>
+      <h4>Recent market settlements</h4>
+      <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Market</th><th>Side</th><th>Result</th><th>Exit price</th><th>P/L (USDT)</th><th>Completed</th></tr></thead><tbody>
+        ${(data.monitoring?.recentSettlements || []).map(item => `<tr><td>${esc(item.market || '—')}</td><td>${esc(String(item.side || '—').toUpperCase())}</td><td>${esc(String(item.result || '—').toUpperCase())}</td><td>${fmt(item.exitPrice)}</td><td>${fmt(item.pnlUSDT)}</td><td>${date(item.completedAt)}</td></tr>`).join('') || '<tr><td colspan="6">No completed timed-trade settlements found.</td></tr>'}
+      </tbody></table></div>
     </section>
     <div class="admin-trade-status-grid">
       <div class="admin-trade-status-item"><span>Customer order placement</span><strong class="${controls.placementEnabled ? 'is-ready' : ''}">${controls.placementEnabled ? 'Enabled by deployment' : 'Deployment switch off'}</strong></div>
@@ -663,36 +663,6 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     }
   });
   panel?.addEventListener('submit', async event => {
-    const form = event.target.closest('[data-demo-outcome-controls]');
-    if (!form) return;
-    event.preventDefault();
-    const data = new FormData(form);
-    const mode = String(data.get('mode') || 'market');
-    const enabled = data.get('enabled') === 'on';
-    const startingBalanceUsdt = Number(data.get('startingBalanceUsdt'));
-    if (!['market','win','lose'].includes(mode) || !Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
-      notify('Enter a valid Demo starting balance (0 to 1,000,000,000 USDT).');
-      return;
-    }
-    if (!window.confirm('Save Demo-only outcome and initial funding settings? Normal Trading will remain unchanged.')) return;
-    const button = form.querySelector('button[type="submit"]');
-    if (button) button.disabled = true;
-    try {
-      const token = await getToken();
-      const response = await fetch(API + '/admin/demo-trade-controls', {
-        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({mode,enabled,startingBalanceUsdt}), cache:'no-store'
-      });
-      const result = await response.json();
-      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save Demo outcome setting');
-      notify('Demo Trade outcome setting saved. Normal Trading is unchanged.');
-      await load();
-    } catch (error) {
-      notify(error.message || 'Could not save Demo outcome setting.');
-      if (button) button.disabled = false;
-    }
-  });
-  panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-trade-controls]');
     if (!form) return;
     event.preventDefault();
@@ -719,6 +689,33 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       await load();
     } catch (error) {
       notify(error.message || 'Could not save trade controls.');
+      if (button) button.disabled = false;
+    }
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-trade-payout-schedule]');
+    if (!form) return;
+    event.preventDefault();
+    const data = new FormData(form);
+    const durationPayoutTiers = Array.from({length:6}, (_,index) => ({
+      rate: String(data.get('rate_' + index) || ''),
+      seconds: String(data.get('seconds_' + index) || '')
+    }));
+    if (!window.confirm('Save the duration and payout terms for new BIBYT trades? Existing accepted trades keep their original terms.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/trade-controls/payout-schedule', {
+        method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({durationPayoutTiers}), cache:'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save the payout schedule');
+      notify('BIBYT duration and payout schedule saved. New terms apply to future trades only.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Could not save the payout schedule.');
       if (button) button.disabled = false;
     }
   });

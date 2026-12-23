@@ -543,6 +543,14 @@ const QUICK_TRADE_TIERS = [
   { min: 50000, max: 100000, rate: 24, seconds: 180, label: "50,000–99,999.99 USDT" },
   { min: 100000, max: 1000000.01, rate: 27, seconds: 360, label: "100,000+ USDT" }
 ];
+function quickTradeTiersFromControls(controls) {
+  const saved = controls?.durationPayoutTiers;
+  if (!Array.isArray(saved) || saved.length !== QUICK_TRADE_TIERS.length) return QUICK_TRADE_TIERS;
+  const normalized = saved.map((item, index) => ({ ...QUICK_TRADE_TIERS[index], rate: Number(item?.rate), seconds: Number(item?.seconds) }));
+  if (normalized.some(item => !Number.isFinite(item.rate) || item.rate < 1 || item.rate > 100 ||
+      !Number.isInteger(item.seconds) || item.seconds < 10 || item.seconds > 3600)) return QUICK_TRADE_TIERS;
+  return normalized;
+}
 const QUICK_TRADE_ASSETS = new Set(["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"]);
 async function quickTradeQuote(asset) {
   const symbol = String(asset || "").toUpperCase();
@@ -649,9 +657,9 @@ async function settleDueQuickTrades(env) {
         throw new Error("The trade reservation does not match the canonical USDT wallet.");
       }
 
-      const exitPrice = trade.status === "pending_review" && Number(trade.exitPrice) > 0
-        ? Number(trade.exitPrice)
-        : await quickTradeQuote(trade.asset);
+      // Real-money outcomes always use a fresh server-verified market quote.
+      // A stored review price is never accepted as an admin-selected outcome.
+      const exitPrice = await quickTradeQuote(trade.asset);
       const settlement = calculateQuickTradePnl({
         entryPrice: trade.entryPrice,
         exitPrice,
@@ -917,9 +925,8 @@ async function handleQuickTrade(request, env, url, claims) {
     const asset = String(body.asset || "").toUpperCase();
     const side = String(body.side || "").toLowerCase();
     const amount = Math.round((Number(body.amount) + Number.EPSILON) * 100) / 100;
-    const tier = QUICK_TRADE_TIERS.find(t => amount >= t.min && amount < t.max);
-    if (!QUICK_TRADE_ASSETS.has(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount) || !tier) {
-      const error = new Error("Choose a supported market, Buy or Sell, and an amount that matches a plan."); error.status = 400; throw error;
+    if (!QUICK_TRADE_ASSETS.has(asset) || !["buy","sell"].includes(side) || !Number.isFinite(amount)) {
+      const error = new Error("Choose a supported market, Buy or Sell, and a valid amount."); error.status = 400; throw error;
     }
     const requestId = String(body.requestId || "").trim();
     if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) {
@@ -929,7 +936,9 @@ async function handleQuickTrade(request, env, url, claims) {
     const priorTrade = await getDocument(env, "activeTrades", id);
     if (priorTrade) {
       const sameRequest = priorTrade.uid === claims.sub && priorTrade.asset === asset &&
-        priorTrade.side === side && Number(priorTrade.amount) === amount;
+        priorTrade.side === side && Number(priorTrade.amount) === amount &&
+        Number(body.expectedRate) === Number(priorTrade.rate) &&
+        Number(body.expectedDurationSeconds) === Number(priorTrade.durationSeconds);
       if (!sameRequest) {
         const error = new Error("This trade request reference was already used for a different order."); error.status = 409; throw error;
       }
@@ -944,6 +953,14 @@ async function handleQuickTrade(request, env, url, claims) {
       getDocument(env, "platformSettings", "tradeControls"),
       getDocument(env, "userTradeControls", claims.sub)
     ]);
+    const tier = quickTradeTiersFromControls(controls).find(item => amount >= item.min && amount < item.max);
+    if (!tier) {
+      const error = new Error("Trade amount does not match the current BIBYT duration and payout schedule."); error.status = 400; throw error;
+    }
+    if (Number(body.expectedRate) !== tier.rate || Number(body.expectedDurationSeconds) !== tier.seconds) {
+      const error = new Error("The duration or payout schedule changed after you reviewed this trade. Please review the updated terms and confirm again.");
+      error.status = 409; throw error;
+    }
     const allowed = Array.isArray(controls?.allowedAssets) ? controls.allowedAssets : [...QUICK_TRADE_ASSETS];
     if (!isTradingEnabledByAdmin({ controls, userControls, quickTrade: true }) || !allowed.includes(asset)) {
       const error = new Error("Trading is currently unavailable for this account or market."); error.status = 403; throw error;
@@ -1273,6 +1290,7 @@ async function handleWalletUser(request, env, url, claims) {
       allowedAssets: Array.isArray(stored?.allowedAssets) ? stored.allowedAssets : ["BTC","ETH","BNB","SOL","XRP","DOGE","PAXG","XAUT"],
       executionMode: "customer_orders",
       quickTradesEnabled: stored?.quickTradesEnabled === true,
+      durationPayoutTiers: quickTradeTiersFromControls(stored).map(({ min, max, rate, seconds, label }) => ({ min, max, rate, seconds, label })),
       updatedAt: stored?.updatedAt || null
     } };
   }
@@ -2326,39 +2344,14 @@ async function handleAdmin(request, env, url, admin) {
     });
     return { success: true, testnet: true, validated: true, matchingEngineSubmission: false, result };
   }
-  if (path === "/admin/demo-trade-controls" && request.method === "POST") {
-    const body = await readBody(request);
-    const mode = String(body.mode || "");
-    if (!["market","win","lose"].includes(mode)) {
-      const error = new Error("Choose Market-Based, Set Win or Set Lose for Demo Trading.");
-      error.status = 400;
-      throw error;
-    }
-    const current = await getDocument(env, "platformSettings", "demoTradeControls");
-    const now = new Date().toISOString();
-    const startingBalanceUsdt = Number(body.startingBalanceUsdt);
-    if (!Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
-      const error = new Error("Demo initial funding must be between 0 and 1,000,000,000 USDT.");
-      error.status = 400;
-      throw error;
-    }
-    const record = {
-      mode, enabled: body.enabled === true,
-      startingBalanceUsdt: Math.round((startingBalanceUsdt + Number.EPSILON) * 100) / 100,
-      scope: "demo_only", updatedAt: now, updatedBy: admin.uid
-    };
-    const write = current
-      ? updateFirestoreWrite("platformSettings", "demoTradeControls", record, current._updateTime)
-      : createFirestoreWrite("platformSettings", "demoTradeControls", record);
-    await commitFirestoreWrites(env, [write]);
-    await createAudit(env, admin.uid, "demo_trade_controls.outcome_updated", "demoTradeControls", record);
-    return { success: true, demoControls: record };
-  }
   if (path === "/admin/trade-controls" && request.method === "GET") {
-    const [stored, authUsers, userControls] = await Promise.all([
+    const [stored, authUsers, userControls, activeTrades, pendingReviewTrades, recentTradeLedger] = await Promise.all([
       getDocument(env, "platformSettings", "tradeControls"),
       listAuthUsers(env),
-      listDocuments(env, "userTradeControls", 1000)
+      listDocuments(env, "userTradeControls", 1000),
+      queryDocuments(env, "activeTrades", "status", "active", 100),
+      queryDocuments(env, "activeTrades", "status", "pending_review", 100),
+      listDocuments(env, "tradeLedger", 20)
     ]);
     const users = authUsers.filter(user => !user.disabled).map(user => ({
       uid:user.uid, email:user.email, displayName:user.displayName
@@ -2367,14 +2360,27 @@ async function handleAdmin(request, env, url, admin) {
       const user = authUsers.find(item => item.uid === control.uid) || {};
       return { ...control, email:user.email || null, displayName:user.displayName || null };
     });
-    const demoControls = await getDocument(env, "platformSettings", "demoTradeControls");
+    const monitoring = {
+      activeTrades: activeTrades.length,
+      pendingReviewTrades: pendingReviewTrades.length,
+      recentSettlements: recentTradeLedger
+        .filter(item => String(item.type || "").startsWith("quick_trade_") && item.status === "completed")
+        .sort((a, b) => String(b.completedAt || b.createdAt || "").localeCompare(String(a.completedAt || a.createdAt || "")))
+        .slice(0, 8)
+        .map(item => ({
+          tradeId: item.tradeId || item.id,
+          uid: item.uid,
+          market: item.market,
+          side: item.side,
+          result: String(item.type || "").replace("quick_trade_", ""),
+          pnlUSDT: item.pnlUSDT,
+          exitPrice: item.exitPrice,
+          completedAt: item.completedAt || item.createdAt
+        }))
+    };
     return { success: true, users, userControls: enrichedControls,
-      demoControls: {
-        mode: ["market","win","lose"].includes(demoControls?.mode) ? demoControls.mode : "market",
-        enabled: demoControls?.enabled === true,
-        startingBalanceUsdt: Number.isFinite(Number(demoControls?.startingBalanceUsdt)) ? Number(demoControls.startingBalanceUsdt) : 0,
-        updatedAt: demoControls?.updatedAt || null, updatedBy: demoControls?.updatedBy || null
-      },
+      durationPayoutTiers: quickTradeTiersFromControls(stored).map(({ min, max, rate, seconds, label }) => ({ min, max, rate, seconds, label })),
+      monitoring,
       controls: {
         enabled: stored?.enabled === true,
         quickTradesEnabled: stored?.quickTradesEnabled === true,
@@ -2611,6 +2617,36 @@ async function handleAdmin(request, env, url, admin) {
       await patchDocument(env,"supportThreads",id,{unreadByAdmin:false});
       return {success:true,read:true};
     }
+    if (path === "/admin/trade-controls/payout-schedule") {
+      const submitted = Array.isArray(body.durationPayoutTiers) ? body.durationPayoutTiers : [];
+      if (submitted.length !== QUICK_TRADE_TIERS.length) throw new Error("All six stake tiers must be supplied.");
+      const durationPayoutTiers = submitted.map((item, index) => {
+        const rate = Number(item?.rate), seconds = Number(item?.seconds);
+        if (!Number.isFinite(rate) || rate < 1 || rate > 100) throw new Error("Each payout rate must be between 1% and 100%.");
+        if (!Number.isInteger(seconds) || seconds < 10 || seconds > 3600) throw new Error("Each duration must be a whole number between 10 and 3,600 seconds.");
+        return { min: QUICK_TRADE_TIERS[index].min, max: QUICK_TRADE_TIERS[index].max, rate, seconds, label: QUICK_TRADE_TIERS[index].label };
+      });
+      const current = await getDocument(env, "platformSettings", "tradeControls");
+      const now = new Date().toISOString();
+      const updated = {
+        enabled: current?.enabled === true,
+        quickTradesEnabled: current?.quickTradesEnabled === true,
+        minOrderUsdt: current?.minOrderUsdt ?? 100,
+        maxOrderUsdt: current?.maxOrderUsdt ?? 100000,
+        allowedAssets: Array.isArray(current?.allowedAssets) ? current.allowedAssets : [...QUICK_TRADE_ASSETS],
+        executionMode: "customer_orders",
+        settlementMode: "server_market_price",
+        durationPayoutTiers,
+        updatedAt: now,
+        updatedBy: admin.uid
+      };
+      const write = current
+        ? updateFirestoreWrite("platformSettings", "tradeControls", updated, current._updateTime)
+        : createFirestoreWrite("platformSettings", "tradeControls", updated);
+      await commitFirestoreWrites(env, [write]);
+      await createAudit(env, admin.uid, "trade_controls.payout_schedule_updated", "tradeControls", { durationPayoutTiers });
+      return { success: true, durationPayoutTiers };
+    }
     const userTradeControlMatch = path.match(/^\/admin\/trade-controls\/users\/([^/]+)$/);
     if (userTradeControlMatch) {
       const uid = decodeURIComponent(userTradeControlMatch[1]);
@@ -2647,6 +2683,7 @@ async function handleAdmin(request, env, url, admin) {
         minOrderUsdt,
         maxOrderUsdt,
         allowedAssets,
+        durationPayoutTiers: quickTradeTiersFromControls(current).map(({ min, max, rate, seconds, label }) => ({ min, max, rate, seconds, label })),
         executionMode: "customer_orders",
         settlementMode: "server_market_price",
         updatedAt: now,
