@@ -114,6 +114,8 @@ function tradeControlsMarkup(data = {}) {
       <h3>Demo Trade Outcome Controls</h3>
       <p><strong>Demo only.</strong> These settings are stored separately from Normal Trading. They must never change customer real-money balances or real-money trade results.</p>
       <form data-demo-outcome-controls>
+        <label><input name="enabled" type="checkbox" ${data.demoControls?.enabled === true ? 'checked' : ''}> Enable customer Demo Trading</label>
+        <p class="wallet-helper">Leave disabled until the isolated Demo customer experience is ready. Normal Trading is unaffected.</p>
         <label>Demo trade outcome mode
           <select name="mode">
             <option value="market" ${(data.demoControls?.mode || 'market') === 'market' ? 'selected' : ''}>Market-Based</option>
@@ -666,6 +668,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     event.preventDefault();
     const data = new FormData(form);
     const mode = String(data.get('mode') || 'market');
+    const enabled = data.get('enabled') === 'on';
     const startingBalanceUsdt = Number(data.get('startingBalanceUsdt'));
     if (!['market','win','lose'].includes(mode) || !Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0 || startingBalanceUsdt > 1000000000) {
       notify('Enter a valid Demo starting balance (0 to 1,000,000,000 USDT).');
@@ -678,7 +681,7 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
       const token = await getToken();
       const response = await fetch(API + '/admin/demo-trade-controls', {
         method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({mode,startingBalanceUsdt}), cache:'no-store'
+        body:JSON.stringify({mode,enabled,startingBalanceUsdt}), cache:'no-store'
       });
       const result = await response.json();
       if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save Demo outcome setting');
