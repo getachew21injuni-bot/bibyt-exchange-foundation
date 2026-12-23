@@ -131,7 +131,7 @@ export function renderProfileWorkspace({ user, profile = {} } = {}) {
       <button id="checkBiometricSupport" type="button" class="button button-outline">Check device support</button><p id="biometricFeedback" class="account-feedback" role="status"></p>
     </section>
     <section class="account-panel account-security-logout">
-      <div class="account-panel-heading"><div><span class="eyebrow">ACCOUNT &amp; SECURITY</span><h2>Sign out of BIBYT</h2></div></div>
+      <div class="account-panel-heading"><div><span class="eyebrow">ACCOUNT</span><h2>Log out</h2></div></div>
       <p class="account-note">Sign out securely when you have finished using this account. Your account data remains saved.</p>
       <button type="button" class="button button-outline" data-action="logout">↪ Log out</button>
     </section>
