@@ -554,35 +554,63 @@ async function quickTradeQuote(asset) {
     "https://api3.binance.com",
     "https://api4.binance.com"
   ];
-  const readJsonPrice = async (url, selector) => {
+  const readJson = async url => {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(4500),
       headers: { "Accept": "application/json" },
       cf: { cacheTtl: 0, cacheEverything: false }
     });
     if (!response.ok) throw new Error("Market source unavailable");
-    const data = await response.json();
+    return response.json();
+  };
+  const readPrice = async (url, selector) => {
+    const data = await readJson(url);
     const price = Number(selector(data));
     if (!(price > 0) || !Number.isFinite(price)) throw new Error("Invalid market quote");
     return price;
   };
   const binanceQuotes = hosts.map(host =>
-    readJsonPrice(host + "/api/v3/ticker/price?symbol=" + encodeURIComponent(pair), data => data?.price)
+    readPrice(host + "/api/v3/ticker/price?symbol=" + encodeURIComponent(pair), data => data?.price)
   );
   try {
     return await Promise.any(binanceQuotes);
   } catch (_) {
-    // Independent fallback: Coinbase USD spot plus its USDT/USD spot conversion.
-    // Convert both legs so the Worker still records and settles in USDT.
+    // OKX is an independent USDT-quoted spot source and supports assets
+    // that may not be listed by Coinbase (including some gold tokens).
+    try {
+      const okx = await readJson("https://www.okx.com/api/v5/market/ticker?instId=" +
+        encodeURIComponent(symbol + "-USDT"));
+      if (okx?.code === "0" && Array.isArray(okx.data) && okx.data.length) {
+        const price = Number(okx.data[0]?.last);
+        if (price > 0 && Number.isFinite(price)) return price;
+      }
+    } catch (_) {
+      // Continue to the next independent provider.
+    }
+    // Kraken provides another independent USDT spot ticker. Kraken uses XBT for BTC.
+    try {
+      const krakenPair = (symbol === "BTC" ? "XBT" : symbol) + "USDT";
+      const kraken = await readJson("https://api.kraken.com/0/public/Ticker?pair=" +
+        encodeURIComponent(krakenPair));
+      if (Array.isArray(kraken?.error) && kraken.error.length === 0) {
+        const ticker = Object.values(kraken.result || {})[0];
+        const price = Number(ticker?.c?.[0]);
+        if (price > 0 && Number.isFinite(price)) return price;
+      }
+    } catch (_) {
+      // Continue to the USD conversion fallback.
+    }
+    // Coinbase USD spot plus its USDT/USD spot conversion. Convert both legs
+    // so wallet reservations and settlement remain denominated in USDT.
     try {
       const [assetUsd, usdtUsd] = await Promise.all([
-        readJsonPrice("https://api.coinbase.com/v2/prices/" + encodeURIComponent(symbol + "-USD") + "/spot", data => data?.data?.amount),
-        readJsonPrice("https://api.coinbase.com/v2/prices/USDT-USD/spot", data => data?.data?.amount)
+        readPrice("https://api.coinbase.com/v2/prices/" + encodeURIComponent(symbol + "-USD") + "/spot", data => data?.data?.amount),
+        readPrice("https://api.coinbase.com/v2/prices/USDT-USD/spot", data => data?.data?.amount)
       ]);
       const usdtPrice = assetUsd / usdtUsd;
       if (usdtPrice > 0 && Number.isFinite(usdtPrice)) return usdtPrice;
     } catch (_) {
-      // Keep the trade unaccepted if neither independent source can quote it.
+      // Do not accept or settle a trade without a verified market quote.
     }
     throw new Error("Live market data is reconnecting. Please try again shortly.");
   }
