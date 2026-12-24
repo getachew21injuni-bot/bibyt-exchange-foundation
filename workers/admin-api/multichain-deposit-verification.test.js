@@ -205,3 +205,32 @@ test("verifies an exact Polygon ERC20 transfer on Polygon PoS mainnet", async ()
   assert.equal(result.network,"POLYGON");
   assert.equal(result.confirmations,128);
 });
+
+
+test("Polygon native deposits use POL and do not advertise obsolete MATIC", () => {
+  assert.equal(supportsMultiChainDeposit("POL", "Polygon POS", {}), true);
+  assert.equal(supportsMultiChainDeposit("MATIC", "Polygon POS", {}), false);
+});
+
+test("verifies a native POL transfer on Polygon PoS mainnet", async () => {
+  const fetchImpl = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === "eth_chainId") return json({result:"0x89"});
+    if (body.method === "eth_getTransactionReceipt") return json({result:{
+      transactionHash:TX,status:"0x1",blockNumber:"0x100",logs:[]
+    }});
+    if (body.method === "eth_getTransactionByHash") return json({result:{
+      to:ADDRESS,value:"0xde0b6b3a7640000"
+    }});
+    if (body.method === "eth_blockNumber") return json({result:"0x17f"});
+    throw new Error("Unexpected RPC method " + body.method);
+  };
+  const result = await verifyMultiChainDeposit({
+    asset:"POL",network:"Polygon POS",txid:TX,expectedAddress:ADDRESS,
+    expectedAmount:"1",env:{POLYGON_MIN_CONFIRMATIONS:"128"},fetchImpl
+  });
+  assert.equal(result.status,"verified");
+  assert.equal(result.network,"POLYGON");
+  assert.equal(result.confirmations,128);
+  assert.equal(result.requiredConfirmations,128);
+});
