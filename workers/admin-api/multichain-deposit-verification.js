@@ -64,6 +64,23 @@ function evmNetwork(network) {
   return null;
 }
 
+// Use one canonical chain key for duplicate transaction protection. Admin-entered
+// labels may vary, but a transaction hash belongs to one underlying network.
+export function canonicalDepositNetwork(network) {
+  const n = String(network || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const evm = evmNetwork(network);
+  if (evm === "ETH") return "ETHEREUM";
+  if (evm === "BNB") return "BNB_SMART_CHAIN";
+  if (evm === "POLYGON") return "POLYGON";
+  if (n.includes("TRON") || n === "TRC20") return "TRON";
+  if (n.includes("SOLANA") || n === "SOL") return "SOLANA";
+  if (n === "BTC" || n.includes("BITCOIN")) return "BITCOIN";
+  if (n.includes("XRP") || n.includes("XRPL")) return "XRP_LEDGER";
+  if (n.includes("LITECOIN") || n === "LTC") return "LITECOIN";
+  if (n.includes("DOGE") || n.includes("DOGECOIN")) return "DOGECOIN";
+  return n;
+}
+
 async function verifyEvm({asset, network, txid, expectedAddress, expectedAmount, env, fetchImpl}) {
   const chain = evmNetwork(network);
   const nativeAsset = chain === "ETH" ? "ETH" : chain === "BNB" ? "BNB" : "POL";
