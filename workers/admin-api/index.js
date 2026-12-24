@@ -1820,8 +1820,10 @@ async function handleSupportUser(request, env, url, claims) {
     return { success:true, online:update.userOnline, typing:update.userTyping, lastSeen:now };
   }
   if (path === "/support/threads" && request.method === "GET") {
-    const items = await listDocuments(env, "supportThreads", 200);
-    return { success: true, items: items.filter(item => item.uid === claims.sub).sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
+    // Fetch only this authenticated customer's support threads instead of
+    // listing other customers' threads and filtering them in the Worker.
+    const items = await queryDocuments(env, "supportThreads", "uid", claims.sub, 100);
+    return { success: true, items: items.sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
   }
   if (path === "/support/threads" && request.method === "POST") {
     const body = await readBody(request);
