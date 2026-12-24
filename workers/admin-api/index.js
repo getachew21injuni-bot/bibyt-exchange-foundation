@@ -10,6 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
+import { analyzeWalletDocuments, selectLatestSourceDocuments } from "./financial-migration-normalizer.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -2220,6 +2221,51 @@ async function stageFirestoreFinancialBatch(env, collection, documents) {
 }
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/financial-migration/analyze-wallets" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    if (!env.BIBYT_DB) {
+      const error = new Error("BIBYT D1 database binding is unavailable.");
+      error.status = 503;
+      throw error;
+    }
+    const result = await env.BIBYT_DB.prepare(
+      "SELECT source_document_id, source_update_time, source_hash, source_document_json, imported_at FROM financial_migration_source WHERE collection_name = 'wallets' ORDER BY source_document_id, source_update_time DESC, imported_at DESC LIMIT 5001"
+    ).all();
+    const records = result.results || [];
+    if (records.length > 5000) {
+      const error = new Error("Wallet staging exceeds the 5,000-snapshot analysis safety limit. Partitioned analysis is required; no partial result was returned.");
+      error.status = 413;
+      throw error;
+    }
+    const latest = selectLatestSourceDocuments(records);
+    const sourceWallets = latest.selected.map(record => ({
+      id: record.source_document_id,
+      updateTime: record.source_update_time,
+      sourceDocument: JSON.parse(record.source_document_json)
+    }));
+    const analysis = analyzeWalletDocuments(sourceWallets);
+    return {
+      success: true,
+      mode: "read_only_wallet_reconciliation_precheck",
+      sourceDocuments: latest.sourceDocuments,
+      selectedLatestDocuments: sourceWallets.length,
+      conflictingLatestVersions: latest.conflicts,
+      valid: analysis.valid,
+      invalid: analysis.invalid,
+      duplicateGroups: analysis.duplicateGroups,
+      rows: analysis.rows.map(row => ({
+        id: row.id, uid: row.uid, asset: row.asset, decimals: row.decimals,
+        balanceUnits: row.balanceUnits, reservedUnits: row.reservedUnits,
+        valid: row.valid, errors: row.errors, sourceUpdateTime: row.sourceUpdateTime
+      })),
+      note: "Precheck only. This does not populate canonical wallets or authorize financial cutover."
+    };
+  }
   if (path === "/admin/financial-migration/status" && request.method === "GET") {
     const adminRecord = await getDocument(env, "admins", admin.uid);
     if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
