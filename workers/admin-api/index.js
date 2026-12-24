@@ -624,12 +624,19 @@ async function quickTradeQuote(asset) {
     throw new Error("Live market data is reconnecting. Please try again shortly.");
   }
 }
-async function settleDueQuickTrades(env) {
-  const [activeTrades, pendingReviewTrades] = await Promise.all([
-    queryDocuments(env, "activeTrades", "status", "active", 100),
-    queryDocuments(env, "activeTrades", "status", "pending_review", 100)
-  ]);
-  const active = [...new Map([...activeTrades, ...pendingReviewTrades].map(trade => [trade.id, trade])).values()];
+async function settleDueQuickTrades(env, onlyUid = null) {
+  // Customer status polling should only scan that customer's trades. The scheduled
+  // Worker call omits onlyUid and continues to settle platform-wide due trades.
+  const active = onlyUid
+    ? (await queryDocuments(env, "activeTrades", "uid", onlyUid, 100))
+        .filter(trade => ["active", "pending_review"].includes(trade.status))
+    : await (async () => {
+        const [activeTrades, pendingReviewTrades] = await Promise.all([
+          queryDocuments(env, "activeTrades", "status", "active", 100),
+          queryDocuments(env, "activeTrades", "status", "pending_review", 100)
+        ]);
+        return [...new Map([...activeTrades, ...pendingReviewTrades].map(trade => [trade.id, trade])).values()];
+      })();
   let settled = 0, failed = 0;
 
   for (const item of active) {
@@ -1011,7 +1018,7 @@ async function handleQuickTrade(request, env, url, claims) {
     return { success: true, trade: { id, ...trade }, availableUSDT: Math.round((balance - walletUpdate.reserved + Number.EPSILON) * 100) / 100 };
   }
   if (path === "/wallet/quick-trades" && request.method === "GET") {
-    await settleDueQuickTrades(env);
+    await settleDueQuickTrades(env, claims.sub);
     const [active, recent] = await Promise.all([
       queryDocuments(env, "activeTrades", "uid", claims.sub, 100),
       queryDocuments(env, "tradeLedger", "uid", claims.sub, 100)
