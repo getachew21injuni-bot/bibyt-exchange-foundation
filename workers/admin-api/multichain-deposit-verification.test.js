@@ -234,3 +234,69 @@ test("verifies a native POL transfer on Polygon PoS mainnet", async () => {
   assert.equal(result.confirmations,128);
   assert.equal(result.requiredConfirmations,128);
 });
+
+
+test("TRC20 support requires BIBYT's configured USDT contract", () => {
+  assert.equal(supportsMultiChainDeposit("USDT", "TRC20", {}), false);
+  assert.equal(supportsMultiChainDeposit("USDT", "TRC20", {TRON_USDT_TRC20_CONTRACT:"41"+"2".repeat(40)}), true);
+  assert.equal(supportsMultiChainDeposit("BTC", "TRC20", {TRON_USDT_TRC20_CONTRACT:"41"+"2".repeat(40)}), false);
+});
+
+test("verifies an exact successful TRC20 transfer to the configured BIBYT address", async () => {
+  const destination = "41" + "1".repeat(40);
+  const contract = "41" + "2".repeat(40);
+  const txid = "e".repeat(64);
+  const topicTo = "0".repeat(24) + destination.slice(2);
+  const env = {TRON_USDT_TRC20_CONTRACT:contract,TRON_USDT_DECIMALS:"6",TRON_MIN_CONFIRMATIONS:"20"};
+  const fetchImpl = async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (url.endsWith("/wallet/gettransactioninfobyid")) return json({
+      id:txid,blockNumber:100,receipt:{result:"SUCCESS"},
+      log:[{address:contract,topics:[TRANSFER,"0"+"0".repeat(64),topicTo],data:"1312d0"}]
+    });
+    if (url.endsWith("/wallet/gettransactionbyid")) return json({txID:txid,raw_data:{contract:[]}});
+    if (url.endsWith("/wallet/getnowblock")) return json({block_header:{raw_data:{number:119}}});
+    throw new Error("Unexpected Tron RPC request " + url);
+  };
+  const verified = await verifyMultiChainDeposit({
+    asset:"USDT",network:"TRC20",txid,expectedAddress:destination,
+    expectedAmount:"1.25",env,fetchImpl
+  });
+  assert.equal(verified.status,"verified");
+  assert.equal(verified.network,"TRC20");
+  assert.equal(verified.confirmations,20);
+  assert.equal(verified.requiredConfirmations,20);
+});
+
+test("rejects a TRC20 transfer when the received amount is wrong", async () => {
+  const destination = "41" + "1".repeat(40);
+  const contract = "41" + "2".repeat(40);
+  const txid = "f".repeat(64);
+  const env = {TRON_USDT_TRC20_CONTRACT:contract,TRON_USDT_DECIMALS:"6"};
+  const fetchImpl = async url => {
+    if (url.endsWith("/wallet/gettransactioninfobyid")) return json({
+      id:txid,blockNumber:100,receipt:{result:"SUCCESS"},
+      log:[{address:contract,topics:[TRANSFER,"0".repeat(64),"0".repeat(24)+destination.slice(2)],data:"0f4240"}]
+    });
+    if (url.endsWith("/wallet/gettransactionbyid")) return json({txID:txid});
+    return json({block_header:{raw_data:{number:130}}});
+  };
+  await assert.rejects(() => verifyMultiChainDeposit({
+    asset:"USDT",network:"TRC20",txid,expectedAddress:destination,
+    expectedAmount:"1.25",env,fetchImpl
+  }), /does not match/);
+});
+
+test("rejects a failed Tron transaction before inspecting transfer logs", async () => {
+  const txid = "9".repeat(64);
+  const env = {TRON_USDT_TRC20_CONTRACT:"41"+"2".repeat(40)};
+  const fetchImpl = async url => {
+    if (url.endsWith("/wallet/gettransactioninfobyid")) return json({id:txid,blockNumber:100,receipt:{result:"REVERT"}});
+    if (url.endsWith("/wallet/gettransactionbyid")) return json({txID:txid});
+    return json({block_header:{raw_data:{number:150}}});
+  };
+  await assert.rejects(() => verifyMultiChainDeposit({
+    asset:"USDT",network:"TRC20",txid,expectedAddress:"41"+"1".repeat(40),
+    expectedAmount:"1",env,fetchImpl
+  }), /did not succeed/);
+});
