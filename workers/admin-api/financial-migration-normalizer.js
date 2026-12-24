@@ -157,3 +157,178 @@ export function selectLatestSourceDocuments(records) {
   }
   return { selected, conflicts, sourceDocuments: grouped.size };
 }
+
+function textValue(value) {
+  return value === null || value === undefined ? "" : String(value).trim();
+}
+function required(errors, value, label) {
+  if (!textValue(value)) errors.push("missing_" + label);
+}
+function optionalText(value) {
+  return value === null || value === undefined || value === "" ? null : String(value);
+}
+function signedUnitsOrZero(value, decimals, errors, label) {
+  if (value === null || value === undefined || value === "") return "0";
+  try {
+    const units = decimalToSignedUnits(value, decimals);
+    if (!isSqliteInt64(units) || !isJavaScriptSafeInteger(units)) errors.push(label + "_outside_safe_integer_range");
+    return units.toString();
+  } catch (error) {
+    errors.push("invalid_" + label + ":" + error.message);
+    return "0";
+  }
+}
+function sourceData(document) {
+  return document?.sourceDocument?.fields
+    ? decodeFirestoreFields(document.sourceDocument.fields)
+    : (document?.data && typeof document.data === "object" ? document.data : {});
+}
+
+export function normalizeFinancialDocument(collection, document) {
+  if (collection === "wallets") {
+    const wallet = normalizeWalletDocument(document);
+    return { table: "wallets", id: wallet.id, row: wallet, errors: wallet.errors, valid: wallet.valid };
+  }
+  const data = sourceData(document);
+  const id = String(document?.id || document?.sourceDocument?.name?.split("/").pop() || "");
+  const errors = [];
+  if (!id) errors.push("missing_document_id");
+  const legacy = JSON.stringify(document?.sourceDocument || document || {});
+  const row = { id, legacy_document_json: legacy };
+  const setRequired = (column, value, label = column) => {
+    required(errors, value, label);
+    row[column] = optionalText(value);
+  };
+  const setOptional = (column, value) => { row[column] = optionalText(value); };
+  const setAmount = (column, value, asset, label) => {
+    const decimals = assetDecimals(asset);
+    row[column] = signedUnitsOrZero(value, decimals, errors, label);
+    return decimals;
+  };
+  switch (collection) {
+    case "walletLedger": {
+      const asset = textValue(data.asset).toUpperCase();
+      setRequired("uid", data.uid);
+      setRequired("asset", asset);
+      const decimals = asset ? assetDecimals(asset) : 0;
+      setRequired("entry_type", data.type, "type");
+      row.decimals = decimals;
+      row.delta_units = signedUnitsOrZero(data.signedAmount ?? data.balanceDelta ?? "0", decimals, errors, "delta");
+      row.balance_after_units = data.balanceAfter === undefined ? null : signedUnitsOrZero(data.balanceAfter, decimals, errors, "balance_after");
+      row.reserved_delta_units = signedUnitsOrZero(data.reservedDelta ?? "0", decimals, errors, "reserved_delta");
+      row.reserved_after_units = data.reservedAfter === undefined ? null : signedUnitsOrZero(data.reservedAfter, decimals, errors, "reserved_after");
+      setOptional("wallet_id", data.walletId);
+      setOptional("related_id", data.relatedId || data.conversionId || data.transferId || data.tradeId || data.orderId);
+      row.status = textValue(data.status) || "settled";
+      setRequired("created_at", data.createdAt, "created_at");
+      row.source_update_time = document?.updateTime || document?.sourceDocument?.updateTime || null;
+      break;
+    }
+    case "walletRequests": {
+      const type = textValue(data.type).toLowerCase();
+      if (!["deposit", "withdrawal"].includes(type)) errors.push("invalid_request_type");
+      setRequired("uid", data.uid);
+      row.request_type = type;
+      setRequired("asset", textValue(data.asset).toUpperCase());
+      setRequired("amount_text", data.amount, "amount");
+      setRequired("status", data.status);
+      setOptional("network", data.network);
+      setOptional("txid", data.txid);
+      setOptional("payout_txid", data.payoutTxid);
+      setRequired("created_at", data.createdAt, "created_at");
+      setOptional("updated_at", data.updatedAt);
+      row.source_update_time = document?.updateTime || document?.sourceDocument?.updateTime || null;
+      break;
+    }
+    case "depositTxIndex": {
+      setRequired("request_id", data.requestId);
+      setRequired("uid", data.uid);
+      setRequired("network", data.network);
+      setRequired("txid", data.txid);
+      setRequired("created_at", data.createdAt, "created_at");
+      break;
+    }
+    case "walletTransfers": {
+      setRequired("sender_uid", data.senderUid);
+      setRequired("recipient_uid", data.recipientUid);
+      setRequired("asset", textValue(data.asset).toUpperCase());
+      setRequired("amount_text", data.amount, "amount");
+      setRequired("status", data.status);
+      setRequired("created_at", data.createdAt, "created_at");
+      break;
+    }
+    case "walletConversions": {
+      setRequired("uid", data.uid);
+      setRequired("from_asset", textValue(data.fromAsset).toUpperCase(), "from_asset");
+      setRequired("to_asset", textValue(data.toAsset).toUpperCase(), "to_asset");
+      setRequired("from_amount_text", data.fromAmount, "from_amount");
+      setRequired("to_amount_text", data.toAmount, "to_amount");
+      setOptional("rate_text", data.rate);
+      setRequired("status", data.status);
+      setRequired("created_at", data.createdAt, "created_at");
+      break;
+    }
+    case "orders": {
+      setRequired("uid", data.uid);
+      setRequired("market", data.market);
+      setRequired("side", data.side);
+      row.order_type = "limit";
+      setRequired("status", data.status);
+      setRequired("base_asset", textValue(data.baseAsset).toUpperCase(), "base_asset");
+      setRequired("quote_asset", textValue(data.quoteAsset).toUpperCase(), "quote_asset");
+      setOptional("price_text", data.limitPrice);
+      setRequired("quantity_text", data.originalQuantity, "quantity");
+      row.filled_quantity_text = textValue(data.filledQuantity) || "0";
+      setRequired("remaining_quantity_text", data.remainingQuantity, "remaining_quantity");
+      setOptional("reserved_asset", data.reservedAsset);
+      setOptional("reserved_amount_text", data.reservedAmount);
+      setRequired("created_at", data.createdAt, "created_at");
+      setOptional("updated_at", data.updatedAt);
+      row.source_update_time = document?.updateTime || document?.sourceDocument?.updateTime || null;
+      break;
+    }
+    case "tradeFills": {
+      setRequired("maker_order_id", data.makerOrderId);
+      setRequired("taker_order_id", data.takerOrderId);
+      setRequired("buyer_uid", data.buyerUid);
+      setRequired("seller_uid", data.sellerUid);
+      setRequired("market", data.market);
+      setRequired("price_text", data.price, "price");
+      setRequired("quantity_text", data.quantity, "quantity");
+      setRequired("quote_amount_text", data.quoteAmount, "quote_amount");
+      setRequired("status", data.status);
+      setOptional("execution_mode", data.executionMode);
+      setRequired("created_at", data.createdAt, "created_at");
+      break;
+    }
+    case "activeTrades": {
+      setRequired("uid", data.uid);
+      setRequired("asset", textValue(data.asset).toUpperCase());
+      setRequired("side", data.side);
+      setRequired("status", data.status);
+      setRequired("amount_text", data.amount, "amount");
+      setOptional("entry_price_text", data.entryPrice);
+      setOptional("exit_price_text", data.exitPrice);
+      setOptional("pnl_text", data.pnlUSDT);
+      setOptional("expires_at", data.expiresAt);
+      setRequired("created_at", data.createdAt, "created_at");
+      setOptional("completed_at", data.completedAt);
+      row.source_update_time = document?.updateTime || document?.sourceDocument?.updateTime || null;
+      break;
+    }
+    case "tradeLedger": {
+      setOptional("uid", data.uid);
+      setOptional("trade_id", data.tradeId);
+      setOptional("order_id", data.orderId);
+      setOptional("fill_id", data.fillId);
+      setRequired("entry_type", data.type, "type");
+      setOptional("asset", data.asset ? textValue(data.asset).toUpperCase() : null);
+      setOptional("amount_text", data.amount);
+      setRequired("created_at", data.createdAt, "created_at");
+      break;
+    }
+    default:
+      errors.push("unsupported_collection");
+  }
+  return { table: collection, id, row, errors, valid: errors.length === 0 };
+}
