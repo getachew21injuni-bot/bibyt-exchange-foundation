@@ -188,7 +188,7 @@ const FINANCIAL_TABLE_BY_COLLECTION = {
   wallets: "wallets", walletLedger: "wallet_ledger", walletRequests: "wallet_requests",
   depositTxIndex: "deposit_tx_index", walletTransfers: "wallet_transfers",
   walletConversions: "wallet_conversions", orders: "orders", tradeFills: "trade_fills",
-  activeTrades: "quick_trades", tradeLedger: "trade_ledger"
+  activeTrades: "quick_trades", tradeLedger: "trade_ledger", adminAuditLogs: "financial_audit"
 };
 
 export function normalizeFinancialDocument(collection, document) {
@@ -358,6 +358,20 @@ export function normalizeFinancialDocument(collection, document) {
       setRequired("created_at", data.createdAt, "created_at");
       break;
     }
+    case "adminAuditLogs": {
+      const action = textValue(data.action);
+      if (!/^(wallet|trade)\\./.test(action)) {
+        return { table: null, id, row: null, errors: [], valid: true, skipped: true, skipReason: "non_financial_audit_record" };
+      }
+      setOptional("actor_uid", data.actorUid);
+      setOptional("target_uid", data.details?.uid || data.details?.recipientUid || data.details?.senderUid);
+      setRequired("action", action);
+      setOptional("entity_type", action.split(".")[0]);
+      setOptional("entity_id", data.targetId);
+      setRequired("created_at", data.createdAt, "created_at");
+      row.metadata_json = JSON.stringify(data.details || {});
+      break;
+    }
     default:
       errors.push("unsupported_collection");
   }
@@ -378,7 +392,7 @@ const CANONICAL_COLUMNS = {
   orders: ["id","uid","market","side","order_type","status","base_asset","quote_asset","price_text","quantity_text","filled_quantity_text","remaining_quantity_text","reserved_asset","reserved_amount_text","created_at","updated_at","source_update_time","legacy_document_json"],
   trade_fills: ["id","maker_order_id","taker_order_id","buyer_uid","seller_uid","market","price_text","quantity_text","quote_amount_text","status","execution_mode","created_at","legacy_document_json"],
   quick_trades: ["id","uid","asset","side","status","amount_text","entry_price_text","exit_price_text","pnl_text","expires_at","created_at","completed_at","source_update_time","legacy_document_json"],
-  trade_ledger: ["id","uid","trade_id","order_id","fill_id","entry_type","asset","amount_text","created_at","legacy_document_json"]
+  trade_ledger: ["id","uid","trade_id","order_id","fill_id","entry_type","asset","amount_text","created_at","legacy_document_json"],\n  financial_audit: ["id","actor_uid","target_uid","action","entity_type","entity_id","created_at","metadata_json","legacy_document_json"]
 };
 
 export function buildCanonicalInsertStatement(normalized) {
