@@ -2167,15 +2167,18 @@ async function importFinancialCollectionBatch(env, collection, afterDocumentId, 
   const allRows = selectedResult.results || [];
   const hasMore = allRows.length > limit;
   const records = allRows.slice(0, limit);
-  const statements = [];
+  const issueStatements = [];
+  const canonicalStatements = [];
   const candidates = [];
   const issueCount = { normalization: 0, sourceConflict: 0, canonicalConflict: 0 };
   const now = new Date().toISOString();
   const rawColumn = collection === "depositTxIndex" ? "source_document_json" : "legacy_document_json";
+  let totalSourceBytes = 0;
+  let alreadyPresent = 0;
 
   async function addIssue(record, code, details) {
     const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, code].join("|"));
-    statements.push(env.BIBYT_DB.prepare(
+    issueStatements.push(env.BIBYT_DB.prepare(
       "INSERT INTO financial_migration_issues (issue_id, collection_name, source_document_id, source_hash, issue_code, details_json, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?) ON CONFLICT(issue_id) DO NOTHING"
     ).bind(issueId, collection, record.source_document_id, record.source_hash, code, JSON.stringify(details || {}), now));
     if (code === "same_timestamp_source_conflict") issueCount.sourceConflict += 1;
@@ -2184,6 +2187,12 @@ async function importFinancialCollectionBatch(env, collection, afterDocumentId, 
   }
 
   for (const record of records) {
+    totalSourceBytes += String(record.source_document_json || "").length;
+    if (totalSourceBytes > 2500000) {
+      const error = new Error("This canonical import batch exceeds the 2.5 MB safety limit. Retry with a smaller limit.");
+      error.status = 413;
+      throw error;
+    }
     const conflict = await env.BIBYT_DB.prepare(
       "SELECT COUNT(DISTINCT source_hash) AS versions FROM financial_migration_source WHERE collection_name = ? AND source_document_id = ? AND source_update_time IS ?"
     ).bind(collection, record.source_document_id, record.source_update_time || null).first();
@@ -2213,54 +2222,40 @@ async function importFinancialCollectionBatch(env, collection, afterDocumentId, 
       "SELECT " + rawColumn + " AS source_json FROM " + normalized.table + " WHERE id = ?"
     ).bind(normalized.id).first();
     if (existing) {
-      if (existing.source_json !== rawJson) {
-        await addIssue(record, "canonical_record_conflict", { table: normalized.table, id: normalized.id });
-      }
+      if (existing.source_json === rawJson) alreadyPresent += 1;
+      else await addIssue(record, "canonical_record_conflict", { table: normalized.table, id: normalized.id });
       continue;
     }
     const statement = buildCanonicalInsertStatement(normalized);
-    statements.push(env.BIBYT_DB.prepare(statement.sql).bind(...statement.values));
+    canonicalStatements.push(env.BIBYT_DB.prepare(statement.sql).bind(...statement.values));
     candidates.push({ id: normalized.id, table: normalized.table, sourceJson: rawJson });
   }
 
-  let results = [];
-  if (statements.length) results = await env.BIBYT_DB.batch(statements);
-  let inserted = 0;
-  for (const result of results) inserted += Number(result?.meta?.changes || 0);
-
-  let alreadyPresent = 0;
-  const postInsertConflicts = [];
-  for (const candidate of candidates) {
+  const statements = [...issueStatements, ...canonicalStatements];
+  const results = statements.length ? await env.BIBYT_DB.batch(statements) : [];
+  const issueResults = results.slice(0, issueStatements.length);
+  const canonicalResults = results.slice(issueStatements.length);
+  const inserted = canonicalResults.reduce((sum, result) => sum + Number(result?.meta?.changes || 0), 0);
+  const postInsertIssues = [];
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
     const existing = await env.BIBYT_DB.prepare(
       "SELECT " + rawColumn + " AS source_json FROM " + candidate.table + " WHERE id = ?"
     ).bind(candidate.id).first();
     if (existing?.source_json === candidate.sourceJson) {
-      // Count records that were already present before this batch only when the insert was ignored.
-      const matching = await env.BIBYT_DB.prepare(
-        "SELECT COUNT(*) AS count FROM " + candidate.table + " WHERE id = ? AND " + rawColumn + " = ?"
-      ).bind(candidate.id, candidate.sourceJson).first();
-      if (Number(matching?.count || 0) > 0) alreadyPresent += 1;
+      if (Number(canonicalResults[index]?.meta?.changes || 0) === 0) alreadyPresent += 1;
     } else if (existing) {
-      postInsertConflicts.push(candidate.id);
+      const record = records.find(item => item.source_document_id === candidate.id);
+      if (record) {
+        const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, "canonical_record_conflict"].join("|"));
+        postInsertIssues.push(env.BIBYT_DB.prepare(
+          "INSERT INTO financial_migration_issues (issue_id, collection_name, source_document_id, source_hash, issue_code, details_json, status, detected_at) VALUES (?, ?, ?, ?, 'canonical_record_conflict', ?, 'open', ?) ON CONFLICT(issue_id) DO NOTHING"
+        ).bind(issueId, collection, record.source_document_id, record.source_hash, JSON.stringify({ id: candidate.id }), now));
+        issueCount.canonicalConflict += 1;
+      }
     }
   }
-  for (const id of postInsertConflicts) {
-    const record = records.find(item => item.source_document_id === id);
-    if (record) await addIssue(record, "canonical_record_conflict", { id });
-  }
-  if (postInsertConflicts.length) {
-    const issueStatements = statements.filter(statement => false);
-    const extra = [];
-    for (const id of postInsertConflicts) {
-      const record = records.find(item => item.source_document_id === id);
-      if (!record) continue;
-      const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, "canonical_record_conflict"].join("|"));
-      extra.push(env.BIBYT_DB.prepare(
-        "INSERT INTO financial_migration_issues (issue_id, collection_name, source_document_id, source_hash, issue_code, details_json, status, detected_at) VALUES (?, ?, ?, ?, 'canonical_record_conflict', ?, 'open', ?) ON CONFLICT(issue_id) DO NOTHING"
-      ).bind(issueId, collection, record.source_document_id, record.source_hash, JSON.stringify({ id }), now));
-    }
-    if (extra.length) await env.BIBYT_DB.batch(extra);
-  }
+  if (postInsertIssues.length) await env.BIBYT_DB.batch(postInsertIssues);
   return {
     success: true,
     mode: "canonical_d1_import",
