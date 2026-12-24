@@ -2134,14 +2134,17 @@ const FINANCIAL_MIGRATION_EXPORT_COLLECTIONS = new Set([
   "walletTransfers", "walletConversions", "orders", "tradeFills",
   "activeTrades", "tradeLedger"
 ]);
-function hasFinancialMigrationExportPermission(adminRecord) {
+function hasFinancialMigrationPermission(adminRecord, permission) {
   if (!adminRecord || adminRecord.enabled !== true) return false;
   if (adminRecord.role === "super_admin" || adminRecord.superAdmin === true) return true;
   const permissions = adminRecord.permissions;
-  if (Array.isArray(permissions)) return permissions.includes("financial.migration.export");
+  if (Array.isArray(permissions)) return permissions.includes(permission);
   if (permissions && typeof permissions === "object") {
-    if (permissions["financial.migration.export"] === true) return true;
-    return permissions.financial?.migration?.export === true;
+    if (permissions[permission] === true) return true;
+    const parts = permission.split(".");
+    let value = permissions;
+    for (const part of parts) value = value && typeof value === "object" ? value[part] : undefined;
+    return value === true;
   }
   return false;
 }
@@ -2220,7 +2223,7 @@ async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/financial-migration/export" && request.method === "GET") {
     const adminRecord = await getDocument(env, "admins", admin.uid);
-    if (!hasFinancialMigrationExportPermission(adminRecord)) {
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
       const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
       error.status = 403;
       throw error;
@@ -2247,7 +2250,7 @@ async function handleAdmin(request, env, url, admin) {
   }
   if (path === "/admin/financial-migration/import" && request.method === "POST") {
     const adminRecord = await getDocument(env, "admins", admin.uid);
-    if (!hasFinancialMigrationExportPermission(adminRecord)) {
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.import")) {
       const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
       error.status = 403;
       throw error;
