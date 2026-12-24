@@ -32,6 +32,8 @@ A read-only `GET /admin/financial-migration/status` endpoint reports staged snap
 
 A read-only `GET /admin/financial-migration/analyze-wallets` endpoint selects the latest unambiguous staged snapshot for each wallet document and checks exact decimal conversion, asset precision, legacy `available`/`total` fields, reservation bounds, duplicate `(uid, asset)` records, and JavaScript-safe integer ranges. It refuses to return a partial analysis when more than 5,000 wallet snapshots are staged. This is a precheck, not a canonical import or a final balance/ledger reconciliation.
 
+The pure normalizer module now maps the staged Firestore collection shapes for wallets, wallet ledger, wallet requests, deposit transaction indexes, transfers, conversions, customer orders, trade fills, active timed trades, and trade ledger into the D1 table field names. It preserves the full original source JSON and reports missing/invalid required fields. These normalizers are covered by focused Node tests but are not yet connected to a canonical-table importer.
+
 ## Data model
 
 The schema covers wallets and reservations, wallet ledger, deposit/withdrawal requests, deposit transaction lookup and duplicate detection, transfers, conversions, customer orders, fills, timed trades, trade ledger, idempotency, and financial audit.
@@ -40,9 +42,9 @@ Amounts intended for exact arithmetic are stored as integer minor units in walle
 
 ## Required next phases
 
-1. Validate the paginated export and immutable staging importer locally; preserve document IDs, update times, and complete source documents.
+1. Run the export/import and normalizer tests locally; preserve document IDs, update times, and complete source documents.
 2. Run the wallet precheck. Normalize amounts with the existing asset-decimal rules; reject ambiguous/legacy wallet shapes and values outside both SQLite's signed 64-bit and JavaScript's safe-integer ranges.
-3. Import in bounded, idempotent batches. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
+3. Connect the tested normalizers to a bounded, idempotent canonical importer. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
 4. Reconcile per-wallet balance and reserved amounts against the canonical Firestore wallet documents and ledger history; reconcile requests, transfers, conversions, orders, fills, and timed trades by ID and status.
 5. Implement D1 transactional route handlers using `env.BIBYT_DB.batch([...])`. D1 batch executes statements in one transaction; do not issue manual BEGIN/COMMIT statements from a Worker.
 6. Run parity tests and a controlled read-only shadow phase before enabling D1 writes or reads for customers.
