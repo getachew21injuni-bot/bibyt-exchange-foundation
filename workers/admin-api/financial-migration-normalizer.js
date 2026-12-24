@@ -185,7 +185,10 @@ function sourceData(document) {
 }
 
 const FINANCIAL_TABLE_BY_COLLECTION = {
-  wallets: "wallets", walletLedger: "wallet_ledger", walletRequests: "wallet_requests",\n  depositTxIndex: "deposit_tx_index", walletTransfers: "wallet_transfers",\n  walletConversions: "wallet_conversions", orders: "orders", tradeFills: "trade_fills",\n  activeTrades: "quick_trades", tradeLedger: "trade_ledger"
+  wallets: "wallets", walletLedger: "wallet_ledger", walletRequests: "wallet_requests",
+  depositTxIndex: "deposit_tx_index", walletTransfers: "wallet_transfers",
+  walletConversions: "wallet_conversions", orders: "orders", tradeFills: "trade_fills",
+  activeTrades: "quick_trades", tradeLedger: "trade_ledger"
 };
 
 export function normalizeFinancialDocument(collection, document) {
