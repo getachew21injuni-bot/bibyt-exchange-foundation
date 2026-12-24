@@ -23,7 +23,8 @@ test("decimal conversion preserves exact asset units and rejects excess precisio
   assert.equal(decimalToSignedUnits("12.345678", 6), 12345678n);
   assert.equal(decimalToSignedUnits("-0.000001", 6), -1n);
   assert.throws(() => decimalToSignedUnits("1.0000001", 6), /precision/);
-  assert.throws(() => decimalToSignedUnits("1e-6", 6), /plain decimal/);
+  assert.equal(decimalToSignedUnits("1e-6", 6), 1n);
+  assert.equal(decimalToSignedUnits("1.25e-4", 8), 12500n);
 });
 
 test("SQLite signed 64-bit bounds are enforced without Number conversion", () => {
