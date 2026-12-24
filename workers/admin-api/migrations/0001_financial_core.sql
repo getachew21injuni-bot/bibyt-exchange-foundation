@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS wallet_ledger (
   decimals INTEGER NOT NULL CHECK (decimals BETWEEN 0 AND 18),
   entry_type TEXT NOT NULL,
   delta_units INTEGER NOT NULL,
+  amount_units INTEGER,
   balance_after_units INTEGER,
   reserved_delta_units INTEGER NOT NULL DEFAULT 0,
   reserved_after_units INTEGER,
