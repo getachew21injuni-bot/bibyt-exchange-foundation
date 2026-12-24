@@ -19,7 +19,7 @@ Never commit this JSON, paste it into GitHub, or expose its private key in brows
 The Worker includes read-only verification adapters for:
 - Ethereum mainnet native ETH and configured ERC20 tokens.
 - BNB Smart Chain native BNB and configured BEP20 tokens.
-- Polygon PoS native MATIC and configured ERC20 tokens.
+- Polygon PoS native POL (formerly MATIC) and configured ERC20 tokens, including Polygon USDT0 (commonly displayed as USDT).
 - Solana native SOL and configured SPL tokens.
 - XRP Ledger native XRP payments.
 - Litecoin (LTC).
@@ -29,8 +29,8 @@ New chain adapters are fail-closed: an asset/network pair is not advertised as a
 
 - `ETH_RPC_URL`, optional; default public Ethereum RPC.
 - `BNB_RPC_URL`, optional; default public BNB Smart Chain RPC.
-- `ETH_USDT_ERC20_CONTRACT`, `BNB_USDT_BEP20_CONTRACT`, and `POLYGON_USDT_ERC20_CONTRACT` for USDT on those networks.
-- `ETH_USDT_DECIMALS` / `BNB_USDT_DECIMALS` / `POLYGON_USDT_DECIMALS`, optional; default 18. Set the correct token decimals for the configured token (USDT is commonly 6).
+- `ETH_USDT_ERC20_CONTRACT`, `BNB_USDT_BEP20_CONTRACT`, and `POLYGON_USDT_ERC20_CONTRACT` for USDT on those networks. For Polygon PoS, the established token address `0xc2132D05D31c914a87C6611C10748AEb04B58e8F` is now USDT0; configure this exact contract only if BIBYT intends to accept that token.
+- `ETH_USDT_DECIMALS` / `BNB_USDT_DECIMALS` / `POLYGON_USDT_DECIMALS`, optional; default 18. Set the correct token decimals for the configured token (USDT/USDT0 is 6 on Polygon).
 - `POLYGON_RPC_URL`, optional; defaults to a public Polygon PoS RPC. Polygon chain ID is verified as 137; the default confirmation threshold is 128 and can be changed with `POLYGON_MIN_CONFIRMATIONS`.
 - `SOLANA_RPC_URL`, optional; default Solana mainnet RPC.
 - `SOLANA_USDT_MINT` (and `SOLANA_USDT_MINT_DECIMALS`, optional; default 6) for USDT SPL deposits.
