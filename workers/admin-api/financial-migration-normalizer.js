@@ -231,11 +231,21 @@ export function normalizeFinancialDocument(collection, document) {
       const decimals = asset ? assetDecimals(asset) : 0;
       setRequired("entry_type", data.type, "type");
       row.decimals = decimals;
+      const entryType = textValue(data.type).toLowerCase();
+      const hasBalanceDelta = data.signedAmount !== undefined || data.balanceDelta !== undefined;
+      const knownZeroDelta = ["quick_trade_reservation", "trade_order_reservation", "order_reservation"].includes(entryType);
+      if (!hasBalanceDelta && !knownZeroDelta) errors.push("missing_balance_delta");
       row.delta_units = signedUnitsOrZero(data.signedAmount ?? data.balanceDelta ?? "0", decimals, errors, "delta");
       row.amount_units = data.amount === undefined ? null : signedUnitsOrZero(data.amount, decimals, errors, "amount");
       row.balance_after_units = data.balanceAfter === undefined ? null : signedUnitsOrZero(data.balanceAfter, decimals, errors, "balance_after");
       const released = textValue(data.reservedReleased ?? data.releasedAmount);
-      const reservedDelta = data.reservedDelta ?? (released ? "-" + released.replace(/^-/, "") : "0");
+      let reservedDelta = data.reservedDelta;
+      if (reservedDelta === undefined) {
+        if (released) reservedDelta = "-" + released.replace(/^-/, "");
+        else if (["quick_trade_reservation", "trade_order_reservation", "order_reservation"].includes(entryType)) reservedDelta = data.amount;
+        else if (entryType === "trade_fill_settlement") reservedDelta = "0";
+        else reservedDelta = "0";
+      }
       row.reserved_delta_units = signedUnitsOrZero(reservedDelta, decimals, errors, "reserved_delta");
       row.reserved_after_units = data.reservedAfter === undefined ? null : signedUnitsOrZero(data.reservedAfter, decimals, errors, "reserved_after");
       setOptional("wallet_id", data.walletId);
