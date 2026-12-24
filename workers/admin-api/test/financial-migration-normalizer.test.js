@@ -264,3 +264,37 @@ test("wallet ledger rejects unknown records with no explicit balance movement", 
   assert.equal(result.valid, false);
   assert.ok(result.errors.includes("missing_balance_delta"));
 });
+
+test("financial admin audit events map to immutable D1 financial audit rows", () => {
+  const result = normalizeFinancialDocument("adminAuditLogs", {
+    id: "audit_1",
+    data: {
+      actorUid: "admin1",
+      action: "wallet.manual_credit",
+      targetId: "customer1",
+      details: { uid: "customer1", asset: "USDT", amount: "15", adjustmentId: "adj1" },
+      createdAt: "2026-12-01T00:00:00Z"
+    }
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.table, "financial_audit");
+  assert.equal(result.row.actor_uid, "admin1");
+  assert.equal(result.row.target_uid, "customer1");
+  assert.equal(result.row.entity_type, "wallet");
+  assert.equal(result.row.entity_id, "customer1");
+  assert.deepEqual(JSON.parse(result.row.metadata_json), {
+    uid: "customer1", asset: "USDT", amount: "15", adjustmentId: "adj1"
+  });
+  assert.ok(result.row.legacy_document_json);
+});
+
+test("non-financial admin audit events are intentionally skipped, not misclassified", () => {
+  const result = normalizeFinancialDocument("adminAuditLogs", {
+    id: "audit_support",
+    data: { actorUid: "admin1", action: "support.ticket_replied", targetId: "ticket1", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.skipped, true);
+  assert.equal(result.table, null);
+  assert.equal(result.skipReason, "non_financial_audit_record");
+});
