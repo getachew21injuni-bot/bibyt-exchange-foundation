@@ -58,9 +58,11 @@ function confirmationsSetting(env, key, fallback) {
 
 function evmNetwork(network) {
   const n = String(network || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (n.includes("ETHEREUM") || n === "ETH" || n.includes("ERC20")) return "ETH";
-  if (n.includes("BNB") || n.includes("BSC") || n.includes("BEP20")) return "BNB";
+  // Resolve explicit chain names before generic token standards. Polygon USDT
+  // may be labelled "Polygon (ERC20)", but ERC20 alone must default to Ethereum.
   if (n.includes("POLYGON") || n === "MATIC" || n.includes("POLYGONPOS")) return "POLYGON";
+  if (n.includes("BNB") || n.includes("BSC") || n.includes("BEP20")) return "BNB";
+  if (n.includes("ETHEREUM") || n === "ETH" || n.includes("ERC20")) return "ETH";
   return null;
 }
 
