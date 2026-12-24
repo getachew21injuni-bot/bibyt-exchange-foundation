@@ -2,6 +2,8 @@ import { assetDecimals } from "./internal-matching-engine.js";
 
 const SQLITE_INT64_MAX = 9223372036854775807n;
 const SQLITE_INT64_MIN = -9223372036854775808n;
+const JS_SAFE_INT_MAX = BigInt(Number.MAX_SAFE_INTEGER);
+const JS_SAFE_INT_MIN = -JS_SAFE_INT_MAX;
 
 export function decodeFirestoreValue(value) {
   if (!value || typeof value !== "object") return undefined;
@@ -69,14 +71,14 @@ export function normalizeWalletDocument(document) {
   if (Object.hasOwn(data, "balance") && decimals !== null) {
     try {
       balanceUnits = decimalToSignedUnits(data.balance, decimals).toString();
-      if (!isSqliteInt64(balanceUnits)) errors.push("balance_exceeds_sqlite_int64");
+      if (!isSqliteInt64(balanceUnits)) errors.push("balance_exceeds_sqlite_int64");\n      if (!isJavaScriptSafeInteger(balanceUnits)) errors.push("balance_exceeds_javascript_safe_integer");
     } catch (error) {
       errors.push("invalid_balance:" + error.message);
     }
   }
   try {
     reservedUnits = decimalToSignedUnits(data.reserved ?? "0", decimals ?? 0).toString();
-    if (!isSqliteInt64(reservedUnits)) errors.push("reserved_exceeds_sqlite_int64");
+    if (!isSqliteInt64(reservedUnits)) errors.push("reserved_exceeds_sqlite_int64");\n    if (!isJavaScriptSafeInteger(reservedUnits)) errors.push("reserved_exceeds_javascript_safe_integer");
   } catch (error) {
     errors.push("invalid_reserved:" + error.message);
   }
@@ -113,4 +115,32 @@ export function analyzeWalletDocuments(documents) {
     duplicateGroups: duplicateKeys.size,
     rows
   };
+}
+
+export function selectLatestSourceDocuments(records) {
+  const grouped = new Map();
+  for (const record of records || []) {
+    const id = String(record.source_document_id || "");
+    if (!id) continue;
+    const current = grouped.get(id) || [];
+    current.push(record);
+    grouped.set(id, current);
+  }
+  const selected = [];
+  const conflicts = [];
+  for (const [id, versions] of grouped) {
+    versions.sort((a, b) =>
+      String(b.source_update_time || "").localeCompare(String(a.source_update_time || "")) ||
+      String(b.imported_at || "").localeCompare(String(a.imported_at || ""))
+    );
+    const latestTime = versions[0]?.source_update_time || null;
+    const latest = versions.filter(item => (item.source_update_time || null) === latestTime);
+    const hashes = new Set(latest.map(item => item.source_hash));
+    if (hashes.size > 1) {
+      conflicts.push({ id, updateTime: latestTime, hashes: hashes.size });
+      continue;
+    }
+    selected.push(versions[0]);
+  }
+  return { selected, conflicts, sourceDocuments: grouped.size };
 }
