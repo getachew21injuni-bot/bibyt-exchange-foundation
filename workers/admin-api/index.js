@@ -2156,7 +2156,6 @@ async function exportFirestoreFinancialPage(env, collection, pageSize, pageToken
     id: doc.name.split("/").pop(),
     createTime: doc.createTime || null,
     updateTime: doc.updateTime || null,
-    data: fsFields(doc.fields),
     sourceDocument: doc
   }));
   return {
@@ -2269,7 +2268,7 @@ async function handleAdmin(request, env, url, admin) {
       error.status = 400;
       throw error;
     }
-    const pageSize = Number(url.searchParams.get("pageSize") || 50);
+    const pageSize = Number(url.searchParams.get("pageSize") || 25);
     if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
       const error = new Error("pageSize must be an integer from 1 to 100.");
       error.status = 400;
@@ -2290,7 +2289,7 @@ async function handleAdmin(request, env, url, admin) {
       error.status = 403;
       throw error;
     }
-    const body = await readBody(request, 1200000);
+    const body = await readBody(request, 5000000);
     const collection = String(body.collection || "");
     if (!FINANCIAL_MIGRATION_EXPORT_COLLECTIONS.has(collection)) {
       const error = new Error("Unsupported financial import collection.");
