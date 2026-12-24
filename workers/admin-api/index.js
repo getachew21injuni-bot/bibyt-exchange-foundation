@@ -10,7 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
-import { analyzeWalletDocuments, selectLatestSourceDocuments } from "./financial-migration-normalizer.js";
+import { analyzeWalletDocuments, selectLatestSourceDocuments, normalizeFinancialDocument, buildCanonicalInsertStatement } from "./financial-migration-normalizer.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -2149,6 +2149,130 @@ function hasFinancialMigrationPermission(adminRecord, permission) {
   }
   return false;
 }
+async function importFinancialCollectionBatch(env, collection, afterDocumentId, limit) {
+  if (!env.BIBYT_DB || typeof env.BIBYT_DB.batch !== "function") {
+    const error = new Error("BIBYT D1 database binding is unavailable.");
+    error.status = 503;
+    throw error;
+  }
+  const selectedResult = await env.BIBYT_DB.prepare(
+    "SELECT s.source_document_id, s.source_update_time, s.source_create_time, s.source_hash, s.source_document_json, s.imported_at " +
+    "FROM financial_migration_source s WHERE s.collection_name = ? AND s.source_document_id > ? " +
+    "AND NOT EXISTS (SELECT 1 FROM financial_migration_source newer WHERE newer.collection_name = s.collection_name " +
+    "AND newer.source_document_id = s.source_document_id AND (" +
+    "(newer.source_update_time IS NOT NULL AND (s.source_update_time IS NULL OR newer.source_update_time > s.source_update_time)) " +
+    "OR (newer.source_update_time IS s.source_update_time AND newer.imported_at > s.imported_at))) " +
+    "ORDER BY s.source_document_id ASC LIMIT ?"
+  ).bind(collection, afterDocumentId || "", limit + 1).all();
+  const allRows = selectedResult.results || [];
+  const hasMore = allRows.length > limit;
+  const records = allRows.slice(0, limit);
+  const statements = [];
+  const candidates = [];
+  const issueCount = { normalization: 0, sourceConflict: 0, canonicalConflict: 0 };
+  const now = new Date().toISOString();
+  const rawColumn = collection === "depositTxIndex" ? "source_document_json" : "legacy_document_json";
+
+  async function addIssue(record, code, details) {
+    const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, code].join("|"));
+    statements.push(env.BIBYT_DB.prepare(
+      "INSERT INTO financial_migration_issues (issue_id, collection_name, source_document_id, source_hash, issue_code, details_json, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?) ON CONFLICT(issue_id) DO NOTHING"
+    ).bind(issueId, collection, record.source_document_id, record.source_hash, code, JSON.stringify(details || {}), now));
+    if (code === "same_timestamp_source_conflict") issueCount.sourceConflict += 1;
+    else if (code === "canonical_record_conflict") issueCount.canonicalConflict += 1;
+    else issueCount.normalization += 1;
+  }
+
+  for (const record of records) {
+    const conflict = await env.BIBYT_DB.prepare(
+      "SELECT COUNT(DISTINCT source_hash) AS versions FROM financial_migration_source WHERE collection_name = ? AND source_document_id = ? AND source_update_time IS ?"
+    ).bind(collection, record.source_document_id, record.source_update_time || null).first();
+    if (Number(conflict?.versions || 0) > 1) {
+      await addIssue(record, "same_timestamp_source_conflict", { updateTime: record.source_update_time, versions: Number(conflict.versions) });
+      continue;
+    }
+    let sourceDocument;
+    try {
+      sourceDocument = JSON.parse(record.source_document_json);
+    } catch {
+      await addIssue(record, "invalid_staged_source_json", {});
+      continue;
+    }
+    const normalized = normalizeFinancialDocument(collection, {
+      id: record.source_document_id,
+      updateTime: record.source_update_time,
+      createTime: record.source_create_time,
+      sourceDocument
+    });
+    if (!normalized.valid) {
+      await addIssue(record, "normalization_failed", { errors: normalized.errors });
+      continue;
+    }
+    const rawJson = normalized.row[rawColumn];
+    const existing = await env.BIBYT_DB.prepare(
+      "SELECT " + rawColumn + " AS source_json FROM " + normalized.table + " WHERE id = ?"
+    ).bind(normalized.id).first();
+    if (existing) {
+      if (existing.source_json !== rawJson) {
+        await addIssue(record, "canonical_record_conflict", { table: normalized.table, id: normalized.id });
+      }
+      continue;
+    }
+    const statement = buildCanonicalInsertStatement(normalized);
+    statements.push(env.BIBYT_DB.prepare(statement.sql).bind(...statement.values));
+    candidates.push({ id: normalized.id, table: normalized.table, sourceJson: rawJson });
+  }
+
+  let results = [];
+  if (statements.length) results = await env.BIBYT_DB.batch(statements);
+  let inserted = 0;
+  for (const result of results) inserted += Number(result?.meta?.changes || 0);
+
+  let alreadyPresent = 0;
+  const postInsertConflicts = [];
+  for (const candidate of candidates) {
+    const existing = await env.BIBYT_DB.prepare(
+      "SELECT " + rawColumn + " AS source_json FROM " + candidate.table + " WHERE id = ?"
+    ).bind(candidate.id).first();
+    if (existing?.source_json === candidate.sourceJson) {
+      // Count records that were already present before this batch only when the insert was ignored.
+      const matching = await env.BIBYT_DB.prepare(
+        "SELECT COUNT(*) AS count FROM " + candidate.table + " WHERE id = ? AND " + rawColumn + " = ?"
+      ).bind(candidate.id, candidate.sourceJson).first();
+      if (Number(matching?.count || 0) > 0) alreadyPresent += 1;
+    } else if (existing) {
+      postInsertConflicts.push(candidate.id);
+    }
+  }
+  for (const id of postInsertConflicts) {
+    const record = records.find(item => item.source_document_id === id);
+    if (record) await addIssue(record, "canonical_record_conflict", { id });
+  }
+  if (postInsertConflicts.length) {
+    const issueStatements = statements.filter(statement => false);
+    const extra = [];
+    for (const id of postInsertConflicts) {
+      const record = records.find(item => item.source_document_id === id);
+      if (!record) continue;
+      const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, "canonical_record_conflict"].join("|"));
+      extra.push(env.BIBYT_DB.prepare(
+        "INSERT INTO financial_migration_issues (issue_id, collection_name, source_document_id, source_hash, issue_code, details_json, status, detected_at) VALUES (?, ?, ?, ?, 'canonical_record_conflict', ?, 'open', ?) ON CONFLICT(issue_id) DO NOTHING"
+      ).bind(issueId, collection, record.source_document_id, record.source_hash, JSON.stringify({ id }), now));
+    }
+    if (extra.length) await env.BIBYT_DB.batch(extra);
+  }
+  return {
+    success: true,
+    mode: "canonical_d1_import",
+    collection,
+    processed: records.length,
+    inserted,
+    alreadyPresent,
+    issues: issueCount,
+    nextAfterDocumentId: hasMore ? records[records.length - 1]?.source_document_id || afterDocumentId || null : null,
+    hasMore
+  };
+}
 async function exportFirestoreFinancialPage(env, collection, pageSize, pageToken) {
   const qs = new URLSearchParams({ pageSize: String(pageSize) });
   if (pageToken) qs.set("pageToken", pageToken);
@@ -2331,6 +2455,34 @@ async function handleAdmin(request, env, url, admin) {
       throw error;
     }
     return exportFirestoreFinancialPage(env, collection, pageSize, pageToken);
+  }
+  if (path === "/admin/financial-migration/normalize-import" && request.method === "POST") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.normalize")) {
+      const error = new Error("This administrator needs the financial.migration.normalize permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    const body = await readBody(request, 12000);
+    const collection = String(body.collection || "");
+    if (!FINANCIAL_MIGRATION_EXPORT_COLLECTIONS.has(collection)) {
+      const error = new Error("Unsupported financial normalization collection.");
+      error.status = 400;
+      throw error;
+    }
+    const limit = Number(body.limit || 10);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 25) {
+      const error = new Error("Normalization limit must be an integer from 1 to 25.");
+      error.status = 400;
+      throw error;
+    }
+    const afterDocumentId = String(body.afterDocumentId || "");
+    if (afterDocumentId.length > 1500 || afterDocumentId.includes("/")) {
+      const error = new Error("Invalid afterDocumentId cursor.");
+      error.status = 400;
+      throw error;
+    }
+    return importFinancialCollectionBatch(env, collection, afterDocumentId, limit);
   }
   if (path === "/admin/financial-migration/import" && request.method === "POST") {
     const adminRecord = await getDocument(env, "admins", admin.uid);
