@@ -10,6 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { persistMarketSnapshot } from "./market-data-store.js";
+import { fetchMarketTickers } from "./market-ticker-provider.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
 import { canonicalDepositNetwork, supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
@@ -3215,40 +3216,8 @@ export default {
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
     }
     if (url.pathname === "/market/ticker" && request.method === "GET") {
-      const hosts = ["https://data-api.binance.vision", "https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com", "https://api3.binance.com", "https://api4.binance.com"];
-      const readTickerFeed = async (path) => {
-        const responses = hosts.map(async host => {
-          const upstream = await fetch(host + path, {
-            headers: { "Accept": "application/json" },
-            cf: { cacheTtl: 5, cacheEverything: true },
-            signal: AbortSignal.timeout(8000)
-          });
-          if (!upstream.ok) throw new Error("Market source returned " + upstream.status);
-          const payload = await upstream.json();
-          if (!Array.isArray(payload) || !payload.length) throw new Error("Market source returned no tickers");
-          return payload;
-        });
-        return await Promise.any(responses);
-      };
       try {
-        let tickers;
-        let source = "Binance Spot · 24h ticker";
-        try {
-          tickers = await readTickerFeed("/api/v3/ticker/24hr");
-        } catch (_) {
-          // Last-resort public price endpoint keeps the market list usable during
-          // regional 24-hour ticker outages; unavailable 24h fields stay blank.
-          tickers = await readTickerFeed("/api/v3/ticker/price");
-          source = "Binance Spot · price fallback";
-        }
-        const items = tickers
-          .filter(item => typeof item.symbol === "string" && item.symbol.endsWith("USDT") && Number(item.lastPrice ?? item.price) > 0)
-          .map(item => ({
-            symbol: item.symbol,
-            lastPrice: item.lastPrice ?? item.price,
-            priceChangePercent: item.priceChangePercent ?? null,
-            quoteVolume: item.quoteVolume ?? null
-          }));
+        const { items, source } = await fetchMarketTickers(fetch);
         if (!items.length) throw new Error("No USDT market prices were returned");
         const updatedAt = new Date().toISOString();
         try {
@@ -3258,7 +3227,8 @@ export default {
         }
         return json({ success: true, source, items, updatedAt }, 200, origin);
       } catch (error) {
-        return json({ success: false, error: "Live Binance market data is temporarily unavailable. Please retry shortly." }, 503, origin);
+        console.warn("BIBYT market ticker providers unavailable", error?.message || error);
+        return json({ success: false, error: "Live market data is temporarily unavailable. Please retry shortly." }, 503, origin);
       }
     }
     if (url.pathname.startsWith("/wallet/") &&
