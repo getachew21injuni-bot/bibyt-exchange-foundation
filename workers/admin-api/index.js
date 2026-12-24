@@ -1820,8 +1820,10 @@ async function handleSupportUser(request, env, url, claims) {
     return { success:true, online:update.userOnline, typing:update.userTyping, lastSeen:now };
   }
   if (path === "/support/threads" && request.method === "GET") {
-    const items = await listDocuments(env, "supportThreads", 200);
-    return { success: true, items: items.filter(item => item.uid === claims.sub).sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
+    // Fetch only this authenticated customer's support threads instead of
+    // listing other customers' threads and filtering them in the Worker.
+    const items = await queryDocuments(env, "supportThreads", "uid", claims.sub, 100);
+    return { success: true, items: items.sort((a,b) => String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) };
   }
   if (path === "/support/threads" && request.method === "POST") {
     const body = await readBody(request);
@@ -3162,9 +3164,18 @@ export default {
     if (url.pathname === "/account/sync" && request.method === "POST") {
       try {
         const claims = await requireUser(request);
-        const adminRecord = await getDocument(env, "admins", claims.sub);
+        // Reuse the recently verified D1 directory entry for both customers and
+        // admins. Only a missing/stale cache entry requires a Firestore read.
+        let adminRecord = null;
+        if (env.BIBYT_DB) {
+          try { adminRecord = await getCachedAdminDirectoryRecord(env, claims.sub, 60_000); }
+          catch (error) { console.warn("BIBYT account sync D1 cache unavailable; checking Firestore:", error); }
+        }
+        if (!adminRecord) {
+          adminRecord = await getDocument(env, "admins", claims.sub);
+        }
         const account = await syncAccountDirectory(env, claims, adminRecord);
-        return json({ success: true, account }, 200, origin);
+        return json({ success: true, account, adminCache: adminRecord ? "fresh" : "not-found" }, 200, origin);
       } catch (error) {
         return json({ success: false, error: error.message || "Account directory sync failed" }, error.status || 503, origin);
       }
