@@ -27,6 +27,11 @@ ENABLE_CUSTOMER_ORDER_PLACEMENT = "true"
 ENABLE_CUSTOMER_ORDER_MATCHING = "true"
 ENABLE_VERIFIED_DEPOSIT_CREDITS = "true"
 
+[[d1_databases]]
+binding = "BIBYT_DB"
+database_name = "bibyt-production-db"
+database_id = "99d6ad8c-9221-4bdd-a994-2f79d97d2448"
+
 [[r2_buckets]]
 binding = "KYC_DOCUMENTS"
 bucket_name = "bibyt-kyc-private"
@@ -39,3 +44,8 @@ bucket_name = "bibyt-support-attachments"
 crons = ["* * * * *"]
 
 # Timed-trade settlement runs on the Worker scheduled trigger.
+
+[[r2_buckets]]
+binding = "PROFILE_AVATARS"
+bucket_name = "bibyt-profile-avatars"
+
