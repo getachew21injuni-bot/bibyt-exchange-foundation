@@ -194,7 +194,18 @@ const FINANCIAL_TABLE_BY_COLLECTION = {
 export function normalizeFinancialDocument(collection, document) {
   if (collection === "wallets") {
     const wallet = normalizeWalletDocument(document);
-    return { table: "wallets", id: wallet.id, row: wallet, errors: wallet.errors, valid: wallet.valid };
+    const data = sourceData(document);
+    const updatedAt = data.updatedAt || wallet.sourceUpdateTime || wallet.sourceCreateTime;
+    const errors = [...wallet.errors];
+    if (!updatedAt) errors.push("missing_updated_at");
+    const row = {
+      id: wallet.id, uid: wallet.uid, asset: wallet.asset, decimals: wallet.decimals,
+      balance_units: wallet.balanceUnits, reserved_units: wallet.reservedUnits,
+      source_update_time: wallet.sourceUpdateTime, source_created_at: wallet.sourceCreateTime,
+      updated_at: optionalText(updatedAt),
+      legacy_document_json: JSON.stringify(document?.sourceDocument || document || {})
+    };
+    return { table: "wallets", id: wallet.id, row, errors, valid: errors.length === 0 };
   }
   const data = sourceData(document);
   const id = String(document?.id || document?.sourceDocument?.name?.split("/").pop() || "");
