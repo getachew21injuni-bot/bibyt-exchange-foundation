@@ -2133,7 +2133,7 @@ const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRe
 const FINANCIAL_MIGRATION_EXPORT_COLLECTIONS = new Set([
   "wallets", "walletLedger", "walletRequests", "depositTxIndex",
   "walletTransfers", "walletConversions", "orders", "tradeFills",
-  "activeTrades", "tradeLedger"
+  "activeTrades", "tradeLedger", "adminAuditLogs"
 ]);
 function hasFinancialMigrationPermission(adminRecord, permission) {
   if (!adminRecord || adminRecord.enabled !== true) return false;
@@ -2174,7 +2174,7 @@ async function importFinancialCollectionBatch(env, collection, afterDocumentId, 
   const now = new Date().toISOString();
   const rawColumn = collection === "depositTxIndex" ? "source_document_json" : "legacy_document_json";
   let totalSourceBytes = 0;
-  let alreadyPresent = 0;
+  let alreadyPresent = 0;\n  let skippedNonFinancialAudit = 0;
 
   async function addIssue(record, code, details) {
     const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, code].join("|"));
@@ -2213,6 +2213,10 @@ async function importFinancialCollectionBatch(env, collection, afterDocumentId, 
       createTime: record.source_create_time,
       sourceDocument
     });
+    if (normalized.skipped === true) {
+      skippedNonFinancialAudit += 1;
+      continue;
+    }
     if (!normalized.valid) {
       await addIssue(record, "normalization_failed", { errors: normalized.errors });
       continue;
