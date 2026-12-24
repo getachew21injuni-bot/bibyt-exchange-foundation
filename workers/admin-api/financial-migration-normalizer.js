@@ -411,3 +411,71 @@ export function buildCanonicalInsertStatement(normalized) {
     columns.map(() => "?").join(", ") + ") ON CONFLICT(id) DO NOTHING";
   return { sql, values, table: normalized.table, id: normalized.id };
 }
+
+export function analyzeCanonicalWalletLedger(wallets, ledger) {
+  const walletRows = Array.isArray(wallets) ? wallets : [];
+  const ledgerRows = Array.isArray(ledger) ? ledger : [];
+  const keyOf = row => JSON.stringify([String(row.uid || ""), String(row.asset || "").toUpperCase()]);
+  const walletGroups = new Map();
+  for (const wallet of walletRows) {
+    const key = keyOf(wallet);
+    const group = walletGroups.get(key) || [];
+    group.push(wallet);
+    walletGroups.set(key, group);
+  }
+  const duplicateWallets = [...walletGroups.entries()]
+    .filter(([, group]) => group.length > 1)
+    .map(([key, group]) => ({ key: JSON.parse(key), walletIds: group.map(row => row.id) }));
+  const byWalletId = new Map();
+  const byUidAsset = new Map();
+  for (const entry of ledgerRows) {
+    if (entry.wallet_id) {
+      const group = byWalletId.get(entry.wallet_id) || [];
+      group.push(entry);
+      byWalletId.set(entry.wallet_id, group);
+    } else {
+      const key = keyOf(entry);
+      const group = byUidAsset.get(key) || [];
+      group.push(entry);
+      byUidAsset.set(key, group);
+    }
+  }
+  const latestOf = entries => [...entries].sort((a, b) =>
+    String(b.created_at || "").localeCompare(String(a.created_at || "")) ||
+    String(b.id || "").localeCompare(String(a.id || ""))
+  )[0] || null;
+  const mismatches = [];
+  const ambiguousLedgerLinks = [];
+  for (const wallet of walletRows) {
+    const direct = byWalletId.get(wallet.id) || [];
+    const fallback = byUidAsset.get(keyOf(wallet)) || [];
+    const candidates = direct.length ? direct : fallback;
+    if (!direct.length && walletGroups.get(keyOf(wallet))?.length > 1 && fallback.length) {
+      ambiguousLedgerLinks.push({ walletId: wallet.id, uid: wallet.uid, asset: wallet.asset, ledgerEntries: fallback.length });
+      continue;
+    }
+    const latest = latestOf(candidates);
+    if (!latest) continue;
+    const differences = {};
+    if (latest.balance_after_units !== null && latest.balance_after_units !== undefined &&
+        String(latest.balance_after_units) !== String(wallet.balance_units)) {
+      differences.balance = { walletUnits: String(wallet.balance_units), latestLedgerUnits: String(latest.balance_after_units) };
+    }
+    if (latest.reserved_after_units !== null && latest.reserved_after_units !== undefined &&
+        String(latest.reserved_after_units) !== String(wallet.reserved_units)) {
+      differences.reserved = { walletUnits: String(wallet.reserved_units), latestLedgerUnits: String(latest.reserved_after_units) };
+    }
+    if (Object.keys(differences).length) {
+      mismatches.push({ walletId: wallet.id, uid: wallet.uid, asset: wallet.asset, latestLedgerId: latest.id, createdAt: latest.created_at, differences });
+    }
+  }
+  return {
+    wallets: walletRows.length,
+    ledgerEntries: ledgerRows.length,
+    duplicateWalletGroups: duplicateWallets.length,
+    duplicateWallets,
+    latestLedgerMismatches: mismatches.length,
+    mismatches,
+    ambiguousLedgerLinks
+  };
+}
