@@ -79,3 +79,27 @@ test("wallet analysis marks duplicate uid/asset records without dropping either 
   assert.equal(report.duplicateGroups, 1);
   assert.ok(report.rows.every(row => row.errors.includes("duplicate_wallet_uid_asset")));
 });
+
+test("wallet minor units must also remain safe in JavaScript runtime arithmetic", () => {
+  assert.equal(isJavaScriptSafeInteger("9007199254740991"), true);
+  assert.equal(isJavaScriptSafeInteger("9007199254740992"), false);
+  const wallet = normalizeWalletDocument({
+    id: "large",
+    data: { uid: "u", asset: "USDT", balance: "9007199254.740992", reserved: "0" }
+  });
+  assert.equal(wallet.valid, false);
+  assert.ok(wallet.errors.includes("balance_exceeds_javascript_safe_integer"));
+});
+
+test("latest snapshot selection keeps one version and rejects same-time conflicting versions", () => {
+  const result = selectLatestSourceDocuments([
+    { source_document_id: "w1", source_update_time: "2026-01-01T00:00:00Z", source_hash: "old", imported_at: "2026-01-01T00:01:00Z" },
+    { source_document_id: "w1", source_update_time: "2026-02-01T00:00:00Z", source_hash: "new", imported_at: "2026-02-01T00:01:00Z" },
+    { source_document_id: "w2", source_update_time: "2026-02-01T00:00:00Z", source_hash: "a", imported_at: "2026-02-01T00:01:00Z" },
+    { source_document_id: "w2", source_update_time: "2026-02-01T00:00:00Z", source_hash: "b", imported_at: "2026-02-01T00:02:00Z" }
+  ]);
+  assert.equal(result.sourceDocuments, 2);
+  assert.equal(result.selected.length, 1);
+  assert.equal(result.selected[0].source_hash, "new");
+  assert.deepEqual(result.conflicts, [{ id: "w2", updateTime: "2026-02-01T00:00:00Z", hashes: 2 }]);
+});
