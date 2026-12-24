@@ -13,7 +13,7 @@ This branch starts a staged migration from Firestore financial records to Cloudf
 
 The Worker branch now includes `GET /admin/financial-migration/export`. It is read-only and exports one Firestore collection page per request. It requires a valid Firebase administrator plus either the explicit `financial.migration.export` permission or `super_admin` access on that administrator's Firestore record.
 
-Allowed collections are `wallets`, `walletLedger`, `walletRequests`, `depositTxIndex`, `walletTransfers`, `walletConversions`, `orders`, `tradeFills`, `activeTrades`, and `tradeLedger`. Page size is limited to 1–100. The response includes document IDs, create/update timestamps, decoded fields for inspection, the original Firestore REST document (to preserve exact encoded numeric values), and the next-page token.
+Allowed collections are `wallets`, `walletLedger`, `walletRequests`, `depositTxIndex`, `walletTransfers`, `walletConversions`, `orders`, `tradeFills`, `activeTrades`, and `tradeLedger`. Page size is limited to 1–100 (default 25). The response includes document IDs, create/update timestamps, the original Firestore REST document (to preserve exact encoded numeric values without duplicating large receipt payloads), and the next-page token.
 
 Example request:
 
@@ -24,7 +24,7 @@ Authorization: Bearer <Firebase ID token>
 
 Repeat the request with the returned `nextPageToken` until it is null, then move to the next collection. Keep the token private and do not place exports in a public repository. The export endpoint does not write to Firestore or D1 and does not change the financial source of truth.
 
-The branch also includes `POST /admin/financial-migration/import`. It accepts 1–25 exported records per request and requires the separate `financial.migration.import` permission (or `super_admin`). It validates that each original Firestore document path matches the selected collection and ID, hashes the complete original Firestore document, and stores an immutable snapshot in `financial_migration_source`. Repeated identical snapshots are idempotently ignored; changed versions are retained rather than overwritten. If multiple different snapshots share the same Firestore update timestamp, the response reports them in `sameUpdateTimeConflicts`.
+The branch also includes `POST /admin/financial-migration/import`. It accepts 1–25 exported records per request (request body limit 5 MB) and requires the separate `financial.migration.import` permission (or `super_admin`). It validates that each original Firestore document path matches the selected collection and ID, hashes the complete original Firestore document, and stores an immutable snapshot in `financial_migration_source`. Repeated identical snapshots are idempotently ignored; changed versions are retained rather than overwritten. If multiple different snapshots share the same Firestore update timestamp, the response reports them in `sameUpdateTimeConflicts`.
 
 This is a staging import only. It does not populate canonical `wallets`, `wallet_ledger`, orders, or other live financial tables, and it does not switch any customer reads or writes to D1. The export/import transport and staging table still require integration tests and a controlled local D1 validation before production use.
 
