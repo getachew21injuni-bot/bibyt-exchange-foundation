@@ -193,7 +193,8 @@ CREATE TABLE IF NOT EXISTS financial_audit (
   entity_type TEXT,
   entity_id TEXT,
   created_at TEXT NOT NULL,
-  metadata_json TEXT NOT NULL DEFAULT '{}'
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  legacy_document_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_financial_audit_target_created ON financial_audit(target_uid, created_at DESC);
 
