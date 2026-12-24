@@ -219,7 +219,8 @@ export function normalizeFinancialDocument(collection, document) {
       row.decimals = decimals;
       row.delta_units = signedUnitsOrZero(data.signedAmount ?? data.balanceDelta ?? "0", decimals, errors, "delta");
       row.balance_after_units = data.balanceAfter === undefined ? null : signedUnitsOrZero(data.balanceAfter, decimals, errors, "balance_after");
-      const reservedDelta = data.reservedDelta ?? (data.reservedReleased !== undefined ? -Math.abs(Number(data.reservedReleased)) : data.releasedAmount !== undefined ? -Math.abs(Number(data.releasedAmount)) : "0");
+      const released = textValue(data.reservedReleased ?? data.releasedAmount);
+      const reservedDelta = data.reservedDelta ?? (released ? "-" + released.replace(/^-/, "") : "0");
       row.reserved_delta_units = signedUnitsOrZero(reservedDelta, decimals, errors, "reserved_delta");
       row.reserved_after_units = data.reservedAfter === undefined ? null : signedUnitsOrZero(data.reservedAfter, decimals, errors, "reserved_after");
       setOptional("wallet_id", data.walletId);
