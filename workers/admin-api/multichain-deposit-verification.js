@@ -66,7 +66,7 @@ function evmNetwork(network) {
 
 async function verifyEvm({asset, network, txid, expectedAddress, expectedAmount, env, fetchImpl}) {
   const chain = evmNetwork(network);
-  const nativeAsset = chain === "ETH" ? "ETH" : chain === "BNB" ? "BNB" : "MATIC";
+  const nativeAsset = chain === "ETH" ? "ETH" : chain === "BNB" ? "BNB" : "POL";
   const isNative = asset === nativeAsset;
   const contractKey = chain + "_" + asset + (chain === "BNB" ? "_BEP20_CONTRACT" : "_ERC20_CONTRACT");
   const contract = String(env[contractKey] || "").trim().toLowerCase();
@@ -255,7 +255,7 @@ export function supportsMultiChainDeposit(asset, network, env = {}) {
   const n = String(network || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const chain = evmNetwork(network);
   if (chain) {
-    const native = chain === "ETH" ? "ETH" : chain === "BNB" ? "BNB" : "MATIC";
+    const native = chain === "ETH" ? "ETH" : chain === "BNB" ? "BNB" : "POL";
     if (symbol === native) return true;
     const key = chain + "_" + symbol + (chain === "BNB" ? "_BEP20_CONTRACT" : "_ERC20_CONTRACT");
     return /^0x[a-fA-F0-9]{40}$/.test(String(env[key] || "").trim());
