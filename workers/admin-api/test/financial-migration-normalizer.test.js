@@ -191,3 +191,27 @@ test("transfer and conversion normalization preserves exact amount text and cano
   assert.equal(conversion.row.from_amount_text, "0.001");
   assert.equal(conversion.row.rate_text, "65000");
 });
+
+test("valid wallet snapshots map to the canonical D1 wallet columns", () => {
+  const result = normalizeFinancialDocument("wallets", {
+    id: "u1_USDT",
+    sourceDocument: {
+      name: "projects/bibyt-exchange/databases/(default)/documents/wallets/u1_USDT",
+      createTime: "2026-01-01T00:00:00Z",
+      updateTime: "2026-02-01T00:00:00Z",
+      fields: {
+        uid: { stringValue: "u1" },
+        asset: { stringValue: "USDT" },
+        balance: { doubleValue: 100.25 },
+        reserved: { doubleValue: 5 },
+        updatedAt: { timestampValue: "2026-02-01T00:00:00Z" }
+      }
+    }
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.table, "wallets");
+  assert.equal(result.row.balance_units, "100250000");
+  assert.equal(result.row.reserved_units, "5000000");
+  assert.equal(result.row.updated_at, "2026-02-01T00:00:00Z");
+  assert.ok(result.row.legacy_document_json);
+});
