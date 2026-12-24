@@ -13,7 +13,7 @@ This branch starts a staged migration from Firestore financial records to Cloudf
 
 The Worker branch now includes `GET /admin/financial-migration/export`. It is read-only and exports one Firestore collection page per request. It requires a valid Firebase administrator plus either the explicit `financial.migration.export` permission or `super_admin` access on that administrator's Firestore record.
 
-Allowed collections are `wallets`, `walletLedger`, `walletRequests`, `depositTxIndex`, `walletTransfers`, `walletConversions`, `orders`, `tradeFills`, `activeTrades`, and `tradeLedger`. Page size is limited to 1–100 (default 25). The response includes document IDs, create/update timestamps, the original Firestore REST document (to preserve exact encoded numeric values without duplicating large receipt payloads), and the next-page token.
+Allowed collections are `wallets`, `walletLedger`, `walletRequests`, `depositTxIndex`, `walletTransfers`, `walletConversions`, `orders`, `tradeFills`, `activeTrades`, `tradeLedger`, and financial actions from `adminAuditLogs`. Page size is limited to 1–100 (default 25). The response includes document IDs, create/update timestamps, the original Firestore REST document (to preserve exact encoded numeric values without duplicating large receipt payloads), and the next-page token.
 
 Example request:
 
@@ -28,7 +28,7 @@ The branch also includes `POST /admin/financial-migration/import`. It accepts 1�
 
 This is a staging import only. It does not populate canonical `wallets`, `wallet_ledger`, orders, or other live financial tables, and it does not switch any customer reads or writes to D1. The export/import transport and staging table still require integration tests and a controlled local D1 validation before production use.
 
-A read-only `GET /admin/financial-migration/status` endpoint reports staged snapshot/document counts by collection, same-timestamp source conflicts, open migration issues grouped by collection and issue code, and row counts in the canonical D1 financial tables. It is diagnostic only and does not perform reconciliation or mutate records.
+A read-only `GET /admin/financial-migration/status` endpoint reports staged snapshot/document counts by collection, same-timestamp source conflicts, open migration issues grouped by collection and issue code, and row counts in the canonical D1 financial tables. It is diagnostic only and does not perform reconciliation or mutate records. The importer normalizes wallet/trade audit actions into `financial_audit` and intentionally skips unrelated support/account audit events.
 
 A read-only `GET /admin/financial-migration/analyze-wallets` endpoint selects the latest unambiguous staged snapshot for each wallet document and checks exact decimal conversion, asset precision, legacy `available`/`total` fields, reservation bounds, duplicate `(uid, asset)` records, and JavaScript-safe integer ranges. It refuses to return a partial analysis when more than 5,000 wallet snapshots are staged. This is a precheck, not a canonical import or a final balance/ledger reconciliation.
 
