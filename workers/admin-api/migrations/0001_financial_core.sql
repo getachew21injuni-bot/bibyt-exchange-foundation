@@ -195,3 +195,18 @@ CREATE TABLE IF NOT EXISTS financial_audit (
   metadata_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_financial_audit_target_created ON financial_audit(target_uid, created_at DESC);
+
+-- Immutable source snapshots staged from Firestore before normalization/cutover.
+-- Multiple versions of the same Firestore document are retained by source_hash.
+CREATE TABLE IF NOT EXISTS financial_migration_source (
+  source_key TEXT PRIMARY KEY,
+  collection_name TEXT NOT NULL,
+  source_document_id TEXT NOT NULL,
+  source_update_time TEXT,
+  source_create_time TEXT,
+  source_hash TEXT NOT NULL,
+  source_document_json TEXT NOT NULL,
+  imported_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_financial_migration_source_doc
+  ON financial_migration_source(collection_name, source_document_id, source_update_time);
