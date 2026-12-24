@@ -2413,7 +2413,7 @@ async function handleAdmin(request, env, url, admin) {
         "SELECT collection_name, issue_code, COUNT(*) AS count FROM financial_migration_issues WHERE status = 'open' GROUP BY collection_name, issue_code ORDER BY collection_name, issue_code"
       ).all()
     ]);
-    const canonicalTables = ["wallets","wallet_ledger","wallet_requests","deposit_tx_index","wallet_transfers","wallet_conversions","orders","trade_fills","quick_trades","trade_ledger","financial_migration_issues"];
+    const canonicalTables = ["wallets","wallet_ledger","wallet_requests","deposit_tx_index","wallet_transfers","wallet_conversions","orders","trade_fills","quick_trades","trade_ledger","financial_audit","financial_migration_issues"];
     const canonical = {};
     for (const table of canonicalTables) {
       const row = await env.BIBYT_DB.prepare("SELECT COUNT(*) AS count FROM " + table).first();
