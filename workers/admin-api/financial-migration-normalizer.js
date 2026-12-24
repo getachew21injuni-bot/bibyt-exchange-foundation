@@ -25,11 +25,25 @@ export function decodeFirestoreFields(fields) {
   return Object.fromEntries(Object.entries(fields || {}).map(([key, value]) => [key, decodeFirestoreValue(value)]));
 }
 
+function expandScientificDecimal(text) {
+  const match = String(text).match(/^(-?)(\d+)(?:\.(\d*))?[eE]([+-]?\d+)$/);
+  if (!match) return text;
+  const exponent = Number(match[4]);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 100) throw new RangeError("Decimal exponent is outside the supported range.");
+  const digits = match[2] + (match[3] || "");
+  const decimalPosition = match[2].length + exponent;
+  let expanded;
+  if (decimalPosition <= 0) expanded = "0." + "0".repeat(-decimalPosition) + digits;
+  else if (decimalPosition >= digits.length) expanded = digits + "0".repeat(decimalPosition - digits.length);
+  else expanded = digits.slice(0, decimalPosition) + "." + digits.slice(decimalPosition);
+  return (match[1] || "") + expanded;
+}
+
 export function decimalToSignedUnits(value, decimals) {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new TypeError("Invalid asset decimal precision.");
-  const text = String(value ?? "").trim();
+  const text = expandScientificDecimal(String(value ?? "").trim());
   const match = text.match(/^(-?)(\d+)(?:\.(\d*))?$/);
-  if (!match) throw new TypeError("Amount is not a plain decimal value.");
+  if (!match) throw new TypeError("Amount is not a valid decimal value.");
   const fraction = match[3] || "";
   if (fraction.length > decimals && /[1-9]/.test(fraction.slice(decimals))) {
     throw new RangeError("Amount exceeds the asset's supported decimal precision.");
@@ -69,7 +83,7 @@ export function normalizeWalletDocument(document) {
     try {
       balanceUnits = decimalToSignedUnits(data.balance, decimals).toString();
       if (!isSqliteInt64(balanceUnits)) errors.push("balance_exceeds_sqlite_int64");
-      if (!isJavaScriptSafeInteger(balanceUnits)) errors.push("balance_exceeds_javascript_safe_integer");
+      if (!isJavaScriptSafeInteger(balanceUnits)) errors.push("balance_exceeds_javascript_safe_integer");\n      if (BigInt(balanceUnits) < 0n) errors.push("negative_balance");
     } catch (error) {
       errors.push("invalid_balance:" + error.message);
     }
@@ -77,7 +91,7 @@ export function normalizeWalletDocument(document) {
   try {
     reservedUnits = decimalToSignedUnits(data.reserved ?? "0", decimals ?? 0).toString();
     if (!isSqliteInt64(reservedUnits)) errors.push("reserved_exceeds_sqlite_int64");
-    if (!isJavaScriptSafeInteger(reservedUnits)) errors.push("reserved_exceeds_javascript_safe_integer");
+    if (!isJavaScriptSafeInteger(reservedUnits)) errors.push("reserved_exceeds_javascript_safe_integer");\n    if (BigInt(reservedUnits) < 0n) errors.push("negative_reserved");
   } catch (error) {
     errors.push("invalid_reserved:" + error.message);
   }
