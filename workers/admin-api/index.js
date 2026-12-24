@@ -2278,12 +2278,15 @@ async function handleAdmin(request, env, url, admin) {
       error.status = 503;
       throw error;
     }
-    const [staging, conflicts] = await Promise.all([
+    const [staging, conflicts, issues] = await Promise.all([
       env.BIBYT_DB.prepare(
         "SELECT collection_name, COUNT(*) AS snapshots, COUNT(DISTINCT source_document_id) AS documents FROM financial_migration_source GROUP BY collection_name ORDER BY collection_name"
       ).all(),
       env.BIBYT_DB.prepare(
         "SELECT collection_name, source_document_id, source_update_time, COUNT(*) AS versions FROM financial_migration_source GROUP BY collection_name, source_document_id, source_update_time HAVING COUNT(*) > 1 ORDER BY collection_name, source_document_id LIMIT 200"
+      ).all(),
+      env.BIBYT_DB.prepare(
+        "SELECT collection_name, issue_code, COUNT(*) AS count FROM financial_migration_issues WHERE status = 'open' GROUP BY collection_name, issue_code ORDER BY collection_name, issue_code"
       ).all()
     ]);
     const canonicalTables = ["wallets","wallet_ledger","wallet_requests","deposit_tx_index","wallet_transfers","wallet_conversions","orders","trade_fills","quick_trades","trade_ledger","financial_migration_issues"];
@@ -2297,6 +2300,7 @@ async function handleAdmin(request, env, url, admin) {
       mode: "staging_only",
       snapshotsByCollection: staging.results || [],
       sameTimestampConflicts: conflicts.results || [],
+      unresolvedIssues: issues.results || [],
       canonicalFinancialRows: canonical,
       note: "Staged snapshots are not yet canonical wallet or transaction records."
     };
