@@ -221,6 +221,7 @@ export function normalizeFinancialDocument(collection, document) {
       setRequired("entry_type", data.type, "type");
       row.decimals = decimals;
       row.delta_units = signedUnitsOrZero(data.signedAmount ?? data.balanceDelta ?? "0", decimals, errors, "delta");
+      row.amount_units = data.amount === undefined ? null : signedUnitsOrZero(data.amount, decimals, errors, "amount");
       row.balance_after_units = data.balanceAfter === undefined ? null : signedUnitsOrZero(data.balanceAfter, decimals, errors, "balance_after");
       const released = textValue(data.reservedReleased ?? data.releasedAmount);
       const reservedDelta = data.reservedDelta ?? (released ? "-" + released.replace(/^-/, "") : "0");
