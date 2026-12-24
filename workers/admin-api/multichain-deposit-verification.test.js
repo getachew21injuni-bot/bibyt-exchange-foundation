@@ -302,6 +302,29 @@ test("rejects a failed Tron transaction before inspecting transfer logs", async 
 });
 
 
+test("Polygon chain name takes priority over the generic ERC20 label", async () => {
+  const env = {POLYGON_USDT_ERC20_CONTRACT:CONTRACT, POLYGON_USDT_DECIMALS:"6", POLYGON_MIN_CONFIRMATIONS:"1"};
+  assert.equal(supportsMultiChainDeposit("USDT", "Polygon (ERC20)", env), true);
+  assert.equal(canonicalDepositNetwork("Polygon (ERC20)"), "POLYGON");
+  const fetchImpl = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === "eth_chainId") return json({result:"0x89"});
+    if (body.method === "eth_getTransactionReceipt") return json({result:{
+      transactionHash:TX,status:"0x1",blockNumber:"0x100",
+      logs:[{address:CONTRACT,topics:[TRANSFER,"0x"+"0".repeat(64),TOPIC_TO],data:"0xf4240"}]
+    }});
+    if (body.method === "eth_getTransactionByHash") return json({result:{to:CONTRACT,value:"0x0"}});
+    if (body.method === "eth_blockNumber") return json({result:"0x100"});
+    throw new Error("Unexpected RPC method " + body.method);
+  };
+  const result = await verifyMultiChainDeposit({
+    asset:"USDT",network:"Polygon (ERC20)",txid:TX,expectedAddress:ADDRESS,
+    expectedAmount:"1",env,fetchImpl
+  });
+  assert.equal(result.status,"verified");
+  assert.equal(result.network,"POLYGON");
+});
+
 test("canonical deposit network keys collapse alternate labels for the same chain", () => {
   assert.equal(canonicalDepositNetwork("Ethereum (ERC20)"), "ETHEREUM");
   assert.equal(canonicalDepositNetwork("ETH"), "ETHEREUM");
