@@ -2129,8 +2129,72 @@ async function handleKycUser(request, env, url, claims) {
   const error = new Error("KYC endpoint not found"); error.status = 404; throw error;
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
+const FINANCIAL_MIGRATION_EXPORT_COLLECTIONS = new Set([
+  "wallets", "walletLedger", "walletRequests", "depositTxIndex",
+  "walletTransfers", "walletConversions", "orders", "tradeFills",
+  "activeTrades", "tradeLedger"
+]);
+function hasFinancialMigrationExportPermission(adminRecord) {
+  if (!adminRecord || adminRecord.enabled !== true) return false;
+  if (adminRecord.role === "super_admin" || adminRecord.superAdmin === true) return true;
+  const permissions = adminRecord.permissions;
+  if (Array.isArray(permissions)) return permissions.includes("financial.migration.export");
+  if (permissions && typeof permissions === "object") {
+    if (permissions["financial.migration.export"] === true) return true;
+    return permissions.financial?.migration?.export === true;
+  }
+  return false;
+}
+async function exportFirestoreFinancialPage(env, collection, pageSize, pageToken) {
+  const qs = new URLSearchParams({ pageSize: String(pageSize) });
+  if (pageToken) qs.set("pageToken", pageToken);
+  const result = await firestoreRequest(env, "/" + encodeURIComponent(collection) + "?" + qs);
+  const documents = (result.documents || []).map(doc => ({
+    id: doc.name.split("/").pop(),
+    createTime: doc.createTime || null,
+    updateTime: doc.updateTime || null,
+    data: fsFields(doc.fields),
+    sourceDocument: doc
+  }));
+  return {
+    success: true,
+    mode: "read_only_export",
+    collection,
+    documents,
+    nextPageToken: result.nextPageToken || null,
+    pageSize,
+    exportedAt: new Date().toISOString()
+  };
+}
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/financial-migration/export" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationExportPermission(adminRecord)) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    const collection = String(url.searchParams.get("collection") || "");
+    if (!FINANCIAL_MIGRATION_EXPORT_COLLECTIONS.has(collection)) {
+      const error = new Error("Unsupported financial export collection.");
+      error.status = 400;
+      throw error;
+    }
+    const pageSize = Number(url.searchParams.get("pageSize") || 50);
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      const error = new Error("pageSize must be an integer from 1 to 100.");
+      error.status = 400;
+      throw error;
+    }
+    const pageToken = url.searchParams.get("pageToken") || "";
+    if (pageToken.length > 4096) {
+      const error = new Error("Invalid page token.");
+      error.status = 400;
+      throw error;
+    }
+    return exportFirestoreFinancialPage(env, collection, pageSize, pageToken);
+  }
   const gmailResult = await handleGmailAdmin(request, env, url, admin, { getDocument, createDocument, patchDocument, createAudit });
   if (gmailResult) return gmailResult;
   if (path === "/admin/health/dependencies" && request.method === "POST") {
