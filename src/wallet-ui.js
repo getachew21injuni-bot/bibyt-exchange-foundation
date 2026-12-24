@@ -12,6 +12,28 @@ const ASSET_NETWORKS = {
 const assetOptions = assets => [...new Set(assets.map(a => String(a || '').toUpperCase()).filter(a => /^[A-Z0-9]{2,15}$/.test(a)))].sort();
 const networksForAsset = (asset, configured = []) => [...new Set([...(ASSET_NETWORKS[String(asset || '').toUpperCase()] || []), ...configured.map(String).filter(Boolean)])].sort();
 
+function depositNetworkLabel(asset, network) {
+  const symbol = String(asset || '').toUpperCase();
+  const normalized = String(network || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (symbol === 'USDT' && (normalized.includes('BNB') || normalized.includes('BSC') || normalized.includes('BEP20'))) return 'BNB Smart Chain (BEP20) — Binance-Peg USDT (BSC-USD)';
+  if (symbol === 'USDT' && normalized.includes('SOLANA')) return 'Solana — USDT (SPL token; not native SOL)';
+  if (symbol === 'USDT' && normalized.includes('POLYGON')) return 'Polygon PoS — USDT0';
+  if (symbol === 'USDT' && (normalized.includes('ETHEREUM') || normalized.includes('ERC20'))) return 'Ethereum — USDT (ERC-20)';
+  if (symbol === 'USDT' && (normalized.includes('TRON') || normalized.includes('TRC20'))) return 'Tron — USDT (TRC-20)';
+  return String(network || '');
+}
+
+function depositNetworkGuidance(asset, network) {
+  const symbol = String(asset || '').toUpperCase();
+  const normalized = String(network || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (symbol === 'USDT' && (normalized.includes('BNB') || normalized.includes('BSC') || normalized.includes('BEP20'))) return 'This network uses Binance-Peg USDT (BSC-USD), not issuer-native Tether. Send only this BNB Chain token.';
+  if (symbol === 'USDT' && normalized.includes('SOLANA')) return 'Send USDT as the Solana SPL token. Do not send native SOL to this USDT address.';
+  if (symbol === 'USDT' && normalized.includes('POLYGON')) return 'This is Polygon PoS USDT0 (often displayed as USDT in wallets).';
+  if (symbol === 'USDT' && (normalized.includes('ETHEREUM') || normalized.includes('ERC20'))) return 'Send only USDT on Ethereum ERC-20.';
+  if (symbol === 'USDT' && (normalized.includes('TRON') || normalized.includes('TRC20'))) return 'Send only USDT on Tron TRC-20.';
+  return 'Send only the selected asset on the selected network.';
+}
+
 
 
 export function renderDepositView(visible = false) {
@@ -252,12 +274,12 @@ async function loadSharedDepositAddress(content, getUser) {
         submitButton.textContent = canUse ? 'Submit transaction for verification' : 'Network support is being prepared';
       }
       if (noteNode) noteNode.textContent = canUse
-        ? 'Only send ' + assetSelect.value + ' on ' + networkSelect.value + '.'
+        ? depositNetworkGuidance(assetSelect.value, networkSelect.value) + ' This is a shared BIBYT address. After blockchain verification, an administrator must match the payment to your account before wallet credit.'
         : (address ? 'Deposit support for this asset and network is being prepared.' : 'A deposit address will appear here once setup is complete.');
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
-      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options will appear here when configured</option>';
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(depositNetworkLabel(assetSelect.value, network)) + '</option>').join('') : '<option value="">Network options will appear here when configured</option>';
       updateAddress();
     };
     assetSelect.addEventListener('change', updateNetworks);
@@ -668,12 +690,12 @@ export async function bindHomeDepositQr(content, notify = () => {}) {
       }
       if (copyButton) copyButton.disabled = !canUse;
       if (noteNode) noteNode.textContent = canUse
-        ? 'Check the network before sending.'
+        ? depositNetworkGuidance(assetSelect.value, networkSelect.value) + ' This is a shared BIBYT address. After blockchain verification, an administrator must match the payment to your account before wallet credit.'
         : (address ? 'Verification options for this asset and network are being prepared.' : 'Deposit address details for this asset and network are being prepared.');
     };
     const updateNetworks = () => {
       const networks = [...new Set(addresses.filter(item => String(item.asset).toUpperCase() === assetSelect.value).map(item => item.network))].sort();
-      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(network) + '</option>').join('') : '<option value="">Network options will appear here when configured</option>';
+      networkSelect.innerHTML = networks.length ? networks.map(network => '<option value="' + escapeHtml(network) + '">' + escapeHtml(depositNetworkLabel(assetSelect.value, network)) + '</option>').join('') : '<option value="">Network options will appear here when configured</option>';
       updateAddress();
     };
     assetSelect.addEventListener('change', updateNetworks);
