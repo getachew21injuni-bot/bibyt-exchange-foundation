@@ -2186,9 +2186,9 @@ async function stageFirestoreFinancialBatch(env, collection, documents) {
       error.status = 400;
       throw error;
     }
-    const expectedSuffix = "/" + collection + "/" + item.id;
-    if (typeof item.sourceDocument.name !== "string" || !item.sourceDocument.name.endsWith(expectedSuffix)) {
-      const error = new Error("A source document path does not match the selected collection and document ID.");
+    const expectedName = "projects/" + PROJECT_ID + "/databases/(default)/documents/" + collection + "/" + item.id;
+    if (item.id.includes("/") || item.id.length > 1500 || item.sourceDocument.name !== expectedName) {
+      const error = new Error("A source document path does not exactly match this Firebase project, collection, and document ID.");
       error.status = 400;
       throw error;
     }
