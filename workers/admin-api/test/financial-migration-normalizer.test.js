@@ -9,7 +9,8 @@ import {
   normalizeFinancialDocument,
   buildCanonicalInsertStatement,
   normalizeWalletDocument,
-  analyzeWalletDocuments
+  analyzeWalletDocuments,
+  analyzeCanonicalWalletLedger
 } from "../financial-migration-normalizer.js";
 
 test("Firestore integer values remain exact strings beyond Number safe integer", () => {
