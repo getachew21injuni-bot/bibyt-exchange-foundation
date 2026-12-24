@@ -288,11 +288,17 @@ async function startQuickTrade() {
   if(button){button.disabled=false;button.textContent="Confirm trade";}
  }
 }
+let quickTradeNextStatusPollAt = 0;
 async function updateTradeCountdown(){
- const t=state.activeTrade;if(!t)return;
+ const t=state.activeTrade;if(!t||state.page!=="trade")return;
  const remaining=Math.max(0,Math.ceil((Date.parse(t.expiresAt)-Date.now())/1000));
  const output=document.querySelector("#tradeCountdown");if(output)output.textContent=remaining+"s";
- if(remaining===0&&t.status==="active")void loadQuickTrades(true);
+ // The server settles the trade. Keep checking after expiry (including pending_review)
+ // so the customer sees the persisted WIN/LOSE result without refreshing the page.
+ if(remaining===0&&Date.now()>=quickTradeNextStatusPollAt){
+  quickTradeNextStatusPollAt=Date.now()+2000;
+  void loadQuickTrades(true);
+ }
 }
 function marketRows(){
  const q=state.search.trim().toLowerCase()
