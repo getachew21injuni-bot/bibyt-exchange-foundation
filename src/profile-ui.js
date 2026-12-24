@@ -2,11 +2,9 @@ import './style.css'
 import { auth } from './auth.js'
 import { getApp } from 'firebase/app'
 import { getFirestore, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth'
 
 const db = getFirestore(getApp())
-const storage = getStorage(getApp())
 const defaults = {
   privacy: { showProfile: false, hideBalances: true, showActivity: false },
   notifications: { admin: true, walletDeposit: true, walletWithdraw: true, marketBullish: false, marketBearish: false, security: true },
@@ -267,9 +265,15 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
     try {
       const user = auth.currentUser
       if (!user) throw new Error('Please sign in again.')
-      const imageRef = ref(storage, `profileImages/${user.uid}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-70)}`)
-      await uploadBytes(imageRef, file, { contentType: file.type })
-      const photoURL = await getDownloadURL(imageRef)
+      const token = await user.getIdToken()
+      const uploadForm = new FormData()
+      uploadForm.append('file', file)
+      const response = await fetch('https://api.bibytpro.com/profile/avatar', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: uploadForm, cache: 'no-store'
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result.success !== true || !result.photoURL) throw new Error(result.error || 'Profile image upload failed.')
+      const photoURL = result.photoURL
       const form = document.querySelector('#profileDetailsForm'), data = new FormData(form)
       await updateDoc(userRef(), { photoURL, displayName: data.get('displayName'), phone: data.get('phone') })
       feedback.textContent = 'Profile picture uploaded and saved.'
@@ -279,8 +283,19 @@ export function bindProfileWorkspace({ onSaved = () => {}, requireKyc = false, o
   })
   document.querySelector('#removeProfilePhoto')?.addEventListener('click', async () => {
     const form = document.querySelector('#profileDetailsForm'), data = new FormData(form)
-    try { await updateDoc(userRef(), { photoURL: '' }); document.querySelector('#profilePhotoFeedback').textContent = 'Profile picture removed.'; await onSaved() }
-    catch (error) { document.querySelector('#profilePhotoFeedback').textContent = error.message || 'Could not remove picture.' }
+    try {
+      const user = auth.currentUser
+      if (!user) throw new Error('Please sign in again.')
+      const token = await user.getIdToken()
+      const response = await fetch('https://api.bibytpro.com/profile/avatar', {
+        method: 'DELETE', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store'
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not remove profile image.')
+      await updateDoc(userRef(), { photoURL: '' })
+      document.querySelector('#profilePhotoFeedback').textContent = 'Profile picture removed.'
+      await onSaved()
+    } catch (error) { document.querySelector('#profilePhotoFeedback').textContent = error.message || 'Could not remove picture.' }
   })
   document.querySelector('#profileDetailsForm')?.addEventListener('submit', async event => {
     event.preventDefault()
