@@ -2166,6 +2166,56 @@ async function exportFirestoreFinancialPage(env, collection, pageSize, pageToken
     exportedAt: new Date().toISOString()
   };
 }
+async function stageFirestoreFinancialBatch(env, collection, documents) {
+  if (!env.BIBYT_DB || typeof env.BIBYT_DB.batch !== "function") {
+    const error = new Error("BIBYT D1 database binding is unavailable.");
+    error.status = 503;
+    throw error;
+  }
+  const encoder = new TextEncoder();
+  const statements = [];
+  const prepared = [];
+  for (const item of documents) {
+    if (!item || typeof item.id !== "string" || !item.id || !item.sourceDocument ||
+        typeof item.sourceDocument !== "object" || !item.sourceDocument.fields ||
+        typeof item.sourceDocument.fields !== "object") {
+      const error = new Error("Every imported record must include its ID and original Firestore sourceDocument.");
+      error.status = 400;
+      throw error;
+    }
+    const expectedSuffix = "/" + collection + "/" + item.id;
+    if (typeof item.sourceDocument.name !== "string" || !item.sourceDocument.name.endsWith(expectedSuffix)) {
+      const error = new Error("A source document path does not match the selected collection and document ID.");
+      error.status = 400;
+      throw error;
+    }
+    const sourceJson = JSON.stringify(item.sourceDocument);
+    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(collection + "\0" + item.id + "\0" + sourceJson));
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const sourceKey = collection + ":" + item.id + ":" + hash;
+    statements.push(env.BIBYT_DB.prepare(
+      "INSERT INTO financial_migration_source (source_key, collection_name, source_document_id, source_update_time, source_create_time, source_hash, source_document_json, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO NOTHING"
+    ).bind(sourceKey, collection, item.id, item.updateTime || item.sourceDocument.updateTime || null,
+      item.createTime || item.sourceDocument.createTime || null, hash, sourceJson, new Date().toISOString()));
+    prepared.push({ id: item.id, updateTime: item.updateTime || item.sourceDocument.updateTime || null });
+  }
+  const results = await env.BIBYT_DB.batch(statements);
+  let inserted = 0, alreadyPresent = 0;
+  for (const result of results || []) {
+    const changes = Number(result?.meta?.changes ?? 0);
+    if (changes > 0) inserted += changes;
+    else alreadyPresent++;
+  }
+  const conflicts = [];
+  for (const item of prepared) {
+    const row = await env.BIBYT_DB.prepare(
+      "SELECT COUNT(*) AS version_count FROM financial_migration_source WHERE collection_name = ? AND source_document_id = ? AND source_update_time IS ?"
+    ).bind(collection, item.id, item.updateTime).first();
+    if (Number(row?.version_count || 0) > 1) conflicts.push({ id: item.id, updateTime: item.updateTime, versions: Number(row.version_count) });
+  }
+  return { success: true, mode: "immutable_staging_import", collection, received: documents.length,
+    inserted, alreadyPresent, sameUpdateTimeConflicts: conflicts };
+}
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "/admin/financial-migration/export" && request.method === "GET") {
@@ -2194,6 +2244,27 @@ async function handleAdmin(request, env, url, admin) {
       throw error;
     }
     return exportFirestoreFinancialPage(env, collection, pageSize, pageToken);
+  }
+  if (path === "/admin/financial-migration/import" && request.method === "POST") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationExportPermission(adminRecord)) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    const body = await readBody(request, 1200000);
+    const collection = String(body.collection || "");
+    if (!FINANCIAL_MIGRATION_EXPORT_COLLECTIONS.has(collection)) {
+      const error = new Error("Unsupported financial import collection.");
+      error.status = 400;
+      throw error;
+    }
+    if (!Array.isArray(body.documents) || body.documents.length < 1 || body.documents.length > 25) {
+      const error = new Error("Import batches must contain between 1 and 25 source documents.");
+      error.status = 400;
+      throw error;
+    }
+    return stageFirestoreFinancialBatch(env, collection, body.documents);
   }
   const gmailResult = await handleGmailAdmin(request, env, url, admin, { getDocument, createDocument, patchDocument, createAudit });
   if (gmailResult) return gmailResult;
