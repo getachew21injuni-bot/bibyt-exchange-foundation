@@ -9,6 +9,7 @@ import { calculateFillSettlement } from "./internal-order-accounting.js";
 import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./customer-order-fill-settlement.js";
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
+import { persistMarketSnapshot } from "./market-data-store.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
 import { canonicalDepositNetwork, supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
@@ -3144,6 +3145,71 @@ export default {
     if (url.pathname === "/auth/gmail/callback") {
       return handleGmailCallback(request, env, { getDocument, createDocument, patchDocument, createAudit });
     }
+    const publicAvatarMatch = url.pathname.match(/^\/profile\/avatar\/([A-Za-z0-9_-]{1,128})$/);
+    if (publicAvatarMatch && request.method === "GET") {
+      try {
+        if (!env.PROFILE_AVATARS) throw new Error("Profile image storage is not configured");
+        const uid = decodeURIComponent(publicAvatarMatch[1]);
+        const object = await env.PROFILE_AVATARS.get("avatars/" + uid + "/profile");
+        if (!object) return new Response("Profile image not found", { status: 404, headers: { "Cache-Control": "public, max-age=60" } });
+        return new Response(object.body, { status: 200, headers: {
+          "Content-Type": object.httpMetadata?.contentType || "application/octet-stream",
+          "Cache-Control": "public, max-age=300",
+          "X-Content-Type-Options": "nosniff",
+          "Access-Control-Allow-Origin": origin,
+          "Vary": "Origin"
+        }});
+      } catch (error) {
+        return json({ success: false, error: error.message || "Profile image unavailable" }, error.status || 503, origin);
+      }
+    }
+    if (url.pathname === "/profile/avatar" && ["POST", "DELETE"].includes(request.method)) {
+      try {
+        const claims = await requireUser(request);
+        if (!env.PROFILE_AVATARS) throw new Error("Profile image storage is not configured");
+        const key = "avatars/" + claims.sub + "/profile";
+        if (request.method === "DELETE") {
+          await env.PROFILE_AVATARS.delete(key);
+          return json({ success: true }, 200, origin);
+        }
+        const form = await request.formData();
+        const file = form.get("file");
+        if (!file || typeof file.arrayBuffer !== "function") throw new Error("Choose a profile image.");
+        if (!file.size || file.size > 5 * 1024 * 1024) {
+          const error = new Error("Profile images must be between 1 byte and 5 MB.");
+          error.status = 413;
+          throw error;
+        }
+        const contentType = String(file.type || "").toLowerCase();
+        if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+          const error = new Error("Use JPG, PNG or WebP images only.");
+          error.status = 415;
+          throw error;
+        }
+        const bytes = await file.arrayBuffer();
+        const signature = new Uint8Array(bytes.slice(0, 12));
+        const valid = contentType === "image/jpeg"
+          ? signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff
+          : contentType === "image/png"
+            ? signature.length >= 8 && signature[0] === 0x89 && signature[1] === 0x50 && signature[2] === 0x4e && signature[3] === 0x47 && signature[4] === 0x0d && signature[5] === 0x0a && signature[6] === 0x1a && signature[7] === 0x0a
+            : signature.length >= 12 && new TextDecoder().decode(signature.slice(0, 4)) === "RIFF" && new TextDecoder().decode(signature.slice(8, 12)) === "WEBP";
+        if (!valid) {
+          const error = new Error("The selected file does not match its JPG, PNG or WebP format.");
+          error.status = 415;
+          throw error;
+        }
+        await env.PROFILE_AVATARS.put(key, bytes, {
+          httpMetadata: { contentType, cacheControl: "public, max-age=300" },
+          customMetadata: { ownerUid: claims.sub, uploadedAt: new Date().toISOString() }
+        });
+        return json({
+          success: true,
+          photoURL: "https://api.bibytpro.com/profile/avatar/" + encodeURIComponent(claims.sub) + "?v=" + Date.now()
+        }, 200, origin);
+      } catch (error) {
+        return json({ success: false, error: error.message || "Profile image request failed" }, error.status || 400, origin);
+      }
+    }
     if (url.pathname.startsWith('/kyc/')) {
       try { const claims=await requireUser(request); const result=await handleKycUser(request,env,url,claims); return json(result,200,origin); }
       catch(error) { const status=error.status || 400; return json({success:false,error:error.message||'KYC request failed'},status,origin); }
@@ -3184,7 +3250,13 @@ export default {
             quoteVolume: item.quoteVolume ?? null
           }));
         if (!items.length) throw new Error("No USDT market prices were returned");
-        return json({ success: true, source, items, updatedAt: new Date().toISOString() }, 200, origin);
+        const updatedAt = new Date().toISOString();
+        try {
+          await persistMarketSnapshot(env, items, source, updatedAt);
+        } catch (storageError) {
+          console.warn("BIBYT D1 market snapshot write failed", storageError?.message || storageError);
+        }
+        return json({ success: true, source, items, updatedAt }, 200, origin);
       } catch (error) {
         return json({ success: false, error: "Live Binance market data is temporarily unavailable. Please retry shortly." }, 503, origin);
       }
