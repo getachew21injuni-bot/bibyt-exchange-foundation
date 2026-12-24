@@ -4,7 +4,7 @@ This branch starts a staged migration from Firestore financial records to Cloudf
 
 ## Current safety boundary
 
-- This migration creates tables only. It imports no customer records.
+- The schema creates the financial tables plus an immutable migration staging table. The importer can stage raw Firestore snapshots, but it does not populate canonical financial tables or import live balances.
 - It does not alter existing customer or admin financial route handlers; it adds only a separate, permission-gated, read-only export endpoint.
 - Firestore remains the live financial source of truth until the complete D1 adapter, importer, reconciliation, and cutover have been reviewed and tested.
 - Do not deploy this migration to production by itself.
@@ -22,7 +22,11 @@ GET /admin/financial-migration/export?collection=wallets&pageSize=50
 Authorization: Bearer <Firebase ID token>
 ```
 
-Repeat the request with the returned `nextPageToken` until it is null, then move to the next collection. Keep the token private and do not place exports in a public repository. The endpoint does not write to Firestore or D1 and does not change the financial source of truth. This export endpoint is a transport foundation, not yet the D1 importer or reconciliation engine.
+Repeat the request with the returned `nextPageToken` until it is null, then move to the next collection. Keep the token private and do not place exports in a public repository. The export endpoint does not write to Firestore or D1 and does not change the financial source of truth.
+
+The branch also includes `POST /admin/financial-migration/import`. It accepts 1–25 exported records per request and requires the separate `financial.migration.import` permission (or `super_admin`). It validates that each original Firestore document path matches the selected collection and ID, hashes the complete original Firestore document, and stores an immutable snapshot in `financial_migration_source`. Repeated identical snapshots are idempotently ignored; changed versions are retained rather than overwritten. If multiple different snapshots share the same Firestore update timestamp, the response reports them in `sameUpdateTimeConflicts`.
+
+This is a staging import only. It does not populate canonical `wallets`, `wallet_ledger`, orders, or other live financial tables, and it does not switch any customer reads or writes to D1. The export/import transport and staging table still require integration tests and a controlled local D1 validation before production use.
 
 ## Data model
 
@@ -32,7 +36,7 @@ Amounts intended for exact arithmetic are stored as integer minor units in walle
 
 ## Required next phases
 
-1. Complete and validate the paginated read-only export, then build a bounded D1 importer that preserves document IDs, update times, and complete source documents.
+1. Validate the paginated export and immutable staging importer locally; preserve document IDs, update times, and complete source documents.
 2. Normalize amounts with the existing asset-decimal rules. Reject ambiguous/legacy wallet shapes and values outside SQLite's signed 64-bit integer range.
 3. Import in bounded, idempotent batches. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
 4. Reconcile per-wallet balance and reserved amounts against the canonical Firestore wallet documents and ledger history; reconcile requests, transfers, conversions, orders, fills, and timed trades by ID and status.
