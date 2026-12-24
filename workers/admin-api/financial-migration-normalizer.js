@@ -16,12 +16,8 @@ export function decodeFirestoreValue(value) {
   if (Object.hasOwn(value, "bytesValue")) return value.bytesValue;
   if (Object.hasOwn(value, "referenceValue")) return value.referenceValue;
   if (Object.hasOwn(value, "geoPointValue")) return value.geoPointValue;
-  if (Object.hasOwn(value, "arrayValue")) {
-    return (value.arrayValue?.values || []).map(decodeFirestoreValue);
-  }
-  if (Object.hasOwn(value, "mapValue")) {
-    return decodeFirestoreFields(value.mapValue?.fields || {});
-  }
+  if (Object.hasOwn(value, "arrayValue")) return (value.arrayValue?.values || []).map(decodeFirestoreValue);
+  if (Object.hasOwn(value, "mapValue")) return decodeFirestoreFields(value.mapValue?.fields || {});
   return undefined;
 }
 
@@ -30,26 +26,27 @@ export function decodeFirestoreFields(fields) {
 }
 
 export function decimalToSignedUnits(value, decimals) {
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
-    throw new TypeError("Invalid asset decimal precision.");
-  }
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new TypeError("Invalid asset decimal precision.");
   const text = String(value ?? "").trim();
-  const match = text.match(/^(-?)(\\d+)(?:\\.(\\d*))?$/);
+  const match = text.match(/^(-?)(\d+)(?:\.(\d*))?$/);
   if (!match) throw new TypeError("Amount is not a plain decimal value.");
-  const sign = match[1] === "-" ? -1n : 1n;
   const fraction = match[3] || "";
   if (fraction.length > decimals && /[1-9]/.test(fraction.slice(decimals))) {
     throw new RangeError("Amount exceeds the asset's supported decimal precision.");
   }
   const scale = 10n ** BigInt(decimals);
-  const wholeUnits = BigInt(match[2]) * scale;
-  const fractionUnits = BigInt(fraction.slice(0, decimals).padEnd(decimals, "0") || "0");
-  return sign * (wholeUnits + fractionUnits);
+  const units = BigInt(match[2]) * scale + BigInt(fraction.slice(0, decimals).padEnd(decimals, "0") || "0");
+  return (match[1] === "-" ? -1n : 1n) * units;
 }
 
 export function isSqliteInt64(value) {
   const units = BigInt(value);
   return units >= SQLITE_INT64_MIN && units <= SQLITE_INT64_MAX;
+}
+
+export function isJavaScriptSafeInteger(value) {
+  const units = BigInt(value);
+  return units >= JS_SAFE_INT_MIN && units <= JS_SAFE_INT_MAX;
 }
 
 export function normalizeWalletDocument(document) {
@@ -71,14 +68,16 @@ export function normalizeWalletDocument(document) {
   if (Object.hasOwn(data, "balance") && decimals !== null) {
     try {
       balanceUnits = decimalToSignedUnits(data.balance, decimals).toString();
-      if (!isSqliteInt64(balanceUnits)) errors.push("balance_exceeds_sqlite_int64");\n      if (!isJavaScriptSafeInteger(balanceUnits)) errors.push("balance_exceeds_javascript_safe_integer");
+      if (!isSqliteInt64(balanceUnits)) errors.push("balance_exceeds_sqlite_int64");
+      if (!isJavaScriptSafeInteger(balanceUnits)) errors.push("balance_exceeds_javascript_safe_integer");
     } catch (error) {
       errors.push("invalid_balance:" + error.message);
     }
   }
   try {
     reservedUnits = decimalToSignedUnits(data.reserved ?? "0", decimals ?? 0).toString();
-    if (!isSqliteInt64(reservedUnits)) errors.push("reserved_exceeds_sqlite_int64");\n    if (!isJavaScriptSafeInteger(reservedUnits)) errors.push("reserved_exceeds_javascript_safe_integer");
+    if (!isSqliteInt64(reservedUnits)) errors.push("reserved_exceeds_sqlite_int64");
+    if (!isJavaScriptSafeInteger(reservedUnits)) errors.push("reserved_exceeds_javascript_safe_integer");
   } catch (error) {
     errors.push("invalid_reserved:" + error.message);
   }
@@ -86,12 +85,10 @@ export function normalizeWalletDocument(document) {
     errors.push("reserved_exceeds_balance");
   }
   return {
-    valid: errors.length === 0,
-    id, uid, asset, decimals, balanceUnits, reservedUnits,
+    valid: errors.length === 0, id, uid, asset, decimals, balanceUnits, reservedUnits,
     sourceUpdateTime: document?.updateTime || document?.sourceDocument?.updateTime || null,
     sourceCreateTime: document?.createTime || document?.sourceDocument?.createTime || null,
-    errors,
-    sourceDocument: document?.sourceDocument || null
+    errors, sourceDocument: document?.sourceDocument || null
   };
 }
 
@@ -99,12 +96,12 @@ export function analyzeWalletDocuments(documents) {
   const normalized = (documents || []).map(normalizeWalletDocument);
   const counts = new Map();
   for (const wallet of normalized) {
-    const key = wallet.uid + "\\0" + wallet.asset;
+    const key = JSON.stringify([wallet.uid, wallet.asset]);
     counts.set(key, (counts.get(key) || 0) + 1);
   }
   const duplicateKeys = new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key));
   const rows = normalized.map(wallet => {
-    const duplicate = duplicateKeys.has(wallet.uid + "\\0" + wallet.asset);
+    const duplicate = duplicateKeys.has(JSON.stringify([wallet.uid, wallet.asset]));
     return { ...wallet, valid: wallet.valid && !duplicate,
       errors: duplicate ? [...wallet.errors, "duplicate_wallet_uid_asset"] : wallet.errors };
   });
