@@ -211,3 +211,20 @@ CREATE TABLE IF NOT EXISTS financial_migration_source (
 );
 CREATE INDEX IF NOT EXISTS idx_financial_migration_source_doc
   ON financial_migration_source(collection_name, source_document_id, source_update_time);
+
+-- Explicitly records records that could not be safely normalized or reconciled.
+CREATE TABLE IF NOT EXISTS financial_migration_issues (
+  issue_id TEXT PRIMARY KEY,
+  collection_name TEXT NOT NULL,
+  source_document_id TEXT NOT NULL,
+  source_hash TEXT,
+  issue_code TEXT NOT NULL,
+  details_json TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'open',
+  detected_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_financial_migration_issues_status
+  ON financial_migration_issues(status, collection_name);
+CREATE INDEX IF NOT EXISTS idx_financial_migration_issues_source
+  ON financial_migration_issues(collection_name, source_document_id);
