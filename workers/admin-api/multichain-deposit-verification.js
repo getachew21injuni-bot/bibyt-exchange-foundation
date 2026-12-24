@@ -114,6 +114,83 @@ async function verifyEvm({asset, network, txid, expectedAddress, expectedAmount,
   return result({network: chain === "ETH" ? "ETHEREUM" : chain === "BNB" ? "BNB_SMART_CHAIN" : "POLYGON", asset, txid:txid.toLowerCase(), address:expectedAddress, amount:expectedAmount, blockNumber:block, confirmations:count, requiredConfirmations:min});
 }
 
+
+function tronBase58Decode(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const char of String(value || "")) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) fail("The configured Tron address is invalid.");
+    number = number * 58n + BigInt(digit);
+  }
+  const bytes = [];
+  while (number > 0n) { bytes.unshift(Number(number & 255n)); number >>= 8n; }
+  for (let i = 0; i < String(value).length && value[i] === "1"; i++) bytes.unshift(0);
+  return Uint8Array.from(bytes);
+}
+
+async function tronAddressHex(value) {
+  const input = String(value || "").trim();
+  if (/^41[0-9a-f]{40}$/i.test(input)) return input.toLowerCase();
+  const decoded = tronBase58Decode(input);
+  if (decoded.length !== 25 || decoded[0] !== 0x41) fail("The receiving address or token contract is not a valid Tron mainnet address.");
+  const payload = decoded.slice(0, 21);
+  const first = new Uint8Array(await crypto.subtle.digest("SHA-256", payload));
+  const second = new Uint8Array(await crypto.subtle.digest("SHA-256", first));
+  for (let i = 0; i < 4; i++) if (decoded[21 + i] !== second[i]) fail("The Tron address checksum is invalid.");
+  return Array.from(payload, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function verifyTron({asset, network, txid, expectedAddress, expectedAmount, env, fetchImpl}) {
+  if (asset !== "USDT") fail("Only explicitly configured TRC20 assets can be verified on Tron.");
+  if (!/^[0-9a-f]{64}$/i.test(txid)) fail("Enter a valid Tron transaction ID.");
+  const contract = String(env.TRON_USDT_TRC20_CONTRACT || "").trim();
+  if (!contract) fail("Automatic USDT TRC20 verification is not configured by BIBYT.", 503);
+  const [destinationHex, contractHex] = await Promise.all([
+    tronAddressHex(expectedAddress),
+    tronAddressHex(contract)
+  ]);
+  const baseUrl = String(env.TRON_RPC_URL || "https://api.trongrid.io").replace(/\/+$/, "");
+  const headers = {"Content-Type":"application/json", Accept:"application/json"};
+  if (env.TRON_PRO_API_KEY) headers["TRON-PRO-API-KEY"] = String(env.TRON_PRO_API_KEY);
+  const post = async (path, body) => {
+    let response;
+    try { response = await fetchImpl(baseUrl + path, {method:"POST", headers, body:JSON.stringify(body)}); }
+    catch { fail("Tron blockchain provider is temporarily unavailable. No deposit was credited.", 502); }
+    if (!response.ok) fail("Tron blockchain provider returned HTTP " + response.status + ". No deposit was credited.", 502);
+    const data = await response.json().catch(() => null);
+    if (!data || data.Error || data.error) fail("Tron blockchain provider could not verify this transaction.", 502);
+    return data;
+  };
+  const [txInfo, transaction, latestBlock] = await Promise.all([
+    post("/wallet/gettransactioninfobyid", {value:txid}),
+    post("/wallet/gettransactionbyid", {value:txid}),
+    post("/wallet/getnowblock", {})
+  ]);
+  if (!txInfo.id || String(txInfo.id).toLowerCase() !== txid.toLowerCase()) fail("Transaction was not found on Tron mainnet.");
+  if (!transaction.txID || String(transaction.txID).toLowerCase() !== txid.toLowerCase()) fail("Tron returned a different transaction ID.");
+  if (txInfo.receipt?.result !== "SUCCESS") fail("The Tron transaction did not succeed on-chain.");
+  const block = Number(txInfo.blockNumber);
+  const latest = Number(latestBlock.block_header?.raw_data?.number);
+  if (!Number.isSafeInteger(block) || !Number.isSafeInteger(latest) || latest < block) fail("Tron confirmation status is unavailable.", 502);
+  const decimals = Number(env.TRON_USDT_DECIMALS || 6);
+  const required = decimalUnits(expectedAmount, decimals);
+  if (required <= 0n) fail("Deposit amount must be greater than zero.");
+  const destinationTopic = destinationHex.slice(2).toLowerCase().padStart(64, "0");
+  let received = 0n;
+  for (const log of (txInfo.log || [])) {
+    if (String(log.address || "").replace(/^0x/i, "").toLowerCase() !== contractHex.slice(2).toLowerCase()) continue;
+    const topics = log.topics || [];
+    if (String(topics[0] || "").replace(/^0x/i, "").toLowerCase() !== TRANSFER_TOPIC.slice(2)) continue;
+    if (String(topics[2] || "").replace(/^0x/i, "").toLowerCase() !== destinationTopic) continue;
+    if (!/^(?:0x)?[0-9a-f]+$/i.test(String(log.data || ""))) fail("The TRC20 transfer amount is malformed.");
+    received += BigInt("0x" + String(log.data).replace(/^0x/i, ""));
+  }
+  if (received !== required) fail("The verified TRC20 amount sent to BIBYT does not match the submitted amount.");
+  const min = confirmationsSetting(env, "TRON_MIN_CONFIRMATIONS", 20);
+  return result({network:"TRC20", asset, txid:txid.toLowerCase(), address:expectedAddress, amount:expectedAmount, blockNumber:block, confirmations:latest-block+1, requiredConfirmations:min});
+}
+
 function base58Decode(value) {
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   let number = 0n;
@@ -260,6 +337,7 @@ export function supportsMultiChainDeposit(asset, network, env = {}) {
     const key = chain + "_" + symbol + (chain === "BNB" ? "_BEP20_CONTRACT" : "_ERC20_CONTRACT");
     return /^0x[a-fA-F0-9]{40}$/.test(String(env[key] || "").trim());
   }
+  if ((n.includes("TRON") || n === "TRC20") && symbol === "USDT") return Boolean(String(env.TRON_USDT_TRC20_CONTRACT || "").trim());
   if (n.includes("SOLANA") || n === "SOL") {
     if (symbol === "SOL") return true;
     return Boolean(String(env["SOLANA_" + symbol + "_MINT"] || "").trim());
@@ -278,6 +356,7 @@ export async function verifyMultiChainDeposit(request) {
   const chain = evmNetwork(network);
   if (chain) return verifyEvm(common);
   const n = network.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if ((n.includes("TRON") || n === "TRC20") && asset === "USDT") return verifyTron(common);
   if (n.includes("SOLANA") || n === "SOL") return verifySolana(common);
   if ((n.includes("XRP") || n.includes("XRPL")) && asset === "XRP") return verifyXrp(common);
   if ((n.includes("LITECOIN") || n === "LTC") && asset === "LTC") return verifyUtxo(common);
