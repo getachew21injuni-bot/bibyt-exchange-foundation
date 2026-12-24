@@ -31,6 +31,7 @@ ENABLE_VERIFIED_DEPOSIT_CREDITS = "true"
 binding = "BIBYT_DB"
 database_name = "bibyt-production-db"
 database_id = "99d6ad8c-9221-4bdd-a994-2f79d97d2448"
+migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "KYC_DOCUMENTS"
