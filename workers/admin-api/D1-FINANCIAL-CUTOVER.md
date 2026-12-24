@@ -32,11 +32,11 @@ A read-only `GET /admin/financial-migration/status` endpoint reports staged snap
 
 A read-only `GET /admin/financial-migration/analyze-wallets` endpoint selects the latest unambiguous staged snapshot for each wallet document and checks exact decimal conversion, asset precision, legacy `available`/`total` fields, reservation bounds, duplicate `(uid, asset)` records, and JavaScript-safe integer ranges. It refuses to return a partial analysis when more than 5,000 wallet snapshots are staged. This is a precheck, not a canonical import or a final balance/ledger reconciliation.
 
-The pure normalizer module now maps the staged Firestore collection shapes for wallets, wallet ledger, wallet requests, deposit transaction indexes, transfers, conversions, customer orders, trade fills, active timed trades, and trade ledger into the D1 table field names. It preserves the full original source JSON and reports missing/invalid required fields. These normalizers are covered by focused Node tests but are not yet connected to a canonical-table importer.
+The pure normalizer module now maps the staged Firestore collection shapes for wallets, wallet ledger, wallet requests, deposit transaction indexes, transfers, conversions, customer orders, trade fills, active timed trades, and trade ledger into the D1 table field names. It preserves the full original source JSON and reports missing/invalid required fields. Records that cannot be normalized safely must be written to `financial_migration_issues`; they must not be silently dropped or inserted with fabricated balances. These normalizers are covered by focused Node tests but are not yet connected to a canonical-table importer.
 
 ## Data model
 
-The schema covers wallets and reservations, wallet ledger, deposit/withdrawal requests, deposit transaction lookup and duplicate detection, transfers, conversions, customer orders, fills, timed trades, trade ledger, idempotency, and financial audit.
+The schema covers wallets and reservations, wallet ledger (including amount units separate from balance deltas), deposit/withdrawal requests, deposit transaction lookup and duplicate detection, transfers, conversions, customer orders, fills, timed trades, trade ledger, idempotency, financial audit, immutable source snapshots, and a migration issue register.
 
 Amounts intended for exact arithmetic are stored as integer minor units in wallets and wallet ledger. Human-readable amounts and original Firestore documents are retained as text/JSON on migration-facing records so source precision and legacy fields can be audited without silently rounding them.
 
