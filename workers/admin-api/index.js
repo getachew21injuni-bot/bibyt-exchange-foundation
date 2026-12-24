@@ -10,7 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
-import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
+import { canonicalDepositNetwork, supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
@@ -1490,7 +1490,7 @@ async function handleWalletUser(request, env, url, claims) {
       asset, network: configured.network, amount, txid, depositAddress: configured.address
     });
     const now = new Date().toISOString();
-    const txKey = await sha256Hex(normalizedNetwork(network) + ":" + txid);
+    const txKey = await sha256Hex(canonicalDepositNetwork(network) + ":" + txid);
     const requestId = "dep_" + txKey.slice(0, 48);
     const record = {
       uid: claims.sub, type: "deposit", asset, network: configured.network,
