@@ -5,7 +5,7 @@ This branch starts a staged migration from Firestore financial records to Cloudf
 ## Current safety boundary
 
 - The schema creates the financial tables plus an immutable migration staging table. The importer can stage raw Firestore snapshots, but it does not populate canonical financial tables or import live balances.
-- It does not alter existing customer or admin financial route handlers; it adds only a separate, permission-gated, read-only export endpoint.
+- It does not alter existing customer or admin financial route handlers; it adds separate permission-gated export, staging-import, status, and wallet-precheck endpoints.
 - Firestore remains the live financial source of truth until the complete D1 adapter, importer, reconciliation, and cutover have been reviewed and tested.
 - Do not deploy this migration to production by itself.
 
@@ -30,6 +30,8 @@ This is a staging import only. It does not populate canonical `wallets`, `wallet
 
 A read-only `GET /admin/financial-migration/status` endpoint reports staged snapshot/document counts by collection, same-timestamp source conflicts, and row counts in the canonical D1 financial tables. It is diagnostic only and does not perform reconciliation or mutate records.
 
+A read-only `GET /admin/financial-migration/analyze-wallets` endpoint selects the latest unambiguous staged snapshot for each wallet document and checks exact decimal conversion, asset precision, legacy `available`/`total` fields, reservation bounds, duplicate `(uid, asset)` records, and JavaScript-safe integer ranges. It refuses to return a partial analysis when more than 5,000 wallet snapshots are staged. This is a precheck, not a canonical import or a final balance/ledger reconciliation.
+
 ## Data model
 
 The schema covers wallets and reservations, wallet ledger, deposit/withdrawal requests, deposit transaction lookup and duplicate detection, transfers, conversions, customer orders, fills, timed trades, trade ledger, idempotency, and financial audit.
@@ -39,7 +41,7 @@ Amounts intended for exact arithmetic are stored as integer minor units in walle
 ## Required next phases
 
 1. Validate the paginated export and immutable staging importer locally; preserve document IDs, update times, and complete source documents.
-2. Normalize amounts with the existing asset-decimal rules. Reject ambiguous/legacy wallet shapes and values outside SQLite's signed 64-bit integer range.
+2. Run the wallet precheck. Normalize amounts with the existing asset-decimal rules; reject ambiguous/legacy wallet shapes and values outside both SQLite's signed 64-bit and JavaScript's safe-integer ranges.
 3. Import in bounded, idempotent batches. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
 4. Reconcile per-wallet balance and reserved amounts against the canonical Firestore wallet documents and ledger history; reconcile requests, transfers, conversions, orders, fills, and timed trades by ID and status.
 5. Implement D1 transactional route handlers using `env.BIBYT_DB.batch([...])`. D1 batch executes statements in one transaction; do not issue manual BEGIN/COMMIT statements from a Worker.
