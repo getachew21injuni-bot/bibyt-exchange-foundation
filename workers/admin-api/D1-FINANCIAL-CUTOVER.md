@@ -4,7 +4,7 @@ This branch starts a staged migration from Firestore financial records to Cloudf
 
 ## Current safety boundary
 
-- The schema creates the financial tables plus an immutable migration staging table. The importer can stage raw Firestore snapshots, but it does not populate canonical financial tables or import live balances.
+- The schema creates the financial tables plus an immutable migration staging table. The branch includes both raw snapshot staging and a bounded canonical importer. Canonical rows are migration copies only: no customer/admin route reads or writes D1, and no live balances have been cut over.
 - It does not alter existing customer or admin financial route handlers; it adds separate permission-gated export, staging-import, status, and wallet-precheck endpoints.
 - Firestore remains the live financial source of truth until the complete D1 adapter, importer, reconciliation, and cutover have been reviewed and tested.
 - Do not deploy this migration to production by itself.
@@ -26,13 +26,17 @@ Repeat the request with the returned `nextPageToken` until it is null, then move
 
 The branch also includes `POST /admin/financial-migration/import`. It accepts 1–25 exported records per request (request body limit 5 MB) and requires the separate `financial.migration.import` permission (or `super_admin`). It validates that each original Firestore document path matches the selected collection and ID, hashes the complete original Firestore document, and stores an immutable snapshot in `financial_migration_source`. Repeated identical snapshots are idempotently ignored; changed versions are retained rather than overwritten. If multiple different snapshots share the same Firestore update timestamp, the response reports them in `sameUpdateTimeConflicts`.
 
-This is a staging import only. It does not populate canonical `wallets`, `wallet_ledger`, orders, or other live financial tables, and it does not switch any customer reads or writes to D1. The export/import transport and staging table still require integration tests and a controlled local D1 validation before production use.
+This endpoint is staging only. It does not change customer balances or switch customer reads/writes to D1.
+
+A separate `POST /admin/financial-migration/normalize-import` endpoint reads the latest unambiguous staged version of a collection and inserts valid normalized copies into the corresponding canonical D1 table. It requires `financial.migration.normalize` (or `super_admin`), accepts a batch limit of 1–25, and uses `afterDocumentId` as its continuation cursor. Each batch is capped at 2.5 MB of source JSON. Repeated imports are idempotent; an existing canonical row with different source JSON, same-update-time source conflicts, and normalization failures are recorded in `financial_migration_issues`. Non-financial `adminAuditLogs` records are deliberately skipped; wallet/trade audit actions are copied into `financial_audit`.
+
+This canonical importer is still migration-only. It does not update live customer/admin route handlers, calculate final wallet/ledger reconciliation, or switch the financial source of truth. The export/import/normalization flow still requires full local D1 execution and integration tests before production use.
 
 A read-only `GET /admin/financial-migration/status` endpoint reports staged snapshot/document counts by collection, same-timestamp source conflicts, open migration issues grouped by collection and issue code, and row counts in the canonical D1 financial tables. It is diagnostic only and does not perform reconciliation or mutate records. The importer normalizes wallet/trade audit actions into `financial_audit` and intentionally skips unrelated support/account audit events.
 
 A read-only `GET /admin/financial-migration/analyze-wallets` endpoint selects the latest unambiguous staged snapshot for each wallet document and checks exact decimal conversion, asset precision, legacy `available`/`total` fields, reservation bounds, duplicate `(uid, asset)` records, and JavaScript-safe integer ranges. It refuses to return a partial analysis when more than 5,000 wallet snapshots are staged. This is a precheck, not a canonical import or a final balance/ledger reconciliation.
 
-The pure normalizer module now maps the staged Firestore collection shapes for wallets, wallet ledger, wallet requests, deposit transaction indexes, transfers, conversions, customer orders, trade fills, active timed trades, and trade ledger into the D1 table field names. It preserves the full original source JSON and reports missing/invalid required fields. Records that cannot be normalized safely must be written to `financial_migration_issues`; they must not be silently dropped or inserted with fabricated balances. These normalizers are covered by focused Node tests but are not yet connected to a canonical-table importer.
+The pure normalizer module maps staged Firestore shapes for wallets, wallet ledger, wallet requests, deposit transaction indexes, transfers, conversions, customer orders, trade fills, active timed trades, trade ledger, and financial admin audit records into D1 table field names. It preserves the full original source JSON and reports missing/invalid required fields. Records that cannot be normalized safely must be written to `financial_migration_issues`; they must not be silently dropped or inserted with fabricated balances. The canonical importer uses these normalizers and is covered by focused Node tests; complete D1 integration tests and end-to-end reconciliation are still outstanding.
 
 ## Data model
 
@@ -44,7 +48,7 @@ Amounts intended for exact arithmetic are stored as integer minor units in walle
 
 1. Run the export/import and normalizer tests locally; preserve document IDs, update times, and complete source documents.
 2. Run the wallet precheck. Normalize amounts with the existing asset-decimal rules; reject ambiguous/legacy wallet shapes and values outside both SQLite's signed 64-bit and JavaScript's safe-integer ranges.
-3. Connect the tested normalizers to a bounded, idempotent canonical importer. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
+3. Run the bounded canonical importer for every exported financial collection. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
 4. Reconcile per-wallet balance and reserved amounts against the canonical Firestore wallet documents and ledger history; reconcile requests, transfers, conversions, orders, fills, and timed trades by ID and status.
 5. Implement D1 transactional route handlers using `env.BIBYT_DB.batch([...])`. D1 batch executes statements in one transaction; do not issue manual BEGIN/COMMIT statements from a Worker.
 6. Run parity tests and a controlled read-only shadow phase before enabling D1 writes or reads for customers.
