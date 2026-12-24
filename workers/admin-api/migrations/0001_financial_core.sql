@@ -14,14 +14,12 @@ CREATE TABLE IF NOT EXISTS wallets (
   uid TEXT NOT NULL,
   asset TEXT NOT NULL,
   decimals INTEGER NOT NULL CHECK (decimals BETWEEN 0 AND 18),
-  balance_units INTEGER NOT NULL CHECK (balance_units >= 0),
-  reserved_units INTEGER NOT NULL DEFAULT 0 CHECK (reserved_units >= 0),
+  balance_units INTEGER NOT NULL,
+  reserved_units INTEGER NOT NULL DEFAULT 0,
   source_update_time TEXT,
   source_created_at TEXT,
   updated_at TEXT NOT NULL,
   legacy_document_json TEXT NOT NULL DEFAULT '{}',
-  UNIQUE(uid, asset),
-  CHECK (reserved_units <= balance_units)
 );
 CREATE INDEX IF NOT EXISTS idx_wallets_uid ON wallets(uid);
 
@@ -71,8 +69,9 @@ CREATE TABLE IF NOT EXISTS deposit_tx_index (
   network TEXT NOT NULL,
   txid TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  UNIQUE(network, txid)
+  source_document_json TEXT NOT NULL DEFAULT '{}'
 );
+CREATE INDEX IF NOT EXISTS idx_deposit_tx_network_txid ON deposit_tx_index(network, txid);
 
 CREATE TABLE IF NOT EXISTS wallet_transfers (
   id TEXT PRIMARY KEY,
