@@ -11,7 +11,7 @@ This branch starts a staged migration from Firestore financial records to Cloudf
 
 ## Data model
 
-The schema covers wallets and reservations, wallet ledger, deposit/withdrawal requests, deposit transaction uniqueness, transfers, conversions, customer orders, fills, timed trades, trade ledger, idempotency, and financial audit.
+The schema covers wallets and reservations, wallet ledger, deposit/withdrawal requests, deposit transaction lookup and duplicate detection, transfers, conversions, customer orders, fills, timed trades, trade ledger, idempotency, and financial audit.
 
 Amounts intended for exact arithmetic are stored as integer minor units in wallets and wallet ledger. Human-readable amounts and original Firestore documents are retained as text/JSON on migration-facing records so source precision and legacy fields can be audited without silently rounding them.
 
@@ -19,7 +19,7 @@ Amounts intended for exact arithmetic are stored as integer minor units in walle
 
 1. Build a paginated, read-only Firestore export for all financial collections, preserving document IDs, update times, and complete source documents.
 2. Normalize amounts with the existing asset-decimal rules. Reject ambiguous/legacy wallet shapes and values outside SQLite's signed 64-bit integer range.
-3. Import in bounded, idempotent batches. Never overwrite a conflicting D1 record silently.
+3. Import in bounded, idempotent batches. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
 4. Reconcile per-wallet balance and reserved amounts against the canonical Firestore wallet documents and ledger history; reconcile requests, transfers, conversions, orders, fills, and timed trades by ID and status.
 5. Implement D1 transactional route handlers using `env.BIBYT_DB.batch([...])`. D1 batch executes statements in one transaction; do not issue manual BEGIN/COMMIT statements from a Worker.
 6. Run parity tests and a controlled read-only shadow phase before enabling D1 writes or reads for customers.
