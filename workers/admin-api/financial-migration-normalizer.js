@@ -184,7 +184,11 @@ function sourceData(document) {
     : (document?.data && typeof document.data === "object" ? document.data : {});
 }
 
-const FINANCIAL_TABLE_BY_COLLECTION = {\n  wallets: "wallets", walletLedger: "wallet_ledger", walletRequests: "wallet_requests",\n  depositTxIndex: "deposit_tx_index", walletTransfers: "wallet_transfers",\n  walletConversions: "wallet_conversions", orders: "orders", tradeFills: "trade_fills",\n  activeTrades: "quick_trades", tradeLedger: "trade_ledger"\n};\n\nexport function normalizeFinancialDocument(collection, document) {
+const FINANCIAL_TABLE_BY_COLLECTION = {
+  wallets: "wallets", walletLedger: "wallet_ledger", walletRequests: "wallet_requests",\n  depositTxIndex: "deposit_tx_index", walletTransfers: "wallet_transfers",\n  walletConversions: "wallet_conversions", orders: "orders", tradeFills: "trade_fills",\n  activeTrades: "quick_trades", tradeLedger: "trade_ledger"
+};
+
+export function normalizeFinancialDocument(collection, document) {
   if (collection === "wallets") {
     const wallet = normalizeWalletDocument(document);
     return { table: "wallets", id: wallet.id, row: wallet, errors: wallet.errors, valid: wallet.valid };
@@ -330,5 +334,9 @@ const FINANCIAL_TABLE_BY_COLLECTION = {\n  wallets: "wallets", walletLedger: "wa
     default:
       errors.push("unsupported_collection");
   }
-  if (collection === "depositTxIndex") {\n    row.source_document_json = legacy;\n    delete row.legacy_document_json;\n  }\n  return { table: FINANCIAL_TABLE_BY_COLLECTION[collection] || null, id, row, errors, valid: errors.length === 0 };
+  if (collection === "depositTxIndex") {
+    row.source_document_json = legacy;
+    delete row.legacy_document_json;
+  }
+  return { table: FINANCIAL_TABLE_BY_COLLECTION[collection] || null, id, row, errors, valid: errors.length === 0 };
 }
