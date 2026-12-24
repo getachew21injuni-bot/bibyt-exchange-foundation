@@ -28,6 +28,8 @@ The branch also includes `POST /admin/financial-migration/import`. It accepts 1â
 
 This is a staging import only. It does not populate canonical `wallets`, `wallet_ledger`, orders, or other live financial tables, and it does not switch any customer reads or writes to D1. The export/import transport and staging table still require integration tests and a controlled local D1 validation before production use.
 
+A read-only `GET /admin/financial-migration/status` endpoint reports staged snapshot/document counts by collection, same-timestamp source conflicts, and row counts in the canonical D1 financial tables. It is diagnostic only and does not perform reconciliation or mutate records.
+
 ## Data model
 
 The schema covers wallets and reservations, wallet ledger, deposit/withdrawal requests, deposit transaction lookup and duplicate detection, transfers, conversions, customer orders, fills, timed trades, trade ledger, idempotency, and financial audit.
