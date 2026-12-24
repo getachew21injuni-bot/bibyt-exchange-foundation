@@ -243,6 +243,7 @@ export function normalizeFinancialDocument(collection, document) {
       if (reservedDelta === undefined) {
         if (released) reservedDelta = "-" + released.replace(/^-/, "");
         else if (["quick_trade_reservation", "trade_order_reservation", "order_reservation"].includes(entryType)) reservedDelta = data.amount;
+        else if (["trade_order_cancel_release", "order_cancel_release"].includes(entryType)) reservedDelta = "-" + String(data.amount ?? "0").replace(/^-/, "");
         else if (entryType === "trade_fill_settlement") reservedDelta = "0";
         else reservedDelta = "0";
       }
