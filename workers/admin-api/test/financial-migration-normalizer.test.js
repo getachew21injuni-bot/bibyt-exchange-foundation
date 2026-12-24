@@ -169,6 +169,7 @@ test("wallet ledger normalization preserves signed deltas and permits legacy mis
   assert.equal(result.valid, true);
   assert.equal(result.table, "wallet_ledger");
   assert.equal(result.row.delta_units, "-2500000");
+  assert.equal(result.row.amount_units, "2500000");
   assert.equal(result.row.reserved_delta_units, "-10000000");
   assert.equal(result.row.wallet_id, null);
 });
