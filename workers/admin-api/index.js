@@ -2221,6 +2221,41 @@ async function stageFirestoreFinancialBatch(env, collection, documents) {
 }
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/financial-migration/status" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    if (!env.BIBYT_DB) {
+      const error = new Error("BIBYT D1 database binding is unavailable.");
+      error.status = 503;
+      throw error;
+    }
+    const [staging, conflicts] = await Promise.all([
+      env.BIBYT_DB.prepare(
+        "SELECT collection_name, COUNT(*) AS snapshots, COUNT(DISTINCT source_document_id) AS documents FROM financial_migration_source GROUP BY collection_name ORDER BY collection_name"
+      ).all(),
+      env.BIBYT_DB.prepare(
+        "SELECT collection_name, source_document_id, source_update_time, COUNT(*) AS versions FROM financial_migration_source GROUP BY collection_name, source_document_id, source_update_time HAVING COUNT(*) > 1 ORDER BY collection_name, source_document_id LIMIT 200"
+      ).all()
+    ]);
+    const canonicalTables = ["wallets","wallet_ledger","wallet_requests","deposit_tx_index","wallet_transfers","wallet_conversions","orders","trade_fills","quick_trades","trade_ledger"];
+    const canonical = {};
+    for (const table of canonicalTables) {
+      const row = await env.BIBYT_DB.prepare("SELECT COUNT(*) AS count FROM " + table).first();
+      canonical[table] = Number(row?.count || 0);
+    }
+    return {
+      success: true,
+      mode: "staging_only",
+      snapshotsByCollection: staging.results || [],
+      sameTimestampConflicts: conflicts.results || [],
+      canonicalFinancialRows: canonical,
+      note: "Staged snapshots are not yet canonical wallet or transaction records."
+    };
+  }
   if (path === "/admin/financial-migration/export" && request.method === "GET") {
     const adminRecord = await getDocument(env, "admins", admin.uid);
     if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
