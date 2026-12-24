@@ -298,3 +298,33 @@ test("non-financial admin audit events are intentionally skipped, not misclassif
   assert.equal(result.table, null);
   assert.equal(result.skipReason, "non_financial_audit_record");
 });
+
+test("canonical wallet reconciliation reports duplicate wallets and latest ledger mismatches", () => {
+  const report = analyzeCanonicalWalletLedger([
+    { id: "w1", uid: "u1", asset: "USDT", balance_units: "100000000", reserved_units: "5000000" },
+    { id: "w2", uid: "u1", asset: "USDT", balance_units: "100000000", reserved_units: "5000000" },
+    { id: "w3", uid: "u2", asset: "BTC", balance_units: "50000000", reserved_units: "0" }
+  ], [
+    { id: "l1", uid: "u1", wallet_id: "w1", asset: "USDT", balance_after_units: "99000000", reserved_after_units: "5000000", created_at: "2026-12-01T00:00:00Z" },
+    { id: "l2", uid: "u1", wallet_id: "w2", asset: "USDT", balance_after_units: "100000000", reserved_after_units: "4000000", created_at: "2026-12-01T00:01:00Z" },
+    { id: "l3", uid: "u2", wallet_id: "w3", asset: "BTC", balance_after_units: "50000000", reserved_after_units: "0", created_at: "2026-12-01T00:00:00Z" }
+  ]);
+  assert.equal(report.wallets, 3);
+  assert.equal(report.ledgerEntries, 3);
+  assert.equal(report.duplicateWalletGroups, 1);
+  assert.equal(report.latestLedgerMismatches, 2);
+  assert.equal(report.mismatches[0].walletId, "w1");
+  assert.ok(report.mismatches[0].differences.balance);
+  assert.ok(report.mismatches[1].differences.reserved);
+});
+
+test("canonical wallet reconciliation flags ambiguous uid/asset ledger links", () => {
+  const report = analyzeCanonicalWalletLedger([
+    { id: "w1", uid: "u1", asset: "USDT", balance_units: "100", reserved_units: "0" },
+    { id: "w2", uid: "u1", asset: "USDT", balance_units: "100", reserved_units: "0" }
+  ], [
+    { id: "l1", uid: "u1", asset: "USDT", wallet_id: null, balance_after_units: "100", reserved_after_units: "0", created_at: "2026-12-01T00:00:00Z" }
+  ]);
+  assert.equal(report.ambiguousLedgerLinks.length, 2);
+  assert.equal(report.latestLedgerMismatches, 0);
+});
