@@ -2174,7 +2174,8 @@ async function importFinancialCollectionBatch(env, collection, afterDocumentId, 
   const now = new Date().toISOString();
   const rawColumn = collection === "depositTxIndex" ? "source_document_json" : "legacy_document_json";
   let totalSourceBytes = 0;
-  let alreadyPresent = 0;\n  let skippedNonFinancialAudit = 0;
+  let alreadyPresent = 0;
+  let skippedNonFinancialAudit = 0;
 
   async function addIssue(record, code, details) {
     const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, code].join("|"));
