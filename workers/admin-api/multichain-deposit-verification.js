@@ -179,7 +179,9 @@ async function verifyTron({asset, network, txid, expectedAddress, expectedAmount
   const destinationTopic = destinationHex.slice(2).toLowerCase().padStart(64, "0");
   let received = 0n;
   for (const log of (txInfo.log || [])) {
-    if (String(log.address || "").replace(/^0x/i, "").toLowerCase() !== contractHex.slice(2).toLowerCase()) continue;
+    const logContract = String(log.address || "").replace(/^0x/i, "").toLowerCase();
+    const normalizedLogContract = logContract.startsWith("41") && logContract.length === 42 ? logContract.slice(2) : logContract;
+    if (normalizedLogContract !== contractHex.slice(2).toLowerCase()) continue;
     const topics = log.topics || [];
     if (String(topics[0] || "").replace(/^0x/i, "").toLowerCase() !== TRANSFER_TOPIC.slice(2)) continue;
     if (String(topics[2] || "").replace(/^0x/i, "").toLowerCase() !== destinationTopic) continue;
