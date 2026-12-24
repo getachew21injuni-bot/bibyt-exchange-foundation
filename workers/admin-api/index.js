@@ -10,7 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
-import { analyzeWalletDocuments, selectLatestSourceDocuments, normalizeFinancialDocument, buildCanonicalInsertStatement } from "./financial-migration-normalizer.js";
+import { analyzeWalletDocuments, selectLatestSourceDocuments, normalizeFinancialDocument, buildCanonicalInsertStatement, analyzeCanonicalWalletLedger } from "./financial-migration-normalizer.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -2345,6 +2345,37 @@ async function stageFirestoreFinancialBatch(env, collection, documents) {
 }
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/financial-migration/reconcile-wallet-ledger" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    if (!env.BIBYT_DB) {
+      const error = new Error("BIBYT D1 database binding is unavailable.");
+      error.status = 503;
+      throw error;
+    }
+    const [walletResult, ledgerResult] = await Promise.all([
+      env.BIBYT_DB.prepare("SELECT id, uid, asset, balance_units, reserved_units FROM wallets ORDER BY uid, asset, id LIMIT 5001").all(),
+      env.BIBYT_DB.prepare("SELECT id, uid, wallet_id, asset, balance_after_units, reserved_after_units, created_at FROM wallet_ledger ORDER BY created_at DESC, id DESC LIMIT 20001").all()
+    ]);
+    const wallets = walletResult.results || [];
+    const ledger = ledgerResult.results || [];
+    if (wallets.length > 5000 || ledger.length > 20000) {
+      const error = new Error("Canonical wallet reconciliation exceeds the bounded precheck limit (5,000 wallets / 20,000 ledger rows). Partitioned reconciliation is required; no partial result was returned.");
+      error.status = 413;
+      throw error;
+    }
+    const report = analyzeCanonicalWalletLedger(wallets, ledger);
+    return {
+      success: true,
+      mode: "read_only_latest_ledger_reconciliation",
+      ...report,
+      note: "This compares each wallet with its latest available balance/reserved ledger snapshot. It does not assume the full ledger contains an opening balance, and it does not modify any record."
+    };
+  }
   if (path === "/admin/financial-migration/analyze-wallets" && request.method === "GET") {
     const adminRecord = await getDocument(env, "admins", admin.uid);
     if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
