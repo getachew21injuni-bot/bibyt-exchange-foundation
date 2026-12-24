@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
+import { canonicalDepositNetwork, supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 
 const TX = "0x" + "a".repeat(64);
 const ADDRESS = "0x" + "1".repeat(40);
@@ -299,4 +299,21 @@ test("rejects a failed Tron transaction before inspecting transfer logs", async 
     asset:"USDT",network:"TRC20",txid,expectedAddress:"41"+"1".repeat(40),
     expectedAmount:"1",env,fetchImpl
   }), /did not succeed/);
+});
+
+
+test("canonical deposit network keys collapse alternate labels for the same chain", () => {
+  assert.equal(canonicalDepositNetwork("Ethereum (ERC20)"), "ETHEREUM");
+  assert.equal(canonicalDepositNetwork("ETH"), "ETHEREUM");
+  assert.equal(canonicalDepositNetwork("ERC20"), "ETHEREUM");
+  assert.equal(canonicalDepositNetwork("BNB Smart Chain (BEP20)"), "BNB_SMART_CHAIN");
+  assert.equal(canonicalDepositNetwork("BSC"), "BNB_SMART_CHAIN");
+  assert.equal(canonicalDepositNetwork("Polygon PoS"), "POLYGON");
+  assert.equal(canonicalDepositNetwork("Polygon"), "POLYGON");
+  assert.equal(canonicalDepositNetwork("Tron (TRC20)"), "TRON");
+  assert.equal(canonicalDepositNetwork("TRC20"), "TRON");
+  assert.equal(canonicalDepositNetwork("Solana"), "SOLANA");
+  assert.equal(canonicalDepositNetwork("SOL"), "SOLANA");
+  assert.equal(canonicalDepositNetwork("Bitcoin Mainnet"), "BITCOIN");
+  assert.equal(canonicalDepositNetwork("BTC"), "BITCOIN");
 });
