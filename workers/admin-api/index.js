@@ -10,7 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { persistMarketSnapshot } from "./market-data-store.js";
-import { syncAccountDirectory } from "./account-directory.js";
+import { syncAccountDirectory, getCachedAdminDirectoryRecord } from "./account-directory.js";
 import { fetchMarketTickers } from "./market-ticker-provider.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
 import { canonicalDepositNetwork, supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
@@ -1960,7 +1960,22 @@ async function requireAdmin(request, env) {
   const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) { const e = new Error("Firebase authentication required"); e.status = 401; throw e; }
   const claims = await verifyFirebaseToken(match[1]);
-  const admin = await getDocument(env, "admins", claims.sub);
+  let admin = null;
+  // D1 is a short-lived read cache only. Firestore remains authoritative and
+  // refreshes this record at least once every 60 seconds.
+  if (env.BIBYT_DB) {
+    try { admin = await getCachedAdminDirectoryRecord(env, claims.sub, 60_000); }
+    catch (error) { console.warn("BIBYT admin D1 cache unavailable; checking Firestore:", error); }
+  }
+  if (!admin) {
+    admin = await getDocument(env, "admins", claims.sub);
+    // Persist both enabled and disabled outcomes so repeated checks do not
+    // repeatedly read Firestore. This write never grants access by itself.
+    if (env.BIBYT_DB) {
+      try { await syncAccountDirectory(env, claims, admin); }
+      catch (error) { console.warn("BIBYT admin cache refresh failed:", error); }
+    }
+  }
   if (!admin || admin.enabled !== true) {
     const e = new Error("Administrator access denied: no enabled admins record matches this UID");
     e.status = 403; throw e;
