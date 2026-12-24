@@ -9,7 +9,6 @@ function createDbMock() {
     calls,
     get cachedRow() { return thisDb.cachedRow; },
     set cachedRow(value) { thisDb.cachedRow = value; },
-    cachedRow: null,
     prepare(sql) {
       return {
         bind(...values) {
