@@ -392,7 +392,8 @@ const CANONICAL_COLUMNS = {
   orders: ["id","uid","market","side","order_type","status","base_asset","quote_asset","price_text","quantity_text","filled_quantity_text","remaining_quantity_text","reserved_asset","reserved_amount_text","created_at","updated_at","source_update_time","legacy_document_json"],
   trade_fills: ["id","maker_order_id","taker_order_id","buyer_uid","seller_uid","market","price_text","quantity_text","quote_amount_text","status","execution_mode","created_at","legacy_document_json"],
   quick_trades: ["id","uid","asset","side","status","amount_text","entry_price_text","exit_price_text","pnl_text","expires_at","created_at","completed_at","source_update_time","legacy_document_json"],
-  trade_ledger: ["id","uid","trade_id","order_id","fill_id","entry_type","asset","amount_text","created_at","legacy_document_json"],\n  financial_audit: ["id","actor_uid","target_uid","action","entity_type","entity_id","created_at","metadata_json","legacy_document_json"]
+  trade_ledger: ["id","uid","trade_id","order_id","fill_id","entry_type","asset","amount_text","created_at","legacy_document_json"],
+  financial_audit: ["id","actor_uid","target_uid","action","entity_type","entity_id","created_at","metadata_json","legacy_document_json"]
 };
 
 export function buildCanonicalInsertStatement(normalized) {
