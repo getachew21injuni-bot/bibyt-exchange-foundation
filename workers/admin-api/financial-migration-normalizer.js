@@ -233,7 +233,7 @@ export function normalizeFinancialDocument(collection, document) {
       row.decimals = decimals;
       const entryType = textValue(data.type).toLowerCase();
       const hasBalanceDelta = data.signedAmount !== undefined || data.balanceDelta !== undefined;
-      const knownZeroDelta = ["quick_trade_reservation", "trade_order_reservation", "order_reservation"].includes(entryType);
+      const knownZeroDelta = ["quick_trade_reservation", "trade_order_reservation", "order_reservation", "trade_order_cancel_release"].includes(entryType);
       if (!hasBalanceDelta && !knownZeroDelta) errors.push("missing_balance_delta");
       row.delta_units = signedUnitsOrZero(data.signedAmount ?? data.balanceDelta ?? "0", decimals, errors, "delta");
       row.amount_units = data.amount === undefined ? null : signedUnitsOrZero(data.amount, decimals, errors, "amount");
