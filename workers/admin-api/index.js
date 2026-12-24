@@ -289,7 +289,7 @@ function normalizedNetwork(value) {
   return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 function requireTronUsdtConfiguration(env) {
-  const tokenContract = String(env.USDT_TRC20_CONTRACT || "").trim();
+  const tokenContract = String(env.TRON_USDT_TRC20_CONTRACT || env.USDT_TRC20_CONTRACT || "").trim();
   if (!tokenContract) {
     const error = new Error("USDT TRC20 verification is not configured for this network.");
     error.status = 503;
@@ -310,7 +310,7 @@ function isUsdtTronNetwork(asset, network) {
 }
 function isDepositVerificationSupported(asset, network, env) {
   if (String(asset || "").toUpperCase() === "BTC" && isBitcoinNetwork(network)) return true;
-  if (isUsdtTronNetwork(asset, network) && Boolean(String(env.USDT_TRC20_CONTRACT || "").trim())) return true;
+  if (isUsdtTronNetwork(asset, network) && Boolean(String(env.TRON_USDT_TRC20_CONTRACT || env.USDT_TRC20_CONTRACT || "").trim())) return true;
   return supportsMultiChainDeposit(asset, network, env);
 }
 async function verifyStoredDeposit(env, request) {
