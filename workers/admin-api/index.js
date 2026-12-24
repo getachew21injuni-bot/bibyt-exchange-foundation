@@ -2286,7 +2286,7 @@ async function handleAdmin(request, env, url, admin) {
   if (path === "/admin/financial-migration/import" && request.method === "POST") {
     const adminRecord = await getDocument(env, "admins", admin.uid);
     if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.import")) {
-      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      const error = new Error("This administrator needs the financial.migration.import permission or super_admin access.");
       error.status = 403;
       throw error;
     }
