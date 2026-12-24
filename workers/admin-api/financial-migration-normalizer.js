@@ -360,7 +360,7 @@ export function normalizeFinancialDocument(collection, document) {
     }
     case "adminAuditLogs": {
       const action = textValue(data.action);
-      if (!/^(wallet|trade)\\./.test(action)) {
+      if (!/^(wallet|trade)\./.test(action)) {
         return { table: null, id, row: null, errors: [], valid: true, skipped: true, skipReason: "non_financial_audit_record" };
       }
       setOptional("actor_uid", data.actorUid);
