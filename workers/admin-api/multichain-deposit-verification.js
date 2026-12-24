@@ -60,36 +60,38 @@ function evmNetwork(network) {
   const n = String(network || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (n.includes("ETHEREUM") || n === "ETH" || n.includes("ERC20")) return "ETH";
   if (n.includes("BNB") || n.includes("BSC") || n.includes("BEP20")) return "BNB";
+  if (n.includes("POLYGON") || n === "MATIC" || n.includes("POLYGONPOS")) return "POLYGON";
   return null;
 }
 
 async function verifyEvm({asset, network, txid, expectedAddress, expectedAmount, env, fetchImpl}) {
   const chain = evmNetwork(network);
-  const nativeAsset = chain === "ETH" ? "ETH" : "BNB";
+  const nativeAsset = chain === "ETH" ? "ETH" : chain === "BNB" ? "BNB" : "MATIC";
   const isNative = asset === nativeAsset;
-  const contractKey = chain + "_" + asset + (chain === "ETH" ? "_ERC20_CONTRACT" : "_BEP20_CONTRACT");
+  const contractKey = chain + "_" + asset + (chain === "BNB" ? "_BEP20_CONTRACT" : "_ERC20_CONTRACT");
   const contract = String(env[contractKey] || "").trim().toLowerCase();
   if (!isNative && !/^0x[a-f0-9]{40}$/.test(contract)) {
     fail("Automatic verification is not configured for " + asset + " on " + network + ". The token contract must be configured by BIBYT.", 503);
   }
   if (!/^0x[a-f0-9]{64}$/i.test(txid)) fail("Enter a valid " + chain + " transaction hash.");
   if (!/^0x[a-f0-9]{40}$/i.test(expectedAddress)) fail("The receiving address is invalid for " + chain + ".");
-  const rpcUrl = String(env[chain + "_RPC_URL"] || (chain === "ETH" ? "https://ethereum-rpc.publicnode.com" : "https://bsc-dataseed.binance.org")).trim();
-  const expectedChainId = chain === "ETH" ? 1 : 56;
+  const defaultRpc = chain === "ETH" ? "https://ethereum-rpc.publicnode.com" : chain === "BNB" ? "https://bsc-dataseed.binance.org" : "https://polygon-bor-rpc.publicnode.com";
+  const rpcUrl = String(env[chain + "_RPC_URL"] || defaultRpc).trim();
+  const expectedChainId = chain === "ETH" ? 1 : chain === "BNB" ? 56 : 137;
   const [chainIdHex, receipt, transaction, latestHex] = await Promise.all([
     rpc(rpcUrl, "eth_chainId", [], fetchImpl),
     rpc(rpcUrl, "eth_getTransactionReceipt", [txid], fetchImpl),
     rpc(rpcUrl, "eth_getTransactionByHash", [txid], fetchImpl),
     rpc(rpcUrl, "eth_blockNumber", [], fetchImpl)
   ]);
-  if (Number(BigInt(chainIdHex)) !== expectedChainId) fail("The configured RPC endpoint is not connected to " + (chain === "ETH" ? "Ethereum mainnet" : "BNB Smart Chain mainnet") + ".", 503);
+  if (Number(BigInt(chainIdHex)) !== expectedChainId) fail("The configured RPC endpoint is not connected to " + (chain === "ETH" ? "Ethereum mainnet" : chain === "BNB" ? "BNB Smart Chain mainnet" : "Polygon PoS mainnet") + ".", 503);
   if (!receipt || !transaction) fail("Transaction was not found on the selected network.");
   if (String(receipt.transactionHash || "").toLowerCase() !== txid.toLowerCase()) fail("The RPC returned a different transaction hash.");
   if (String(receipt.status || "").toLowerCase() !== "0x1") fail("The blockchain transaction did not succeed.");
   const block = Number(BigInt(receipt.blockNumber));
   const latest = Number(BigInt(latestHex));
   if (!Number.isSafeInteger(block) || !Number.isSafeInteger(latest) || latest < block) fail("The transaction confirmation status is unavailable.", 502);
-  const min = confirmationsSetting(env, chain + "_MIN_CONFIRMATIONS", chain === "ETH" ? 12 : 15);
+  const min = confirmationsSetting(env, chain + "_MIN_CONFIRMATIONS", chain === "ETH" ? 12 : chain === "BNB" ? 15 : 128);
   const count = latest - block + 1;
   const required = decimalUnits(expectedAmount, isNative ? 18 : Number(env[chain + "_" + asset + "_DECIMALS"] || 18));
   if (required <= 0n) fail("Deposit amount must be greater than zero.");
@@ -109,7 +111,7 @@ async function verifyEvm({asset, network, txid, expectedAddress, expectedAmount,
     }
   }
   if (received !== required) fail("The verified on-chain amount sent to BIBYT does not match the submitted amount.");
-  return result({network: chain === "ETH" ? "ETHEREUM" : "BNB_SMART_CHAIN", asset, txid:txid.toLowerCase(), address:expectedAddress, amount:expectedAmount, blockNumber:block, confirmations:count, requiredConfirmations:min});
+  return result({network: chain === "ETH" ? "ETHEREUM" : chain === "BNB" ? "BNB_SMART_CHAIN" : "POLYGON", asset, txid:txid.toLowerCase(), address:expectedAddress, amount:expectedAmount, blockNumber:block, confirmations:count, requiredConfirmations:min});
 }
 
 function base58Decode(value) {
@@ -253,9 +255,9 @@ export function supportsMultiChainDeposit(asset, network, env = {}) {
   const n = String(network || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const chain = evmNetwork(network);
   if (chain) {
-    const native = chain === "ETH" ? "ETH" : "BNB";
+    const native = chain === "ETH" ? "ETH" : chain === "BNB" ? "BNB" : "MATIC";
     if (symbol === native) return true;
-    const key = chain + "_" + symbol + (chain === "ETH" ? "_ERC20_CONTRACT" : "_BEP20_CONTRACT");
+    const key = chain + "_" + symbol + (chain === "BNB" ? "_BEP20_CONTRACT" : "_ERC20_CONTRACT");
     return /^0x[a-fA-F0-9]{40}$/.test(String(env[key] || "").trim());
   }
   if (n.includes("SOLANA") || n === "SOL") {

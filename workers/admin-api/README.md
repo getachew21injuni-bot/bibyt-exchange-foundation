@@ -19,6 +19,7 @@ Never commit this JSON, paste it into GitHub, or expose its private key in brows
 The Worker includes read-only verification adapters for:
 - Ethereum mainnet native ETH and configured ERC20 tokens.
 - BNB Smart Chain native BNB and configured BEP20 tokens.
+- Polygon PoS native MATIC and configured ERC20 tokens.
 - Solana native SOL and configured SPL tokens.
 - XRP Ledger native XRP payments.
 - Litecoin (LTC).
@@ -28,8 +29,9 @@ New chain adapters are fail-closed: an asset/network pair is not advertised as a
 
 - `ETH_RPC_URL`, optional; default public Ethereum RPC.
 - `BNB_RPC_URL`, optional; default public BNB Smart Chain RPC.
-- `ETH_USDT_ERC20_CONTRACT` and `BNB_USDT_BEP20_CONTRACT` for USDT on those networks.
-- `ETH_USDT_DECIMALS` / `BNB_USDT_DECIMALS`, optional; default 18. Set the correct token decimals (USDT is commonly 6).
+- `ETH_USDT_ERC20_CONTRACT`, `BNB_USDT_BEP20_CONTRACT`, and `POLYGON_USDT_ERC20_CONTRACT` for USDT on those networks.
+- `ETH_USDT_DECIMALS` / `BNB_USDT_DECIMALS` / `POLYGON_USDT_DECIMALS`, optional; default 18. Set the correct token decimals for the configured token (USDT is commonly 6).
+- `POLYGON_RPC_URL`, optional; defaults to a public Polygon PoS RPC. Polygon chain ID is verified as 137; the default confirmation threshold is 128 and can be changed with `POLYGON_MIN_CONFIRMATIONS`.
 - `SOLANA_RPC_URL`, optional; default Solana mainnet RPC.
 - `SOLANA_USDT_MINT` (and `SOLANA_USDT_MINT_DECIMALS`, optional; default 6) for USDT SPL deposits.
 - `XRP_RPC_URL`, `LTC_API_URL`, and `DOGE_API_URL`, optional provider overrides.
@@ -108,7 +110,7 @@ The Worker synchronizes the Firebase `admin: true` custom claim only after it ha
 
 ## Deposit processing and safety
 
-Customer deposit submissions are bound to the Firebase UID from the verified ID token. The server resolves the enabled shared address and uses the matching read-only adapter to verify the network, transaction signature/hash, success status, receiving address, exact amount and required confirmations/finality. Supported adapters include USDT TRC20, BTC, configured Ethereum and BNB native/token assets, native SOL and configured SPL tokens, native XRP, LTC and DOGE. Unsupported asset/network pairs fail closed. Duplicate transaction submissions are blocked, and a request remains pending until an administrator approves it.
+Customer deposit submissions are bound to the Firebase UID from the verified ID token. The server resolves the enabled shared address and uses the matching read-only adapter to verify the network, transaction signature/hash, success status, receiving address, exact amount and required confirmations/finality. Supported adapters include USDT TRC20, BTC, configured Ethereum, BNB and Polygon native/token assets, native SOL and configured SPL tokens, native XRP, LTC and DOGE. Unsupported asset/network pairs fail closed. Duplicate transaction submissions are blocked, and a request remains pending until an administrator approves it.
 
 Approval re-verifies the transaction and uses one Firestore atomic commit with update-time preconditions to update the request, credit the user's canonical `wallets/{uid}_USDT` balance, create the `walletLedger/{requestId}` record, and write the audit/activity/notification records. Repeated approval calls cannot credit the same request twice.
 
