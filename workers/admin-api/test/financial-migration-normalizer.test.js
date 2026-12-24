@@ -6,6 +6,7 @@ import {
   isSqliteInt64,
   isJavaScriptSafeInteger,
   selectLatestSourceDocuments,
+  normalizeFinancialDocument,
   normalizeWalletDocument,
   analyzeWalletDocuments
 } from "../financial-migration-normalizer.js";
