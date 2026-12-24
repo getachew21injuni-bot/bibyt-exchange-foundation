@@ -106,3 +106,51 @@ test("latest snapshot selection keeps one version and rejects same-time conflict
   assert.equal(result.selected[0].source_hash, "new");
   assert.deepEqual(result.conflicts, [{ id: "w2", updateTime: "2026-02-01T00:00:00Z", hashes: 2 }]);
 });
+
+test("financial collection normalization maps wallet requests and deposit index records", () => {
+  const request = normalizeFinancialDocument("walletRequests", {
+    id: "dep_1",
+    data: { uid: "u1", type: "deposit", asset: "USDT", amount: "25.50", status: "pending", network: "TRC20", txid: "tx123", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(request.valid, true);
+  assert.equal(request.table, "wallet_requests");
+  assert.equal(request.row.request_type, "deposit");
+  assert.equal(request.row.amount_text, "25.50");
+  const index = normalizeFinancialDocument("depositTxIndex", {
+    id: "hash1",
+    data: { uid: "u1", requestId: "dep_1", network: "TRC20", txid: "tx123", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(index.valid, true);
+  assert.equal(index.table, "deposit_tx_index");
+  assert.ok(index.row.source_document_json);
+  assert.equal(Object.hasOwn(index.row, "legacy_document_json"), false);
+});
+
+test("financial collection normalization maps customer orders, fills, timed trades and trade ledger", () => {
+  const order = normalizeFinancialDocument("orders", {
+    id: "ord_1",
+    data: { uid: "u1", market: "BTC/USDT", side: "buy", status: "open", baseAsset: "BTC", quoteAsset: "USDT", limitPrice: "65000.25", originalQuantity: "0.001", filledQuantity: "0", remainingQuantity: "0.001", reservedAsset: "USDT", reservedAmount: "65.00025", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(order.valid, true);
+  assert.equal(order.table, "orders");
+  assert.equal(order.row.order_type, "limit");
+  const fill = normalizeFinancialDocument("tradeFills", {
+    id: "fill_1",
+    data: { makerOrderId: "m1", takerOrderId: "t1", buyerUid: "buyer", sellerUid: "seller", market: "BTC/USDT", price: "65000", quantity: "0.001", quoteAmount: "65", status: "settled", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(fill.valid, true);
+  assert.equal(fill.table, "trade_fills");
+  const trade = normalizeFinancialDocument("activeTrades", {
+    id: "qt_1",
+    data: { uid: "u1", asset: "BTC", side: "buy", status: "active", amount: 10, entryPrice: 65000, expiresAt: "2026-12-01T00:01:00Z", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(trade.valid, true);
+  assert.equal(trade.table, "quick_trades");
+  const ledger = normalizeFinancialDocument("tradeLedger", {
+    id: "fill_1",
+    data: { type: "customer_trade_settlement", fillId: "fill_1", buyerUid: "buyer", sellerUid: "seller", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(ledger.valid, true);
+  assert.equal(ledger.table, "trade_ledger");
+  assert.equal(ledger.row.uid, null);
+});
