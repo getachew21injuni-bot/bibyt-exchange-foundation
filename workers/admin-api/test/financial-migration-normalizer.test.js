@@ -155,3 +155,38 @@ test("financial collection normalization maps customer orders, fills, timed trad
   assert.equal(ledger.table, "trade_ledger");
   assert.equal(ledger.row.uid, null);
 });
+
+test("wallet ledger normalization preserves signed deltas and permits legacy missing wallet IDs", () => {
+  const result = normalizeFinancialDocument("walletLedger", {
+    id: "quick_1",
+    data: {
+      uid: "u1", type: "quick_trade_loss", asset: "USDT",
+      amount: 2.5, signedAmount: -2.5, balanceAfter: 97.5,
+      reservedReleased: 10, reservedAfter: 0, status: "completed",
+      createdAt: "2026-12-01T00:00:00Z"
+    }
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.table, "wallet_ledger");
+  assert.equal(result.row.delta_units, "-2500000");
+  assert.equal(result.row.reserved_delta_units, "-10000000");
+  assert.equal(result.row.wallet_id, null);
+});
+
+test("transfer and conversion normalization preserves exact amount text and canonical references", () => {
+  const transfer = normalizeFinancialDocument("walletTransfers", {
+    id: "tr_1",
+    data: { senderUid: "u1", recipientUid: "u2", asset: "SOL", amount: "0.125000001", status: "completed", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(transfer.valid, true);
+  assert.equal(transfer.table, "wallet_transfers");
+  assert.equal(transfer.row.amount_text, "0.125000001");
+  const conversion = normalizeFinancialDocument("walletConversions", {
+    id: "cv_1",
+    data: { uid: "u1", fromAsset: "BTC", toAsset: "USDT", fromAmount: "0.001", toAmount: "65.00", rate: "65000", status: "completed", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(conversion.valid, true);
+  assert.equal(conversion.table, "wallet_conversions");
+  assert.equal(conversion.row.from_amount_text, "0.001");
+  assert.equal(conversion.row.rate_text, "65000");
+});
