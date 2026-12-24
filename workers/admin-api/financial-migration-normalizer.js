@@ -357,3 +357,32 @@ export function normalizeFinancialDocument(collection, document) {
   }
   return { table: FINANCIAL_TABLE_BY_COLLECTION[collection] || null, id, row, errors, valid: errors.length === 0 };
 }
+
+const CANONICAL_COLUMNS = {
+  wallets: ["id","uid","asset","decimals","balance_units","reserved_units","source_update_time","source_created_at","updated_at","legacy_document_json"],
+  wallet_ledger: ["id","uid","wallet_id","asset","decimals","entry_type","delta_units","amount_units","balance_after_units","reserved_delta_units","reserved_after_units","related_id","status","created_at","source_update_time","legacy_document_json"],
+  wallet_requests: ["id","uid","request_type","asset","amount_text","status","network","txid","payout_txid","created_at","updated_at","source_update_time","legacy_document_json"],
+  deposit_tx_index: ["id","request_id","uid","network","txid","created_at","source_document_json"],
+  wallet_transfers: ["id","sender_uid","recipient_uid","asset","amount_text","status","created_at","legacy_document_json"],
+  wallet_conversions: ["id","uid","from_asset","to_asset","from_amount_text","to_amount_text","rate_text","status","created_at","legacy_document_json"],
+  orders: ["id","uid","market","side","order_type","status","base_asset","quote_asset","price_text","quantity_text","filled_quantity_text","remaining_quantity_text","reserved_asset","reserved_amount_text","created_at","updated_at","source_update_time","legacy_document_json"],
+  trade_fills: ["id","maker_order_id","taker_order_id","buyer_uid","seller_uid","market","price_text","quantity_text","quote_amount_text","status","execution_mode","created_at","legacy_document_json"],
+  quick_trades: ["id","uid","asset","side","status","amount_text","entry_price_text","exit_price_text","pnl_text","expires_at","created_at","completed_at","source_update_time","legacy_document_json"],
+  trade_ledger: ["id","uid","trade_id","order_id","fill_id","entry_type","asset","amount_text","created_at","legacy_document_json"]
+};
+
+export function buildCanonicalInsertStatement(normalized) {
+  if (!normalized || normalized.valid !== true || !normalized.table || !normalized.row || typeof normalized.row !== "object") {
+    throw new TypeError("Only valid normalized financial records can be inserted into canonical tables.");
+  }
+  const allowed = CANONICAL_COLUMNS[normalized.table];
+  if (!allowed) throw new TypeError("Unsupported canonical financial table.");
+  const columns = Object.keys(normalized.row);
+  if (!columns.length || columns.some(column => !allowed.includes(column)) || !columns.includes("id")) {
+    throw new TypeError("Normalized row contains an unsupported or missing canonical column.");
+  }
+  const values = columns.map(column => normalized.row[column] === undefined ? null : normalized.row[column]);
+  const sql = "INSERT INTO " + normalized.table + " (" + columns.join(", ") + ") VALUES (" +
+    columns.map(() => "?").join(", ") + ") ON CONFLICT(id) DO NOTHING";
+  return { sql, values, table: normalized.table, id: normalized.id };
+}
