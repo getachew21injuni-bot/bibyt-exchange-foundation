@@ -26,7 +26,7 @@ CREATE INDEX IF NOT EXISTS idx_wallets_uid ON wallets(uid);
 CREATE TABLE IF NOT EXISTS wallet_ledger (
   id TEXT PRIMARY KEY,
   uid TEXT NOT NULL,
-  wallet_id TEXT NOT NULL,
+  wallet_id TEXT,
   asset TEXT NOT NULL,
   decimals INTEGER NOT NULL CHECK (decimals BETWEEN 0 AND 18),
   entry_type TEXT NOT NULL,
@@ -163,7 +163,7 @@ CREATE INDEX IF NOT EXISTS idx_quick_trades_uid_created ON quick_trades(uid, cre
 
 CREATE TABLE IF NOT EXISTS trade_ledger (
   id TEXT PRIMARY KEY,
-  uid TEXT NOT NULL,
+  uid TEXT,
   trade_id TEXT,
   order_id TEXT,
   fill_id TEXT,
