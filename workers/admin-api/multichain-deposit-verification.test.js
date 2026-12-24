@@ -177,3 +177,31 @@ test("verifies an SPL token transfer only for the configured Solana mint", async
   });
   assert.equal(result.status,"verified");
 });
+
+
+test("Polygon USDT is unavailable until its trusted token contract is configured", () => {
+  assert.equal(supportsMultiChainDeposit("USDT", "Polygon POS", {}), false);
+  assert.equal(supportsMultiChainDeposit("USDT", "Polygon POS", {POLYGON_USDT_ERC20_CONTRACT:CONTRACT}), true);
+});
+
+test("verifies an exact Polygon ERC20 transfer on Polygon PoS mainnet", async () => {
+  const env = {POLYGON_USDT_ERC20_CONTRACT:CONTRACT, POLYGON_USDT_DECIMALS:"6", POLYGON_MIN_CONFIRMATIONS:"128"};
+  const fetchImpl = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.method === "eth_chainId") return json({result:"0x89"});
+    if (body.method === "eth_getTransactionReceipt") return json({result:{
+      transactionHash:TX,status:"0x1",blockNumber:"0x100",
+      logs:[{address:CONTRACT,topics:[TRANSFER,"0x"+"0".repeat(64),TOPIC_TO],data:"0x"+(1000000n).toString(16)}]
+    }});
+    if (body.method === "eth_getTransactionByHash") return json({result:{to:CONTRACT,value:"0x0"}});
+    if (body.method === "eth_blockNumber") return json({result:"0x17f"});
+    throw new Error("Unexpected RPC method " + body.method);
+  };
+  const result = await verifyMultiChainDeposit({
+    asset:"USDT",network:"Polygon POS",txid:TX,expectedAddress:ADDRESS,
+    expectedAmount:"1",env,fetchImpl
+  });
+  assert.equal(result.status,"verified");
+  assert.equal(result.network,"POLYGON");
+  assert.equal(result.confirmations,128);
+});
