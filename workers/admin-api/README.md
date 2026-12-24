@@ -8,7 +8,7 @@ The existing Worker must have this encrypted secret and the R2 binding in `wrang
 
 - `FIREBASE_SERVICE_ACCOUNT`: the complete Firebase service-account JSON.
 - R2 bucket binding `KYC_DOCUMENTS` to `bibyt-kyc-private` (declared in `wrangler.toml`; it is a binding, not a secret).
-- `USDT_TRC20_CONTRACT`: the trusted USDT TRC20 token contract address on TRON. This must be set by the operator, never supplied by a customer.
+- `TRON_USDT_TRC20_CONTRACT`: the trusted USDT TRC20 token contract address on TRON. This must be set by the operator, never supplied by a customer.
 - `TRON_MIN_CONFIRMATIONS`: optional confirmation threshold (defaults to 20).
 - `TRON_PRO_API_KEY`: optional TRON Grid API key for higher rate limits.
 
@@ -29,15 +29,17 @@ New chain adapters are fail-closed: an asset/network pair is not advertised as a
 
 - `ETH_RPC_URL`, optional; default public Ethereum RPC.
 - `BNB_RPC_URL`, optional; default public BNB Smart Chain RPC.
-- `ETH_USDT_ERC20_CONTRACT`, `BNB_USDT_BEP20_CONTRACT`, and `POLYGON_USDT_ERC20_CONTRACT` for USDT on those networks. For Polygon PoS, the established token address `0xc2132D05D31c914a87C6611C10748AEb04B58e8F` is now USDT0; configure this exact contract only if BIBYT intends to accept that token.
-- `ETH_USDT_DECIMALS` / `BNB_USDT_DECIMALS` / `POLYGON_USDT_DECIMALS`, optional; default 18. Set the correct token decimals for the configured token (USDT/USDT0 is 6 on Polygon).
+- `ETH_USDT_ERC20_CONTRACT` for Tether USD₮ on Ethereum: `0xdac17f958d2ee523a2206206994597c13d831ec7` (6 decimals).
+- `BNB_USDT_BEP20_CONTRACT` for Binance-Peg BSC-USD on BNB Smart Chain: `0x55d398326f99059ff775485246999027b3197955` (18 decimals). This is the Binance-pegged BNB Chain representation, not a native Tether-issued BNB-chain USD₮ contract; customer-facing deposit instructions must clearly identify it as Binance-Peg USDT/BSC-USD.
+- `POLYGON_USDT_ERC20_CONTRACT` for Polygon PoS USDT0: `0xc2132D05D31c914a87C6611C10748AEb04B58e8F` (6 decimals).
+- `ETH_USDT_DECIMALS`, `BNB_USDT_DECIMALS`, and `POLYGON_USDT_DECIMALS` must match the configured token (6, 18, and 6 respectively for the contracts above).
 - `POLYGON_RPC_URL`, optional; defaults to a public Polygon PoS RPC. Polygon chain ID is verified as 137; the default confirmation threshold is 128 and can be changed with `POLYGON_MIN_CONFIRMATIONS`.
 - `SOLANA_RPC_URL`, optional; default Solana mainnet RPC.
-- `SOLANA_USDT_MINT` (and `SOLANA_USDT_MINT_DECIMALS`, optional; default 6) for USDT SPL deposits.
+- `SOLANA_USDT_MINT` for Tether USD₮ SPL deposits: `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` (6 decimals); set `SOLANA_USDT_MINT_DECIMALS = "6"`.
 - `XRP_RPC_URL`, `LTC_API_URL`, and `DOGE_API_URL`, optional provider overrides.
 - Confirmation variables: `ETH_MIN_CONFIRMATIONS`, `BNB_MIN_CONFIRMATIONS`, `SOLANA_MIN_CONFIRMATIONS`, `XRP_MIN_CONFIRMATIONS`, `LTC_MIN_CONFIRMATIONS`, and `DOGE_MIN_CONFIRMATIONS`.
 
-Native asset symbols are `ETH`, `BNB`, `SOL`, `XRP`, `LTC`, and `DOGE`. Token contracts/mints must be independently verified by the operator before enabling deposits. Public RPC and explorer endpoints may apply rate limits; production use should configure reliable provider endpoints. The verifier only reads chain data; it never signs or broadcasts transactions. A verified chain transfer still remains pending for the existing administrator approval and deposit-credit safety gate.
+Native asset symbols are `ETH`, `BNB`, `SOL`, `XRP`, `LTC`, and `DOGE`. Token contracts/mints must be independently verified by the operator before enabling deposits. Public RPC and explorer endpoints may apply rate limits; production use should configure reliable provider endpoints. The verifier only reads chain data; it never signs or broadcasts transactions. A verified chain transfer still remains pending for the existing administrator approval and deposit-credit safety gate. The BNB Smart Chain token configured above is Binance-Peg BSC-USD; do not describe it as the same issuer-native token as Ethereum or Tron USD₮.
 
 ## Required Google Cloud IAM permissions
 
