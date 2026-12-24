@@ -231,3 +231,36 @@ test("canonical insert builder only accepts validated rows and uses parameter pl
   assert.ok(statement.values.includes("10500000"));
   assert.throws(() => buildCanonicalInsertStatement({ ...normalized, valid: false }), /Only valid normalized/);
 });
+
+test("wallet ledger normalization retains reserve and release movements separately from balance delta", () => {
+  const reserve = normalizeFinancialDocument("walletLedger", {
+    id: "trade_1_reserve",
+    data: { uid: "u1", type: "quick_trade_reservation", asset: "USDT", amount: 25, signedAmount: 0, balanceAfter: 100, reservedAfter: 25, status: "reserved", tradeId: "trade_1", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(reserve.valid, true);
+  assert.equal(reserve.row.delta_units, "0");
+  assert.equal(reserve.row.reserved_delta_units, "25000000");
+  const release = normalizeFinancialDocument("walletLedger", {
+    id: "trade_1_settle",
+    data: { uid: "u1", type: "quick_trade_win", asset: "USDT", amount: 2, signedAmount: 2, balanceAfter: 102, reservedAfter: 0, reservedReleased: 25, status: "completed", tradeId: "trade_1", createdAt: "2026-12-01T00:01:00Z" }
+  });
+  assert.equal(release.valid, true);
+  assert.equal(release.row.delta_units, "2000000");
+  assert.equal(release.row.reserved_delta_units, "-25000000");
+  const cancel = normalizeFinancialDocument("walletLedger", {
+    id: "order_1_cancel",
+    data: { uid: "u1", type: "trade_order_cancel_release", asset: "USDT", amount: 12.5, balanceAfter: 102, reservedAfter: 0, status: "released", orderId: "order_1", createdAt: "2026-12-01T00:02:00Z" }
+  });
+  assert.equal(cancel.valid, true);
+  assert.equal(cancel.row.delta_units, "0");
+  assert.equal(cancel.row.reserved_delta_units, "-12500000");
+});
+
+test("wallet ledger rejects unknown records with no explicit balance movement", () => {
+  const result = normalizeFinancialDocument("walletLedger", {
+    id: "legacy_ledger",
+    data: { uid: "u1", type: "unknown_legacy_entry", asset: "USDT", amount: 5, status: "settled", createdAt: "2026-12-01T00:00:00Z" }
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("missing_balance_delta"));
+});
