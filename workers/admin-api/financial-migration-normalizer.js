@@ -83,7 +83,8 @@ export function normalizeWalletDocument(document) {
     try {
       balanceUnits = decimalToSignedUnits(data.balance, decimals).toString();
       if (!isSqliteInt64(balanceUnits)) errors.push("balance_exceeds_sqlite_int64");
-      if (!isJavaScriptSafeInteger(balanceUnits)) errors.push("balance_exceeds_javascript_safe_integer");\n      if (BigInt(balanceUnits) < 0n) errors.push("negative_balance");
+      if (!isJavaScriptSafeInteger(balanceUnits)) errors.push("balance_exceeds_javascript_safe_integer");
+      if (BigInt(balanceUnits) < 0n) errors.push("negative_balance");
     } catch (error) {
       errors.push("invalid_balance:" + error.message);
     }
@@ -91,7 +92,8 @@ export function normalizeWalletDocument(document) {
   try {
     reservedUnits = decimalToSignedUnits(data.reserved ?? "0", decimals ?? 0).toString();
     if (!isSqliteInt64(reservedUnits)) errors.push("reserved_exceeds_sqlite_int64");
-    if (!isJavaScriptSafeInteger(reservedUnits)) errors.push("reserved_exceeds_javascript_safe_integer");\n    if (BigInt(reservedUnits) < 0n) errors.push("negative_reserved");
+    if (!isJavaScriptSafeInteger(reservedUnits)) errors.push("reserved_exceeds_javascript_safe_integer");
+    if (BigInt(reservedUnits) < 0n) errors.push("negative_reserved");
   } catch (error) {
     errors.push("invalid_reserved:" + error.message);
   }
