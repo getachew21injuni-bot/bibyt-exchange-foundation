@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS wallets (
   source_update_time TEXT,
   source_created_at TEXT,
   updated_at TEXT NOT NULL,
-  legacy_document_json TEXT NOT NULL DEFAULT '{}',
+  legacy_document_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_wallets_uid ON wallets(uid);
 
