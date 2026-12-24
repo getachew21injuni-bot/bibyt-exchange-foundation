@@ -7,6 +7,7 @@ import {
   isJavaScriptSafeInteger,
   selectLatestSourceDocuments,
   normalizeFinancialDocument,
+  buildCanonicalInsertStatement,
   normalizeWalletDocument,
   analyzeWalletDocuments
 } from "../financial-migration-normalizer.js";
@@ -214,4 +215,19 @@ test("valid wallet snapshots map to the canonical D1 wallet columns", () => {
   assert.equal(result.row.reserved_units, "5000000");
   assert.equal(result.row.updated_at, "2026-02-01T00:00:00Z");
   assert.ok(result.row.legacy_document_json);
+});
+
+test("canonical insert builder only accepts validated rows and uses parameter placeholders", () => {
+  const normalized = normalizeFinancialDocument("wallets", {
+    id: "u1_USDT",
+    data: { uid: "u1", asset: "USDT", balance: "10.5", reserved: "1", updatedAt: "2026-12-01T00:00:00Z" }
+  });
+  const statement = buildCanonicalInsertStatement(normalized);
+  assert.equal(statement.table, "wallets");
+  assert.equal(statement.id, "u1_USDT");
+  assert.match(statement.sql, /^INSERT INTO wallets /);
+  assert.match(statement.sql, /ON CONFLICT\(id\) DO NOTHING$/);
+  assert.equal(statement.values.length, Object.keys(normalized.row).length);
+  assert.ok(statement.values.includes("10500000"));
+  assert.throws(() => buildCanonicalInsertStatement({ ...normalized, valid: false }), /Only valid normalized/);
 });
