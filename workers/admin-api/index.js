@@ -10,6 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
+import { analyzeWalletDocuments, selectLatestSourceDocuments, normalizeFinancialDocument, buildCanonicalInsertStatement, analyzeCanonicalWalletLedger } from "./financial-migration-normalizer.js";
 import { supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
 import { fetchBinanceTestnetAccount, validateBinanceTestnetOrder } from "./binance-testnet.js";
 const PROJECT_ID = "bibyt-exchange";
@@ -2129,8 +2130,412 @@ async function handleKycUser(request, env, url, claims) {
   const error = new Error("KYC endpoint not found"); error.status = 404; throw error;
 }
 const allowedCollections = new Set(["users", "wallets", "walletRequests", "kycRequests", "supportThreads", "supportMessages", "trades", "orders", "tradeFills", "tradeLedger", "adminAuditLogs"]);
+const FINANCIAL_MIGRATION_EXPORT_COLLECTIONS = new Set([
+  "wallets", "walletLedger", "walletRequests", "depositTxIndex",
+  "walletTransfers", "walletConversions", "orders", "tradeFills",
+  "activeTrades", "tradeLedger", "adminAuditLogs"
+]);
+function hasFinancialMigrationPermission(adminRecord, permission) {
+  if (!adminRecord || adminRecord.enabled !== true) return false;
+  if (adminRecord.role === "super_admin" || adminRecord.superAdmin === true) return true;
+  const permissions = adminRecord.permissions;
+  if (Array.isArray(permissions)) return permissions.includes(permission);
+  if (permissions && typeof permissions === "object") {
+    if (permissions[permission] === true) return true;
+    const parts = permission.split(".");
+    let value = permissions;
+    for (const part of parts) value = value && typeof value === "object" ? value[part] : undefined;
+    return value === true;
+  }
+  return false;
+}
+async function importFinancialCollectionBatch(env, collection, afterDocumentId, limit) {
+  if (!env.BIBYT_DB || typeof env.BIBYT_DB.batch !== "function") {
+    const error = new Error("BIBYT D1 database binding is unavailable.");
+    error.status = 503;
+    throw error;
+  }
+  const selectedResult = await env.BIBYT_DB.prepare(
+    "SELECT s.source_document_id, s.source_update_time, s.source_create_time, s.source_hash, s.source_document_json, s.imported_at " +
+    "FROM financial_migration_source s WHERE s.collection_name = ? AND s.source_document_id > ? " +
+    "AND NOT EXISTS (SELECT 1 FROM financial_migration_source newer WHERE newer.collection_name = s.collection_name " +
+    "AND newer.source_document_id = s.source_document_id AND (" +
+    "(newer.source_update_time IS NOT NULL AND (s.source_update_time IS NULL OR newer.source_update_time > s.source_update_time)) " +
+    "OR (newer.source_update_time IS s.source_update_time AND newer.imported_at > s.imported_at))) " +
+    "ORDER BY s.source_document_id ASC LIMIT ?"
+  ).bind(collection, afterDocumentId || "", limit + 1).all();
+  const allRows = selectedResult.results || [];
+  const hasMore = allRows.length > limit;
+  const records = allRows.slice(0, limit);
+  const issueStatements = [];
+  const canonicalStatements = [];
+  const candidates = [];
+  const issueCount = { normalization: 0, sourceConflict: 0, canonicalConflict: 0 };
+  const now = new Date().toISOString();
+  const rawColumn = collection === "depositTxIndex" ? "source_document_json" : "legacy_document_json";
+  let totalSourceBytes = 0;
+  let alreadyPresent = 0;
+  let skippedNonFinancialAudit = 0;
+
+  async function addIssue(record, code, details) {
+    const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, code].join("|"));
+    issueStatements.push(env.BIBYT_DB.prepare(
+      "INSERT INTO financial_migration_issues (issue_id, collection_name, source_document_id, source_hash, issue_code, details_json, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?) ON CONFLICT(issue_id) DO NOTHING"
+    ).bind(issueId, collection, record.source_document_id, record.source_hash, code, JSON.stringify(details || {}), now));
+    if (code === "same_timestamp_source_conflict") issueCount.sourceConflict += 1;
+    else if (code === "canonical_record_conflict") issueCount.canonicalConflict += 1;
+    else issueCount.normalization += 1;
+  }
+
+  for (const record of records) {
+    totalSourceBytes += String(record.source_document_json || "").length;
+    if (totalSourceBytes > 2500000) {
+      const error = new Error("This canonical import batch exceeds the 2.5 MB safety limit. Retry with a smaller limit.");
+      error.status = 413;
+      throw error;
+    }
+    const conflict = await env.BIBYT_DB.prepare(
+      "SELECT COUNT(DISTINCT source_hash) AS versions FROM financial_migration_source WHERE collection_name = ? AND source_document_id = ? AND source_update_time IS ?"
+    ).bind(collection, record.source_document_id, record.source_update_time || null).first();
+    if (Number(conflict?.versions || 0) > 1) {
+      await addIssue(record, "same_timestamp_source_conflict", { updateTime: record.source_update_time, versions: Number(conflict.versions) });
+      continue;
+    }
+    let sourceDocument;
+    try {
+      sourceDocument = JSON.parse(record.source_document_json);
+    } catch {
+      await addIssue(record, "invalid_staged_source_json", {});
+      continue;
+    }
+    const normalized = normalizeFinancialDocument(collection, {
+      id: record.source_document_id,
+      updateTime: record.source_update_time,
+      createTime: record.source_create_time,
+      sourceDocument
+    });
+    if (normalized.skipped === true) {
+      skippedNonFinancialAudit += 1;
+      continue;
+    }
+    if (!normalized.valid) {
+      await addIssue(record, "normalization_failed", { errors: normalized.errors });
+      continue;
+    }
+    const rawJson = normalized.row[rawColumn];
+    const existing = await env.BIBYT_DB.prepare(
+      "SELECT " + rawColumn + " AS source_json FROM " + normalized.table + " WHERE id = ?"
+    ).bind(normalized.id).first();
+    if (existing) {
+      if (existing.source_json === rawJson) alreadyPresent += 1;
+      else await addIssue(record, "canonical_record_conflict", { table: normalized.table, id: normalized.id });
+      continue;
+    }
+    const statement = buildCanonicalInsertStatement(normalized);
+    canonicalStatements.push(env.BIBYT_DB.prepare(statement.sql).bind(...statement.values));
+    candidates.push({ id: normalized.id, table: normalized.table, sourceJson: rawJson });
+  }
+
+  const statements = [...issueStatements, ...canonicalStatements];
+  const results = statements.length ? await env.BIBYT_DB.batch(statements) : [];
+  const issueResults = results.slice(0, issueStatements.length);
+  const canonicalResults = results.slice(issueStatements.length);
+  const inserted = canonicalResults.reduce((sum, result) => sum + Number(result?.meta?.changes || 0), 0);
+  const postInsertIssues = [];
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
+    const existing = await env.BIBYT_DB.prepare(
+      "SELECT " + rawColumn + " AS source_json FROM " + candidate.table + " WHERE id = ?"
+    ).bind(candidate.id).first();
+    if (existing?.source_json === candidate.sourceJson) {
+      if (Number(canonicalResults[index]?.meta?.changes || 0) === 0) alreadyPresent += 1;
+    } else if (existing) {
+      const record = records.find(item => item.source_document_id === candidate.id);
+      if (record) {
+        const issueId = await sha256Hex([collection, record.source_document_id, record.source_hash, "canonical_record_conflict"].join("|"));
+        postInsertIssues.push(env.BIBYT_DB.prepare(
+          "INSERT INTO financial_migration_issues (issue_id, collection_name, source_document_id, source_hash, issue_code, details_json, status, detected_at) VALUES (?, ?, ?, ?, 'canonical_record_conflict', ?, 'open', ?) ON CONFLICT(issue_id) DO NOTHING"
+        ).bind(issueId, collection, record.source_document_id, record.source_hash, JSON.stringify({ id: candidate.id }), now));
+        issueCount.canonicalConflict += 1;
+      }
+    }
+  }
+  if (postInsertIssues.length) await env.BIBYT_DB.batch(postInsertIssues);
+  return {
+    success: true,
+    mode: "canonical_d1_import",
+    collection,
+    processed: records.length,
+    inserted,
+    alreadyPresent,
+    issues: issueCount,
+    nextAfterDocumentId: hasMore ? records[records.length - 1]?.source_document_id || afterDocumentId || null : null,
+    hasMore
+  };
+}
+async function exportFirestoreFinancialPage(env, collection, pageSize, pageToken) {
+  const qs = new URLSearchParams({ pageSize: String(pageSize) });
+  if (pageToken) qs.set("pageToken", pageToken);
+  const result = await firestoreRequest(env, "/" + encodeURIComponent(collection) + "?" + qs);
+  const documents = (result.documents || []).map(doc => ({
+    id: doc.name.split("/").pop(),
+    createTime: doc.createTime || null,
+    updateTime: doc.updateTime || null,
+    sourceDocument: doc
+  }));
+  return {
+    success: true,
+    mode: "read_only_export",
+    collection,
+    documents,
+    nextPageToken: result.nextPageToken || null,
+    pageSize,
+    exportedAt: new Date().toISOString()
+  };
+}
+async function stageFirestoreFinancialBatch(env, collection, documents) {
+  if (!env.BIBYT_DB || typeof env.BIBYT_DB.batch !== "function") {
+    const error = new Error("BIBYT D1 database binding is unavailable.");
+    error.status = 503;
+    throw error;
+  }
+  const encoder = new TextEncoder();
+  const statements = [];
+  const prepared = [];
+  for (const item of documents) {
+    if (!item || typeof item.id !== "string" || !item.id || !item.sourceDocument ||
+        typeof item.sourceDocument !== "object" || !item.sourceDocument.fields ||
+        typeof item.sourceDocument.fields !== "object") {
+      const error = new Error("Every imported record must include its ID and original Firestore sourceDocument.");
+      error.status = 400;
+      throw error;
+    }
+    const expectedName = "projects/" + PROJECT_ID + "/databases/(default)/documents/" + collection + "/" + item.id;
+    if (item.id.includes("/") || item.id.length > 1500 || item.sourceDocument.name !== expectedName) {
+      const error = new Error("A source document path does not exactly match this Firebase project, collection, and document ID.");
+      error.status = 400;
+      throw error;
+    }
+    const sourceJson = JSON.stringify(item.sourceDocument);
+    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(collection + "\0" + item.id + "\0" + sourceJson));
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const sourceKey = collection + ":" + item.id + ":" + hash;
+    statements.push(env.BIBYT_DB.prepare(
+      "INSERT INTO financial_migration_source (source_key, collection_name, source_document_id, source_update_time, source_create_time, source_hash, source_document_json, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_key) DO NOTHING"
+    ).bind(sourceKey, collection, item.id, item.updateTime || item.sourceDocument.updateTime || null,
+      item.createTime || item.sourceDocument.createTime || null, hash, sourceJson, new Date().toISOString()));
+    prepared.push({ id: item.id, updateTime: item.updateTime || item.sourceDocument.updateTime || null });
+  }
+  const results = await env.BIBYT_DB.batch(statements);
+  let inserted = 0, alreadyPresent = 0;
+  for (const result of results || []) {
+    const changes = Number(result?.meta?.changes ?? 0);
+    if (changes > 0) inserted += changes;
+    else alreadyPresent++;
+  }
+  const conflicts = [];
+  for (const item of prepared) {
+    const row = await env.BIBYT_DB.prepare(
+      "SELECT COUNT(*) AS version_count FROM financial_migration_source WHERE collection_name = ? AND source_document_id = ? AND source_update_time IS ?"
+    ).bind(collection, item.id, item.updateTime).first();
+    if (Number(row?.version_count || 0) > 1) conflicts.push({ id: item.id, updateTime: item.updateTime, versions: Number(row.version_count) });
+  }
+  return { success: true, mode: "immutable_staging_import", collection, received: documents.length,
+    inserted, alreadyPresent, sameUpdateTimeConflicts: conflicts };
+}
 async function handleAdmin(request, env, url, admin) {
   const path = url.pathname.replace(/\/+$/, "");
+  if (path === "/admin/financial-migration/reconcile-wallet-ledger" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    if (!env.BIBYT_DB) {
+      const error = new Error("BIBYT D1 database binding is unavailable.");
+      error.status = 503;
+      throw error;
+    }
+    const [walletResult, ledgerResult] = await Promise.all([
+      env.BIBYT_DB.prepare("SELECT id, uid, asset, balance_units, reserved_units FROM wallets ORDER BY uid, asset, id LIMIT 5001").all(),
+      env.BIBYT_DB.prepare("SELECT id, uid, wallet_id, asset, balance_after_units, reserved_after_units, created_at FROM wallet_ledger ORDER BY created_at DESC, id DESC LIMIT 20001").all()
+    ]);
+    const wallets = walletResult.results || [];
+    const ledger = ledgerResult.results || [];
+    if (wallets.length > 5000 || ledger.length > 20000) {
+      const error = new Error("Canonical wallet reconciliation exceeds the bounded precheck limit (5,000 wallets / 20,000 ledger rows). Partitioned reconciliation is required; no partial result was returned.");
+      error.status = 413;
+      throw error;
+    }
+    const report = analyzeCanonicalWalletLedger(wallets, ledger);
+    return {
+      success: true,
+      mode: "read_only_latest_ledger_reconciliation",
+      ...report,
+      note: "This compares each wallet with its latest available balance/reserved ledger snapshot. It does not assume the full ledger contains an opening balance, and it does not modify any record."
+    };
+  }
+  if (path === "/admin/financial-migration/analyze-wallets" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    if (!env.BIBYT_DB) {
+      const error = new Error("BIBYT D1 database binding is unavailable.");
+      error.status = 503;
+      throw error;
+    }
+    const result = await env.BIBYT_DB.prepare(
+      "SELECT source_document_id, source_update_time, source_hash, source_document_json, imported_at FROM financial_migration_source WHERE collection_name = 'wallets' ORDER BY source_document_id, source_update_time DESC, imported_at DESC LIMIT 5001"
+    ).all();
+    const records = result.results || [];
+    if (records.length > 5000) {
+      const error = new Error("Wallet staging exceeds the 5,000-snapshot analysis safety limit. Partitioned analysis is required; no partial result was returned.");
+      error.status = 413;
+      throw error;
+    }
+    const latest = selectLatestSourceDocuments(records);
+    const sourceWallets = latest.selected.map(record => ({
+      id: record.source_document_id,
+      updateTime: record.source_update_time,
+      sourceDocument: JSON.parse(record.source_document_json)
+    }));
+    const analysis = analyzeWalletDocuments(sourceWallets);
+    return {
+      success: true,
+      mode: "read_only_wallet_reconciliation_precheck",
+      sourceDocuments: latest.sourceDocuments,
+      selectedLatestDocuments: sourceWallets.length,
+      conflictingLatestVersions: latest.conflicts,
+      valid: analysis.valid,
+      invalid: analysis.invalid,
+      duplicateGroups: analysis.duplicateGroups,
+      rows: analysis.rows.map(row => ({
+        id: row.id, uid: row.uid, asset: row.asset, decimals: row.decimals,
+        balanceUnits: row.balanceUnits, reservedUnits: row.reservedUnits,
+        valid: row.valid, errors: row.errors, sourceUpdateTime: row.sourceUpdateTime
+      })),
+      note: "Precheck only. This does not populate canonical wallets or authorize financial cutover."
+    };
+  }
+  if (path === "/admin/financial-migration/status" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    if (!env.BIBYT_DB) {
+      const error = new Error("BIBYT D1 database binding is unavailable.");
+      error.status = 503;
+      throw error;
+    }
+    const [staging, conflicts, issues] = await Promise.all([
+      env.BIBYT_DB.prepare(
+        "SELECT collection_name, COUNT(*) AS snapshots, COUNT(DISTINCT source_document_id) AS documents FROM financial_migration_source GROUP BY collection_name ORDER BY collection_name"
+      ).all(),
+      env.BIBYT_DB.prepare(
+        "SELECT collection_name, source_document_id, source_update_time, COUNT(*) AS versions FROM financial_migration_source GROUP BY collection_name, source_document_id, source_update_time HAVING COUNT(*) > 1 ORDER BY collection_name, source_document_id LIMIT 200"
+      ).all(),
+      env.BIBYT_DB.prepare(
+        "SELECT collection_name, issue_code, COUNT(*) AS count FROM financial_migration_issues WHERE status = 'open' GROUP BY collection_name, issue_code ORDER BY collection_name, issue_code"
+      ).all()
+    ]);
+    const canonicalTables = ["wallets","wallet_ledger","wallet_requests","deposit_tx_index","wallet_transfers","wallet_conversions","orders","trade_fills","quick_trades","trade_ledger","financial_audit","financial_migration_issues"];
+    const canonical = {};
+    for (const table of canonicalTables) {
+      const row = await env.BIBYT_DB.prepare("SELECT COUNT(*) AS count FROM " + table).first();
+      canonical[table] = Number(row?.count || 0);
+    }
+    return {
+      success: true,
+      mode: "staging_only",
+      snapshotsByCollection: staging.results || [],
+      sameTimestampConflicts: conflicts.results || [],
+      unresolvedIssues: issues.results || [],
+      canonicalFinancialRows: canonical,
+      note: "Staged snapshots are not yet canonical wallet or transaction records."
+    };
+  }
+  if (path === "/admin/financial-migration/export" && request.method === "GET") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.export")) {
+      const error = new Error("This administrator needs the financial.migration.export permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    const collection = String(url.searchParams.get("collection") || "");
+    if (!FINANCIAL_MIGRATION_EXPORT_COLLECTIONS.has(collection)) {
+      const error = new Error("Unsupported financial export collection.");
+      error.status = 400;
+      throw error;
+    }
+    const pageSize = Number(url.searchParams.get("pageSize") || 25);
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      const error = new Error("pageSize must be an integer from 1 to 100.");
+      error.status = 400;
+      throw error;
+    }
+    const pageToken = url.searchParams.get("pageToken") || "";
+    if (pageToken.length > 4096) {
+      const error = new Error("Invalid page token.");
+      error.status = 400;
+      throw error;
+    }
+    return exportFirestoreFinancialPage(env, collection, pageSize, pageToken);
+  }
+  if (path === "/admin/financial-migration/normalize-import" && request.method === "POST") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.normalize")) {
+      const error = new Error("This administrator needs the financial.migration.normalize permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    const body = await readBody(request, 12000);
+    const collection = String(body.collection || "");
+    if (!FINANCIAL_MIGRATION_EXPORT_COLLECTIONS.has(collection)) {
+      const error = new Error("Unsupported financial normalization collection.");
+      error.status = 400;
+      throw error;
+    }
+    const limit = Number(body.limit || 10);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 25) {
+      const error = new Error("Normalization limit must be an integer from 1 to 25.");
+      error.status = 400;
+      throw error;
+    }
+    const afterDocumentId = String(body.afterDocumentId || "");
+    if (afterDocumentId.length > 1500 || afterDocumentId.includes("/")) {
+      const error = new Error("Invalid afterDocumentId cursor.");
+      error.status = 400;
+      throw error;
+    }
+    return importFinancialCollectionBatch(env, collection, afterDocumentId, limit);
+  }
+  if (path === "/admin/financial-migration/import" && request.method === "POST") {
+    const adminRecord = await getDocument(env, "admins", admin.uid);
+    if (!hasFinancialMigrationPermission(adminRecord, "financial.migration.import")) {
+      const error = new Error("This administrator needs the financial.migration.import permission or super_admin access.");
+      error.status = 403;
+      throw error;
+    }
+    const body = await readBody(request, 5000000);
+    const collection = String(body.collection || "");
+    if (!FINANCIAL_MIGRATION_EXPORT_COLLECTIONS.has(collection)) {
+      const error = new Error("Unsupported financial import collection.");
+      error.status = 400;
+      throw error;
+    }
+    if (!Array.isArray(body.documents) || body.documents.length < 1 || body.documents.length > 25) {
+      const error = new Error("Import batches must contain between 1 and 25 source documents.");
+      error.status = 400;
+      throw error;
+    }
+    return stageFirestoreFinancialBatch(env, collection, body.documents);
+  }
   const gmailResult = await handleGmailAdmin(request, env, url, admin, { getDocument, createDocument, patchDocument, createAudit });
   if (gmailResult) return gmailResult;
   if (path === "/admin/health/dependencies" && request.method === "POST") {

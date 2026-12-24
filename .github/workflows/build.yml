@@ -15,6 +15,7 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: node --check workers/admin-api/index.js
+      - run: node --check workers/admin-api/financial-migration-normalizer.js
       - run: node --check workers/admin-api/deposit-verification.js
       - run: node --check workers/admin-api/internal-matching-engine.js
       - run: node --check workers/admin-api/binance-testnet.js
