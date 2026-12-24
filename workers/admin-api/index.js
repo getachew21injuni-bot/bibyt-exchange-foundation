@@ -10,6 +10,7 @@ import { planCustomerFillWalletUpdate, planCustomerFillOrderUpdate } from "./cus
 import { verifyUsdtTrc20Deposit } from "./deposit-verification.js";
 import { verifyBitcoinDeposit } from "./bitcoin-deposit-verification.js";
 import { persistMarketSnapshot } from "./market-data-store.js";
+import { syncAccountDirectory } from "./account-directory.js";
 import { fetchMarketTickers } from "./market-ticker-provider.js";
 import { calculateQuickTradePnl, calculateDemoQuickTradePnl } from "./quick-trade-settlement.js";
 import { canonicalDepositNetwork, supportsMultiChainDeposit, verifyMultiChainDeposit } from "./multichain-deposit-verification.js";
@@ -3142,6 +3143,16 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ success: true, service: "BIBYT Admin API", status: "online", version: "2.0.0" }, 200, origin);
+    }
+    if (url.pathname === "/account/sync" && request.method === "POST") {
+      try {
+        const claims = await requireUser(request);
+        const adminRecord = await getDocument(env, "admins", claims.sub);
+        const account = await syncAccountDirectory(env, claims, adminRecord);
+        return json({ success: true, account }, 200, origin);
+      } catch (error) {
+        return json({ success: false, error: error.message || "Account directory sync failed" }, error.status || 503, origin);
+      }
     }
     if (url.pathname === "/auth/gmail/callback") {
       return handleGmailCallback(request, env, { getDocument, createDocument, patchDocument, createAudit });
