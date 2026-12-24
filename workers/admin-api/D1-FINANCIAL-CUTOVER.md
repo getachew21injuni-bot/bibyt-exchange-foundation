@@ -5,7 +5,7 @@ This branch starts a staged migration from Firestore financial records to Cloudf
 ## Current safety boundary
 
 - This migration creates tables only. It imports no customer records.
-- It does not alter the live Worker route handlers.
+- It does not alter existing customer or admin financial route handlers; it adds only a separate, permission-gated, read-only export endpoint.
 - Firestore remains the live financial source of truth until the complete D1 adapter, importer, reconciliation, and cutover have been reviewed and tested.
 - Do not deploy this migration to production by itself.
 
@@ -32,7 +32,7 @@ Amounts intended for exact arithmetic are stored as integer minor units in walle
 
 ## Required next phases
 
-1. Build a paginated, read-only Firestore export for all financial collections, preserving document IDs, update times, and complete source documents.
+1. Complete and validate the paginated read-only export, then build a bounded D1 importer that preserves document IDs, update times, and complete source documents.
 2. Normalize amounts with the existing asset-decimal rules. Reject ambiguous/legacy wallet shapes and values outside SQLite's signed 64-bit integer range.
 3. Import in bounded, idempotent batches. Preserve duplicate wallet and deposit-index documents so reconciliation can report legacy conflicts; never silently discard or overwrite a conflicting D1 record.
 4. Reconcile per-wallet balance and reserved amounts against the canonical Firestore wallet documents and ledger history; reconcile requests, transfers, conversions, orders, fills, and timed trades by ID and status.
