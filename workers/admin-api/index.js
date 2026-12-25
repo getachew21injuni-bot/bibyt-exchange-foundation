@@ -2380,6 +2380,7 @@ async function handleAdmin(request, env, url, admin) {
       queryDocuments(env, "activeTrades", "status", "pending_review", 100),
       listDocuments(env, "tradeLedger", 20)
     ]);
+    const demoControls = await getDocument(env, "platformSettings", "demoTradeControls");
     const users = authUsers.filter(user => !user.disabled).map(user => ({
       uid:user.uid, email:user.email, displayName:user.displayName
     }));
@@ -2406,6 +2407,14 @@ async function handleAdmin(request, env, url, admin) {
         }))
     };
     return { success: true, users, userControls: enrichedControls,
+      demoControls: {
+        scope: "demo_only",
+        enabled: demoControls?.scope === "demo_only" && demoControls?.enabled === true,
+        mode: ["market", "win", "lose"].includes(demoControls?.mode) ? demoControls.mode : "market",
+        startingBalanceUsdt: Number.isFinite(Number(demoControls?.startingBalanceUsdt)) ? Number(demoControls.startingBalanceUsdt) : 0,
+        updatedAt: demoControls?.updatedAt || null,
+        updatedBy: demoControls?.updatedBy || null
+      },
       durationPayoutTiers: quickTradeTiersFromControls(stored).map(({ min, max, rate, seconds, label }) => ({ min, max, rate, seconds, label })),
       monitoring,
       controls: {
@@ -2643,6 +2652,35 @@ async function handleAdmin(request, env, url, admin) {
       if(!thread){const e=new Error("Support conversation not found");e.status=404;throw e;}
       await patchDocument(env,"supportThreads",id,{unreadByAdmin:false});
       return {success:true,read:true};
+    }
+    if (path === "/admin/demo-trade-controls") {
+      const mode = String(body.mode || "").toLowerCase();
+      if (!["market", "win", "lose"].includes(mode)) throw new Error("Choose MARKET, WIN or LOSE for test trades.");
+      const current = await getDocument(env, "platformSettings", "demoTradeControls");
+      if (current?.scope && current.scope !== "demo_only") {
+        const conflict = new Error("This setting is not marked as test-only. No trading controls were changed.");
+        conflict.status = 409;
+        throw conflict;
+      }
+      const startingBalanceUsdt = Number(current?.startingBalanceUsdt ?? 0);
+      if (!Number.isFinite(startingBalanceUsdt) || startingBalanceUsdt < 0) throw new Error("The existing test-wallet funding setting is invalid.");
+      const now = new Date().toISOString();
+      const updated = {
+        scope: "demo_only",
+        enabled: current?.enabled === true,
+        startingBalanceUsdt,
+        mode,
+        updatedAt: now,
+        updatedBy: admin.uid
+      };
+      const write = current
+        ? updateFirestoreWrite("platformSettings", "demoTradeControls", updated, current._updateTime)
+        : createFirestoreWrite("platformSettings", "demoTradeControls", updated);
+      await commitFirestoreWrites(env, [write]);
+      await createAudit(env, admin.uid, "demo_trade_controls.outcome_mode_updated", "demoTradeControls", {
+        scope: "demo_only", mode, enabled: updated.enabled, startingBalanceUsdt
+      });
+      return { success: true, scope: "demo_only", mode, enabled: updated.enabled };
     }
     if (path === "/admin/trade-controls/payout-schedule") {
       const submitted = Array.isArray(body.durationPayoutTiers) ? body.durationPayoutTiers : [];
