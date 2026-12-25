@@ -111,6 +111,32 @@ function tradeControlsMarkup(data = {}) {
       </div>
     </section>
     <section class="admin-notification-composer" style="margin:0 0 18px">
+      <h3>Test Trade Outcome Control</h3>
+      <p>Applies only to test trades in the existing demo wallet and demo trade ledger. Real-money USDT trades always use verified market settlement.</p>
+      <div class="admin-trade-status-grid">
+        <div class="admin-trade-status-item"><span>Test trading status</span><strong class="${data.demoControls?.enabled ? 'is-ready' : ''}">${data.demoControls?.enabled ? 'Enabled' : 'Not enabled'}</strong></div>
+        <div class="admin-trade-status-item"><span>Current test outcome</span><strong>${esc(String(data.demoControls?.mode || 'market').toUpperCase())}</strong></div>
+      </div>
+      <form data-demo-trade-outcome>
+        <label>Outcome for new test trades
+          <select name="mode">
+            <option value="market" ${(data.demoControls?.mode || 'market') === 'market' ? 'selected' : ''}>MARKET — verified market result</option>
+            <option value="win" ${data.demoControls?.mode === 'win' ? 'selected' : ''}>WIN — estimated positive P/L</option>
+            <option value="lose" ${data.demoControls?.mode === 'lose' ? 'selected' : ''}>LOSE — estimated negative P/L</option>
+          </select>
+        </label>
+        <button class="admin-action-button" type="submit">Save test trade outcome</button>
+      </form>
+      <h4>Estimated result per 100 USDT test stake</h4>
+      <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Stake tier</th><th>Rate</th><th>WIN estimate</th><th>LOSE estimate</th></tr></thead><tbody>
+        ${(data.durationPayoutTiers || []).map(tier => {
+          const estimate = Math.round((100 * Number(tier.rate) / 100 + Number.EPSILON) * 100) / 100;
+          return '<tr><td>' + esc(tier.label) + '</td><td>' + fmt(tier.rate) + '%</td><td>+' + fmt(estimate) + ' USDT</td><td>-' + fmt(estimate) + ' USDT</td></tr>';
+        }).join('') || '<tr><td colspan="4">Payout estimates are unavailable.</td></tr>'}
+      </tbody></table></div>
+      <p class="wallet-helper">WIN/LOSE figures are estimated profit or loss, not the returned stake. MARKET can produce a different result from the verified exit price. The selected mode is stored on each new test trade.</p>
+    </section>
+    <section class="admin-notification-composer" style="margin:0 0 18px">
       <h3>Live Trade Monitoring</h3>
       <p>Read-only view of real customer timed trades and settlement records. This panel cannot alter a trade result.</p>
       <div class="admin-trade-status-grid">
@@ -631,6 +657,32 @@ export function bindAdminEvents(root, onTab, getToken, notify = () => {}) {
     if (max) max.value = option?.dataset.max || '';
     const status = form?.querySelector('#selectedTradeControlStatus');
     if (status) status.textContent = 'Current settings loaded for ' + (option?.dataset.email || option?.textContent || 'selected account') + '.';
+  });
+  panel?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-demo-trade-outcome]');
+    if (!form) return;
+    event.preventDefault();
+    const mode = String(new FormData(form).get('mode') || '').toLowerCase();
+    if (!['market', 'win', 'lose'].includes(mode)) { notify('Choose MARKET, WIN or LOSE.'); return; }
+    if (!window.confirm('Apply this outcome mode to new test trades only? Real-money trades will remain market-settled.')) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const token = await getToken();
+      const response = await fetch(API + '/admin/demo-trade-controls', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+        cache: 'no-store'
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) throw new Error(result.error || 'Could not save test trade outcome.');
+      notify('Test trade outcome saved: ' + mode.toUpperCase() + '. Real-money trades are unchanged.');
+      await load();
+    } catch (error) {
+      notify(error.message || 'Could not save test trade outcome.');
+      if (button) button.disabled = false;
+    }
   });
   panel?.addEventListener('submit', async event => {
     const form = event.target.closest('[data-user-trade-control]');
