@@ -127,12 +127,13 @@ function tradeControlsMarkup(data = {}) {
         </label>
         <button class="admin-action-button" type="submit">Save test trade outcome</button>
       </form>
-      <h4>Estimated result per 100 USDT test stake</h4>
-      <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Stake tier</th><th>Rate</th><th>WIN estimate</th><th>LOSE estimate</th></tr></thead><tbody>
+      <h4>Estimated result at the minimum stake in each tier</h4>
+      <div class="admin-table-wrap"><table class="admin-data-table"><thead><tr><th>Stake tier</th><th>Example stake</th><th>Rate</th><th>WIN estimate</th><th>LOSE estimate</th></tr></thead><tbody>
         ${(data.durationPayoutTiers || []).map(tier => {
-          const estimate = Math.round((100 * Number(tier.rate) / 100 + Number.EPSILON) * 100) / 100;
-          return '<tr><td>' + esc(tier.label) + '</td><td>' + fmt(tier.rate) + '%</td><td>+' + fmt(estimate) + ' USDT</td><td>-' + fmt(estimate) + ' USDT</td></tr>';
-        }).join('') || '<tr><td colspan="4">Payout estimates are unavailable.</td></tr>'}
+          const stake = Number(tier.min);
+          const estimate = Math.round((stake * Number(tier.rate) / 100 + Number.EPSILON) * 100) / 100;
+          return '<tr><td>' + esc(tier.label) + '</td><td>' + fmt(stake) + ' USDT</td><td>' + fmt(tier.rate) + '%</td><td>+' + fmt(estimate) + ' USDT</td><td>-' + fmt(estimate) + ' USDT</td></tr>';
+        }).join('') || '<tr><td colspan="5">Payout estimates are unavailable.</td></tr>'}
       </tbody></table></div>
       <p class="wallet-helper">WIN/LOSE figures are estimated profit or loss, not the returned stake. MARKET can produce a different result from the verified exit price. The selected mode is stored on each new test trade.</p>
     </section>
